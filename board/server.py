@@ -5,6 +5,7 @@ GET  /               … 画面(board.html。毎回読む)
 GET  /api/board      … 全プロジェクトの表(compose.compose の結果)
 POST /api/send       … {"project", "topic", "text"} その題材のセッションへ指示を送る(配達係 → tmux)
 POST /api/approve    … {"project", "topic", "draft_id"} PR 案・issue 案を承認して中心へ知らせる
+POST /api/answer     … {"project", "topic", "ask_id", "choice"?, "text"?} 確認(flow ask)に答え、質問した本人へ届ける
 POST /api/child-name … {"project", "issue"} 子の名前(slug)と種類を決めて、確認の文を返す(まだ始めない)
 POST /api/start      … {"project", "kind": "hub"} か {"project", "kind": "child", "issue", "slug", "fix"} 中心・子を始める
 GET  /grill/<path>   … grill-visual(BOARD_GRILL_URL)への中継。質問票の HTML・画像など
@@ -22,6 +23,7 @@ from __future__ import annotations
 import functools
 import http.client
 import json
+import math
 import os
 import sys
 import threading
@@ -37,8 +39,10 @@ import compose
 import hub
 import naming
 import records
+import redeliver
 import sessions
 import start
+from deliver import deliver
 
 BIND = "127.0.0.1"
 DEFAULT_PORT = 8792
@@ -75,6 +79,8 @@ class App:
     launcher: Any = None            # start.TmuxLauncher(テストと見本では偽物)。None なら始められない
     starting: dict = field(default_factory=dict)  # {(project, "hub" | issue): 押した時刻}。二重に始めない
     namer: Any = None               # naming.SlugNamer(テストと見本では偽物)。None なら題から名前を決められない
+    redeliver_wait: float = redeliver.WAIT  # 回答のあと、これだけ動かなければ届け直す(秒)
+    redeliver_lock: threading.Lock = field(default_factory=threading.Lock)
     proposals: dict = field(default_factory=dict)  # {(project, issue): (slug, fix, 決めた時刻, 出所)}。確認に出した名前
     start_lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -192,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve, "/api/start": self._post_start,
-                        "/api/child-name": self._post_child_name})
+                        "/api/child-name": self._post_child_name, "/api/answer": self._post_answer})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -212,9 +218,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body, "text/html; charset=utf-8")
 
     def _inputs(self) -> dict:
-        with self.app.start_lock:
-            starting = dict(self.app.starting)
-        return {**self.app.collector.inputs(), "starting": starting}
+        return app_inputs(self.app)
 
     def _board(self) -> None:
         self._json(compose.compose(self._inputs()))
@@ -240,8 +244,26 @@ class Handler(BaseHTTPRequestHandler):
         draft_id = doc.get("draft_id")
         if not isinstance(draft_id, str) or not records.KEY_RE.fullmatch(draft_id):
             raise HttpError(400, "draft_id が正しくない")
+        merge = doc.get("merge", False)
+        if not isinstance(merge, bool):
+            raise HttpError(400, "merge は true か false")
         hub = _hub_target(self._inputs(), project)
-        result = actions.approve(self.app.root, project, topic, draft_id, hub, self.app.courier, self.app.tmux)
+        if hub is None or not hub.get("alive"):
+            raise HttpError(409, "中心が動いていないので、承認を届けられない")
+        result = actions.approve(self.app.root, project, topic, draft_id, hub, self.app.courier, self.app.tmux, merge)
+        self._json(result)
+
+    def _post_answer(self) -> None:
+        doc = self._read_json()
+        project, topic = _keys(doc)
+        ask_id = records.check_key(doc.get("ask_id"), "確認の id")
+        lines = records.read(self.app.root, project, topic)
+        ask = actions.find_ask(lines, ask_id)
+        if not any(x.get("kind") == "answer" and x.get("ask_id") == ask_id for x in lines):
+            actions.answer_text(ask, doc.get("choice"), doc.get("text"))  # 宛先を探す前に、答えの形を検査する
+        asker = _asker_target(self._inputs(), ask)
+        result = actions.answer(self.app.root, project, topic, ask_id, doc.get("choice"), doc.get("text"), asker,
+                                self.app.courier, self.app.tmux)
         self._json(result)
 
     # ---------------------------------------------------------------- 開始
@@ -457,6 +479,19 @@ def _find_row(board: dict, project: str, topic: str) -> dict | None:
     return None
 
 
+def _asker_target(data: dict, ask: dict) -> dict | None:
+    """確認を出したセッション: 記録のセッション ID と同じ生きているセッション。無ければ同じ作業フォルダのもの。"""
+    live = compose.alive_sessions(data)
+    if ask.get("session_id"):  # 本人が分かるときは本人だけ(同じフォルダの別のセッションへは送らない)
+        found = next((s for s in live if s.get("sessionId") == ask["session_id"]), None)
+    else:  # セッション ID の無い記録だけ、作業フォルダが 1 つに決まれば送る
+        same = [s for s in live if ask.get("cwd") and s.get("cwd") == ask["cwd"]]
+        found = same[0] if len(same) == 1 else None
+    if found is None:
+        return None
+    return {"name": found.get("name") or "", "tmux": sessions.tmux_target(found.get("tmux"))}
+
+
 def _hub_target(data: dict, project: str) -> dict | None:
     """中心のセッション(設定の hub の名前)。生きていれば tmux の宛先も添える。"""
     name = (data.get("projects", {}).get(project) or {}).get("hub")
@@ -464,13 +499,64 @@ def _hub_target(data: dict, project: str) -> dict | None:
         return None
     live = [s for s in data.get("sessions", []) if s.get("alive") and s.get("name") == name]
     pane = sessions.tmux_target(live[0].get("tmux")) if live else None
-    return {"name": name, "tmux": pane}
+    return {"name": name, "tmux": pane, "alive": bool(live)}
 
 
 def _diagrams_dir(conf: dict) -> Path | None:
     """実装前の説明の置き場所: BOARD_DIAGRAMS_DIR → 設定の diagrams_dir → 既定(collect が決める)。"""
     value = os.environ.get("BOARD_DIAGRAMS_DIR") or conf.get("diagrams_dir")
     return Path(value).expanduser() if isinstance(value, str) and value else None
+
+
+def app_inputs(app: App) -> dict:
+    with app.start_lock:
+        starting = dict(app.starting)
+    return {**app.collector.inputs(), "starting": starting, "redeliver_wait": app.redeliver_wait}
+
+
+def redeliver_tick(app: App, dry_run: bool = False) -> list[dict]:
+    """見張り 1 回。dry_run なら送らずに、送ることになるものを返す。"""
+    with app.redeliver_lock:  # 見張りの重なり(遅い配達のあいだに次の回が来る)で二重に送らない
+        data = app_inputs(app)
+        if any(isinstance(d, dict) and d.get("loading") for d in data.get("gh", {}).values()):
+            return []  # GitHub の一覧が読み終わるまで待つ(完了した行を完了と分かってから見る)
+        board, now = compose.compose(data), data["now"]  # 集め役の現在時刻(見本・テストは固定の時刻)
+        if dry_run:
+            return redeliver.plan(board, now, app.redeliver_wait)
+        return redeliver.run_once(
+            board, now, app.redeliver_wait,
+            send=lambda target, text: deliver(target, text, app.courier, app.tmux).to_dict(),
+            record=lambda project, topic, entry: records.append(app.root, project, topic, entry))
+
+
+def _number(value: object, default: float) -> float:
+    try:
+        n = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return n if math.isfinite(n) and n > 0 else default
+
+
+def redeliver_settings(env: dict, conf: dict) -> tuple[bool, float, float]:
+    """(見張るか, 間隔, 待つ時間)。BOARD_REDELIVER=0 か設定の redeliver: false で切る。環境変数 → 設定 → 既定。"""
+    on = (str(env.get("BOARD_REDELIVER", "")).strip().lower() not in ("0", "false", "off", "no")
+          and conf.get("redeliver", True) is not False)
+    interval = max(redeliver.MIN_INTERVAL, _number(env.get("BOARD_REDELIVER_INTERVAL"),
+                                                   _number(conf.get("redeliver_interval"), redeliver.INTERVAL)))
+    wait = _number(env.get("BOARD_REDELIVER_WAIT"), _number(conf.get("redeliver_wait"), redeliver.WAIT))
+    return on, interval, wait
+
+
+def print_redeliver_plan(app: App, wait_for_github: float = 60.0) -> None:
+    """dry-run: GitHub の一覧が読み終わるまで待ち(完了した行を除くため)、送ることになるものを 1 行ずつ出す。"""
+    deadline = time.time() + wait_for_github
+    while time.time() < deadline and any(isinstance(d, dict) and d.get("loading")
+                                         for d in app_inputs(app).get("gh", {}).values()):
+        time.sleep(1)
+    planned = redeliver_tick(app, dry_run=True)
+    print(f"見張りの dry-run: 待つ時間 {int(app.redeliver_wait)} 秒、送ることになるもの {len(planned)} 件")
+    for a in planned:
+        print(f"- {a['project']} {a['topic']} → {a['to']}({a['target'].get('name')}) [{a['key']}]: {a['text']}")
 
 
 def make_server(app: App, port: int) -> ThreadingHTTPServer:
@@ -500,14 +586,23 @@ def main() -> None:
         allowed_hosts=frozenset(str(h).strip().lower() for h in [*hosts, *env_hosts]),
     )
     if os.environ.get("BOARD_DEMO_LAUNCH") == "1":  # 見本: 実物を起動しない偽物(demo.sh が付ける)
-        from demo_launcher import DemoLauncher, DemoNamer
+        from demo_launcher import DemoCourier, DemoLauncher, DemoNamer
 
         app.launcher = DemoLauncher(app.collector.sessions_dir, config.discover_projects(conf))
         app.namer = DemoNamer()
+        app.courier, app.tmux = DemoCourier(root), None  # 見本の配達は偽物(実物のセッションへは送らない)
     else:
         app.launcher = start.TmuxLauncher()
         app.namer = naming.SlugNamer(model=resolve_model(None, conf))  # 配達係と同じモデル
+    watch, interval, app.redeliver_wait = redeliver_settings(dict(os.environ), conf)
+    if "--redeliver-dry-run" in sys.argv[1:]:  # 送らずに、いま送ることになるものを出して終わる
+        print_redeliver_plan(app)
+        return
     port = int(os.environ.get("BOARD_PORT") or DEFAULT_PORT)
+    if watch:
+        redeliver.Watcher(lambda: redeliver_tick(app), interval,
+                          on_error=lambda exc: print(f"board: 見張りが失敗した: {type(exc).__name__}: {exc}",
+                                                     file=sys.stderr, flush=True)).start()
     if os.environ.get("BOARD_UI_COMMENTS") == "1":  # ui-comments を差し込む(serve.sh / demo.sh が専用サーバーも起こす)
         app.ui_comments_port = ui_comments_port(os.environ.get("BOARD_UI_COMMENTS_PORT"), port)
     make_server(app, port).serve_forever()

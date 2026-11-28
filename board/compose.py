@@ -17,6 +17,7 @@ import briefs
 import detail
 import hub
 import records
+import redeliver
 import rows
 import sessions
 import stages
@@ -101,9 +102,15 @@ def status_of(stage: str) -> str:
     return "todo" if stage == stages.TODO else "active"
 
 
-def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/") -> dict:
+def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/",
+              diagrams_dir: str = "~/.agent/diagrams", horizon: float = redeliver.HORIZON,
+              answer_files: dict | None = None) -> dict:
     stage, estimated = rows.stage_of(t)
     title = rows.title_of(t)
+    waiting = detail.waiting(t, grill_base)
+    session = t.sessions[0] if t.sessions else None
+    if session and waiting:
+        session = sessions.with_waiting(session)
     return {
         "id": f"{t.project or '_other'}/{t.key}",
         "project": t.project or None,
@@ -116,8 +123,8 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "stage_estimated": estimated,  # 記録が無く、質問票・ページ・動いている子から推し量った段階
         "status": status_of(stage),
         "mismatch": rows.mismatch(t),
-        "waiting": detail.waiting(t, grill_base),
-        "session": t.sessions[0] if t.sessions else None,
+        "waiting": waiting,
+        "session": session,
         "can_send": bool(t.sessions) and bool(t.project),  # 送る相手(動いているセッション)がいる行だけ
         "context": usage.context_of(usage_by_sid.get(t.sessions[0]["session_id"]), now) if t.sessions else None,
         "started": rows.started_at(t),
@@ -126,6 +133,8 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "history": detail.history(t.records),
         "artifacts": detail.artifacts(t, grill_base),
         "focus": detail.focus(t, grill_base),
+        "asks": rows.pending_asks(t.records),
+        "answers": detail.answers(t, diagrams_dir, now - horizon, answer_files),
         "drafts": [{"draft_id": d["draft_id"], "kind": d["kind"], "label": rows.DRAFT_KINDS[d["kind"]],
                     "title": str(d.get("title", ""))} for d in rows.pending_drafts(t.records)],
     }
@@ -203,6 +212,21 @@ def other_sessions(data: dict, shown: set[str], usage_by_sid: dict[str, dict]) -
     }
 
 
+def diagrams_of(data: dict) -> str:
+    """回答ファイルの置き場所(知らせる文に入れる)。"""
+    return str(data.get("diagrams_dir") or "~/.agent/diagrams")
+
+
+def approve_state(conf: dict | None, alive_names: set) -> dict:
+    """PR 案・issue 案の承認は中心へ届けるので、中心が動いているときだけ押せる。"""
+    name = (conf or {}).get("hub")
+    if not name:
+        return {"enabled": False, "reason": "中心の名前が分からないので、承認を届けられない"}
+    if name not in alive_names:
+        return {"enabled": False, "reason": f"中心({name})が動いていないので、承認を届けられない"}
+    return {"enabled": True, "reason": None}
+
+
 def compose(data: dict) -> dict:
     topics = _gather(data)
     now = data["now"]
@@ -211,8 +235,11 @@ def compose(data: dict) -> dict:
     by_project: dict[str, list[dict]] = {p: [] for p in data.get("projects", {})}
     shown: set[str] = set()
     configured = data.get("projects", {})
+    alive_names = {s.get("name") for s in alive_sessions(data)}
     for (project, _), t in topics.items():
-        row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"))
+        row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"), diagrams_of(data),
+                        answer_files=data.get("answer_files"))
+        row["approve"] = approve_state(configured.get(project), alive_names)
         row["child_start"] = hub.child_button(row, configured.get(project), data.get("worktrees", {}).get(project, []),
                                               hub.is_starting(data, project, now, row["issue"]),
                                               hub.guess_fix(t.gh_issue))
@@ -226,9 +253,13 @@ def compose(data: dict) -> dict:
     for tab in tabs:
         conf = configured.get(tab["project"])
         tab["hub"] = hub.hub_view(tab["project"], conf, data, alive,
-                                  lambda t: build_row(t, usage_by_sid, now, grill_base)) if conf is not None else None
+                                  lambda t: build_row(t, usage_by_sid, now, grill_base, diagrams_of(data),
+                                                      answer_files=data.get("answer_files"))
+                                  ) if conf is not None else None
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])
+    wait = float(data.get("redeliver_wait") or redeliver.WAIT)
+    tabs = [{**tab, "rows": [redeliver.mark_stranded(r, tab["hub"], now, wait) for r in tab["rows"]]} for tab in tabs]
     if by_project.get(OTHER):
         tabs.append(build_tab(OTHER, by_project[OTHER]))
     return {

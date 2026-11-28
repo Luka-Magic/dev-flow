@@ -43,20 +43,6 @@ def test_r2_unanswered_briefing_in_records_is_waiting_with_its_url():
         ("返事待ち: 実装前の説明", "/grill/20260901-plan-export.html")]
 
 
-def test_r2_session_stopped_at_confirmation_is_waiting():
-    pane = "Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"
-    data = inputs(
-        records={("demo", "5"): [step("implement", issue=5)]},
-        gh={"demo": {"issues": [issue(5)], "prs": []}},
-        sessions=[session("demo-5", "/work/demo/.claude/worktrees/5-export", status="idle", pane=pane)],
-    )
-
-    row = find_row(compose.compose(data), "demo", "5")
-
-    assert [w["label"] for w in row["waiting"]] == ["返事待ち: 確認の選択肢"]
-    assert row["session"]["state"] == "confirm"
-
-
 def test_my_turn_is_gone_from_rows_tabs_and_the_board():
     data = inputs(gh={"demo": {"issues": [issue(5)], "prs": []}},
                   grill={"topics": [grill_topic("5-export-plan", issue=5)]})

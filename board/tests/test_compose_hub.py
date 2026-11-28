@@ -17,7 +17,7 @@ def test_running_hub_is_shown_without_start_button():
 
     hub = _hub(compose.compose(data))
 
-    assert (hub["state"], hub["label"], hub["start"]) == ("running", "動いている", None)
+    assert (hub["state"], hub["label"], hub["start"]) == ("working", "Working", None)
     assert hub["row"]["session"]["name"] == "demo_hub"
     assert hub["attach"] == {"command": "tmux attach -t demo", "window": "hub"}
 
@@ -25,7 +25,7 @@ def test_running_hub_is_shown_without_start_button():
 def test_absent_hub_with_start_script_can_be_started():
     hub = _hub(compose.compose(inputs(projects={"demo": PROJECT})))
 
-    assert (hub["state"], hub["label"]) == ("absent", "いない")
+    assert (hub["state"], hub["label"]) == ("absent", "Absent")
     assert hub["start"] == {"label": "中心を始める", "enabled": True, "reason": None}
 
 
@@ -42,7 +42,7 @@ def test_hub_just_started_is_starting_and_cannot_be_pressed_again():
 
     hub = _hub(compose.compose(inputs(projects={"demo": PROJECT}, starting={("demo", "hub"): NOW - 5})))
 
-    assert (hub["state"], hub["label"]) == ("starting", "起動中")
+    assert (hub["state"], hub["label"]) == ("starting", "Starting")
     assert hub["start"] == {"label": "中心を始める", "enabled": False, "reason": "起動中"}
 
 

@@ -51,7 +51,7 @@ def test_start_hub_launches_records_and_then_shows_starting(make, board_root: Pa
     [entry] = records.read(board_root, "demo", "_hub")
     assert (entry["kind"], entry["what"], entry["by"], entry["ok"]) == ("start", "hub", "board", True)
     board = json.loads(request(port, "GET", "/api/board")[2])
-    assert board["tabs"][0]["hub"]["label"] == "起動中"
+    assert board["tabs"][0]["hub"]["label"] == "Starting"
 
 
 def test_hub_is_not_started_twice(make):

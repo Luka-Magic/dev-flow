@@ -90,7 +90,7 @@ class Courier:
 
     def send(self, target: str, text: str) -> Result:
         if not self._slots.acquire(blocking=False):
-            return Result(False, None, "配達係: ほかの配達の途中")
+            return Result(False, None, "配達係: ほかの配達の途中")  # redeliver.BUSY_ERROR と同じ文
         try:
             res = self.runner(self.command(target, text), capture_output=True, text=True, timeout=self.timeout)
         except (OSError, subprocess.TimeoutExpired) as exc:

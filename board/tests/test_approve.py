@@ -46,3 +46,25 @@ def test_r9_second_approve_retries_only_the_failed_notice(board_root: Path):
     assert (third["already"], third["notified"]) == (True, None)
     assert len([e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]) == 1
     assert len(up.sent) == 1
+
+
+def test_approving_with_merge_asks_the_hub_to_merge_and_records_it(board_root: Path):
+    _draft(board_root)
+    courier = FakeCourier(ok=True)
+
+    actions.approve(board_root, "demo", "5", "abc123def456", HUB, courier, FakeTmux(), merge=True)
+
+    [entry] = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
+    assert entry["merge"] is True
+    assert "マージまで" in courier.sent[0][1]
+
+
+def test_plain_approval_says_not_to_merge(board_root: Path):
+    _draft(board_root)
+    courier = FakeCourier(ok=True)
+
+    actions.approve(board_root, "demo", "5", "abc123def456", HUB, courier, FakeTmux())
+
+    [entry] = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
+    assert entry["merge"] is False
+    assert "マージはしない" in courier.sent[0][1]

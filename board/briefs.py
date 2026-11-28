@@ -28,14 +28,29 @@ def _read(path: Path) -> str:
         return ""
 
 
-def answered_rounds(folder: Path) -> dict[str, int]:
-    """回答の届いた最後のラウンド(題材ごと)。"""
-    out: dict[str, int] = {}
+def answer_files(folder: Path) -> dict[str, float]:
+    """回答ファイル(answers/*-round-N.json)の名前と更新時刻。見張りが回答の時刻に使う。"""
+    out: dict[str, float] = {}
+    answers = folder / "answers"
+    for f in answers.glob("*-round-*.json") if answers.is_dir() else []:
+        try:
+            out[f.name] = f.stat().st_mtime
+        except OSError:
+            continue
+    return out
+
+
+def answered_rounds(folder: Path) -> dict[str, tuple[int, float]]:
+    """回答の届いた最後のラウンドと、そのファイルの時刻(題材ごと)。"""
+    out: dict[str, tuple[int, float]] = {}
     answers = folder / "answers"
     for f in answers.glob("plan-*-round-*.json") if answers.is_dir() else []:
         m = ANSWER_RE.fullmatch(f.name)
-        if m:
-            out[m.group(1)] = max(out.get(m.group(1), 0), int(m.group(2)))
+        if m and int(m.group(2)) >= out.get(m.group(1), (0, 0.0))[0]:
+            try:
+                out[m.group(1)] = (int(m.group(2)), f.stat().st_mtime)
+            except OSError:
+                continue
     return out
 
 
@@ -70,7 +85,8 @@ def scan(folder: Path) -> list[dict]:
             "file": path.name,
             "topic": topic,
             "round": round_,
-            "answered": rounds.get(topic, 0) >= round_,
+            "answered": rounds.get(topic, (0, 0.0))[0] >= round_,
+            "answered_at": rounds[topic][1] if rounds.get(topic, (0, 0.0))[0] >= round_ else None,
             "title": title,
             "date": m.group(1),
         })

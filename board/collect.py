@@ -203,5 +203,7 @@ class Collector:
             "usage": read_json_files(self.root / "usage"),
             "worktrees": self.worktrees(projects),
             "briefs": self.briefs(),
+            "diagrams_dir": str(self.diagrams_dir),
+            "answer_files": briefs.answer_files(self.diagrams_dir),
             "config_error": conf.get("error"),
         }

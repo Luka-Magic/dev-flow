@@ -76,12 +76,12 @@ def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row:
     topic = Topic(project=project, key=HUB_KEY, records=list(data.get("records", {}).get((project, HUB_KEY), [])),
                   sessions=[view] if view else [])
     row = {**build_row(topic), "title": f"中心({name})" if name else "中心", "is_hub": True}
-    if view:
-        state, label = view["state"], view["label"]
+    if row["session"]:
+        state, label = row["session"]["state"], row["session"]["label"]
     elif starting:
-        state, label = "starting", "起動中"
+        state, label = "starting", "Starting"
     else:
-        state, label = "absent", "いない"
+        state, label = "absent", "Absent"
     session = tmux_session(project, conf)
     return {
         "note": root_note(project, conf, name, alive, data.get("projects", {})) if view is None else None,

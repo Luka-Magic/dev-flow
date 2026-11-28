@@ -2,7 +2,8 @@
 
 窓の状態の見分け方は dev-flow の parallel/state.sh と同じ:
   実行中   … 画面に "esc to interrupt" がある
-  確認待ち … 選択肢(❯ Yes / No / 1. など)か "Do you want" などが出ている
+  確認の選択肢 … 選択肢(❯ Yes / No / 1. など)か "Do you want" などが出ている(表では分けない。
+                 配達の tmux の予備が、ここへ打ち込まないためだけに使う)
   入力待ち … どちらでもない
 """
 from __future__ import annotations
@@ -15,7 +16,6 @@ from records import LEADING_NUMBER_RE, sanitize_key
 RUNNING_RE = re.compile(r"esc to interrupt", re.IGNORECASE)
 CHOICE_RE = re.compile(r"^\s*[❯>]\s*(Yes|No|[0-9]\.)", re.MULTILINE)
 ASK_RE = re.compile(r"Do you want|trust this folder|approve")
-ASKING_LINES = 8
 
 
 def pane_state(text: str | None) -> str | None:
@@ -29,43 +29,53 @@ def pane_state(text: str | None) -> str | None:
     return "idle"
 
 
-def asking_text(text: str | None, waiting_for: str | None) -> str | None:
-    """確認の選択肢で何を求めているか(窓の末尾の数行)。画面からは答えない。"""
-    lines = [ln.rstrip() for ln in (text or "").splitlines() if ln.strip()]
-    tail = "\n".join(lines[-ASKING_LINES:])
-    parts = [p for p in (waiting_for, tail) if p]
-    return "\n".join(parts) if parts else None
-
-
 def _minutes(now: float, ms: object) -> int | None:
     if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms > 0:
         return max(0, int((now - ms / 1000) // 60))
     return None
 
 
+def duration_text(minutes: int) -> str:
+    """経過時間: 45m / 16h / 3d(切り捨て)。"""
+    if minutes < 60:
+        return f"{minutes}m"
+    if minutes < 24 * 60:
+        return f"{minutes // 60}h"
+    return f"{minutes // (24 * 60)}d"
+
+
+STATE_WORDS = {"working": "Working", "waiting": "Waiting", "idle": "Idle"}
+
+
+def state_label(state: str, minutes: int | None) -> str:
+    """状態の言い方(英語の 1 単語): Working / Waiting 11m / Idle 11m。"""
+    head = STATE_WORDS.get(state, "Idle")
+    if state == "working" or minutes is None:
+        return head
+    return f"{head} {duration_text(minutes)}"
+
+
+def with_waiting(view: dict) -> dict:
+    """手を止めているセッションに、ユーザーの返事待ちがあるとき(行に返事待ちのものがある)。"""
+    if view["state"] != "idle":
+        return view
+    return {**view, "state": "waiting", "label": state_label("waiting", view["minutes"])}
+
+
 def session_view(s: dict, now: float) -> dict:
-    """1 つのセッションの状態(表の「セッション」の欄に出す値)。"""
-    by_pane = pane_state(s.get("pane"))
-    status = s.get("status")
-    if status == "waiting" or by_pane == "confirm":
-        state = "confirm"
-    elif status == "busy" or by_pane == "running":
-        state = "running"
-    else:
-        state = "idle"
-    minutes = _minutes(now, s.get("statusUpdatedAt") or s.get("updatedAt"))
-    if state == "running":
-        label = "動いている"
-    else:
-        head = "確認待ち" if state == "confirm" else "止まって"
-        label = f"{head} {minutes} 分" if minutes is not None else head
+    """1 つのセッションの状態(表の「セッション」の欄に出す値)。動いている(working)か、手を止めている(idle)か。
+    許可の確認で止まっているものも手を止めている側に含める(返事待ちがあれば compose が waiting にする)。"""
+    working = s.get("status") == "busy" or pane_state(s.get("pane")) == "running"
+    state = "working" if working else "idle"
+    stamp = s.get("statusUpdatedAt") or s.get("updatedAt")
+    minutes = _minutes(now, stamp)
     return {
         "name": s.get("name") or "",
         "session_id": s.get("sessionId") or "",
         "state": state,
-        "label": label,
+        "label": state_label(state, minutes),
         "minutes": minutes,
-        "asking": asking_text(s.get("pane"), s.get("waitingFor")) if state == "confirm" else None,
+        "since": stamp / 1000 if minutes is not None else None,  # 今の状態になった時刻(エポック秒)
         "tmux": tmux_target(s.get("tmux")),
         "cwd": s.get("cwd") or "",
     }

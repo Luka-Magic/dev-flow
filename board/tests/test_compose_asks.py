@@ -1,0 +1,70 @@
+"""確認ごと(flow ask): 行の返事待ちに「確認 n 件」、枠で 1 件ずつ答える。答えたものは履歴へ。"""
+from __future__ import annotations
+
+from samples import find_row, inputs, issue, session, step
+
+import compose
+
+
+def ask(ask_id: str, text: str, options=(), recommend=None, sid="sid-demo-7") -> dict:
+    return {"ts": "2026-09-01T11:00:00", "kind": "ask", "ask_id": ask_id, "text": text, "options": list(options),
+            "recommend": recommend, "session_id": sid, "cwd": "/work/demo/.claude/worktrees/7-export"}
+
+
+def test_open_questions_are_waiting_on_their_row_and_listed_for_answering():
+    data = inputs(records={("demo", "7"): [step("implement", issue=7), ask("a1", "列の名前は", ["件数", "数"], 1),
+                                           ask("a2", "色は")]},
+                  gh={"demo": {"issues": [issue(7)], "prs": []}})
+
+    row = find_row(compose.compose(data), "demo", "7")
+
+    assert [w["label"] for w in row["waiting"]] == ["返事待ち: 確認 2 件"]
+    assert row["asks"] == [
+        {"ask_id": "a1", "text": "列の名前は", "options": ["件数", "数"], "recommend": 1, "ts": "2026-09-01T11:00:00"},
+        {"ask_id": "a2", "text": "色は", "options": [], "recommend": None, "ts": "2026-09-01T11:00:00"}]
+
+
+def test_answered_question_leaves_waiting_and_stays_in_history():
+    lines = [step("implement", issue=7), ask("a1", "列の名前は", ["件数", "数"], 1),
+             {"ts": "2026-09-01T12:00:00", "kind": "answer", "ask_id": "a1", "answer": "件数"}]
+    data = inputs(records={("demo", "7"): lines}, gh={"demo": {"issues": [issue(7)], "prs": []}})
+
+    row = find_row(compose.compose(data), "demo", "7")
+
+    assert (row["asks"], row["waiting"]) == ([], [])
+    assert [h["text"] for h in row["history"][:2]] == ["答えた: 列の名前は → 件数", "確認: 列の名前は"]
+
+
+def test_hub_questions_about_the_whole_project_are_on_the_hub_row():
+    data = inputs(records={("demo", "_hub"): [ask("h1", "次はどれから", sid="sid-demo_hub"), ask("h2", "版の名前")]},
+                  sessions=[session("demo_hub", "/work/demo", minutes_ago=4)])
+
+    hub = compose.compose(data)["tabs"][0]["hub"]
+
+    assert [a["ask_id"] for a in hub["row"]["asks"]] == ["h1", "h2"]
+    assert hub["row"]["waiting"][0]["label"] == "返事待ち: 確認 2 件"
+    assert hub["label"] == "Waiting 4m"
+
+
+def test_draft_approval_needs_a_running_hub():
+    draft = {"ts": "2026-09-01T11:00:00", "kind": "pr_draft", "draft_id": "abc123def456", "title": "feat: x",
+             "body": "本文", "issue": 7}
+    lines = [step("review", issue=7), draft]
+    with_hub = inputs(records={("demo", "7"): lines}, gh={"demo": {"issues": [issue(7)], "prs": []}},
+                      sessions=[session("demo_hub", "/work/demo")])
+    without = inputs(records={("demo", "7"): lines}, gh={"demo": {"issues": [issue(7)], "prs": []}})
+
+    assert find_row(compose.compose(with_hub), "demo", "7")["approve"] == {"enabled": True, "reason": None}
+    assert find_row(compose.compose(without), "demo", "7")["approve"] == {
+        "enabled": False, "reason": "中心(demo_hub)が動いていないので、承認を届けられない"}
+
+
+def test_pr_url_recorded_by_the_hub_shows_in_the_row_links():
+    lines = [step("review", issue=7),
+             {"ts": "2026-09-01T12:00:00", "kind": "report", "text": "PR を作った", "issue": 7,
+              "links": {"PR": "https://example.invalid/demo/pull/70"}}]
+    data = inputs(records={("demo", "7"): lines}, gh={"demo": {"issues": [issue(7)], "prs": []}})
+
+    links = find_row(compose.compose(data), "demo", "7")["links"]
+
+    assert {"label": "PR", "url": "https://example.invalid/demo/pull/70"} in links

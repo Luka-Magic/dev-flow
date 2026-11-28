@@ -79,6 +79,21 @@ def pending_drafts(lines: list[dict]) -> list[dict]:
     return [d for kind, d in sorted(latest.items(), reverse=True) if d["draft_id"] not in approved]
 
 
+def pending_asks(lines: list[dict]) -> list[dict]:
+    """答えの無い確認(flow ask)。古い順。"""
+    answered = {line.get("ask_id") for line in lines if line.get("kind") == "answer"}
+    out = []
+    for line in lines:
+        if line.get("kind") == "ask" and isinstance(line.get("ask_id"), str) and line["ask_id"] not in answered:
+            opts = line.get("options")
+            rec = line.get("recommend")
+            out.append({"ask_id": line["ask_id"], "text": str(line.get("text", "")),
+                        "options": [str(o) for o in opts] if isinstance(opts, list) else [],
+                        "recommend": rec if isinstance(rec, int) and not isinstance(rec, bool) else None,
+                        "ts": str(line.get("ts", ""))})
+    return out
+
+
 BRIEF_LINK_WORDS = ("実装前の説明", "brief")
 
 
