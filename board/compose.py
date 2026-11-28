@@ -256,6 +256,18 @@ def compose(data: dict) -> dict:
                                   lambda t: build_row(t, usage_by_sid, now, grill_base, diagrams_of(data),
                                                       answer_files=data.get("answer_files"))
                                   ) if conf is not None else None
+        if tab["hub"] is not None:
+            running = sum(1 for r in tab["rows"] if r["session"])
+            view = hub.slots_view(conf, data.get("slots", {}).get(tab["project"]), running)
+            if view is not None:  # 見張りの「空きの知らせ」に使う: 動いている子の題材と、知らせ済みの空きの状態
+                hub_lines = data.get("records", {}).get((tab["project"], hub.HUB_KEY), [])
+                told = [str(x["redeliver"]) for x in hub_lines
+                        if x.get("kind") == "sent" and str(x.get("redeliver", "")).startswith("slots:")]
+                changed = [detail.record_epoch(x) for x in hub_lines if x.get("kind") == "slots"]
+                view = {**view, "busy_topics": sorted(r["topic"] for r in tab["rows"] if r["session"]),
+                        "last_told": told[-1] if told else None,  # 最後に知らせた空きの状態
+                        "changed_at": next((e for e in reversed(changed) if e is not None), None)}
+            tab["hub"] = {**tab["hub"], "slots": view}
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])
     wait = float(data.get("redeliver_wait") or redeliver.WAIT)

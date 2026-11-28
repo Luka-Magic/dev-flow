@@ -6,6 +6,7 @@ GET  /api/board      … 全プロジェクトの表(compose.compose の結果)
 POST /api/send       … {"project", "topic", "text"} その題材のセッションへ指示を送る(配達係 → tmux)
 POST /api/approve    … {"project", "topic", "draft_id"} PR 案・issue 案を承認して中心へ知らせる
 POST /api/answer     … {"project", "topic", "ask_id", "choice"?, "text"?} 確認(flow ask)に答え、質問した本人へ届ける
+POST /api/slots      … {"project", "max"} 同時に動かす子の数を設定に書き、中心へ知らせる
 POST /api/child-name … {"project", "issue"} 子の名前(slug)と種類を決めて、確認の文を返す(まだ始めない)
 POST /api/start      … {"project", "kind": "hub"} か {"project", "kind": "child", "issue", "slug", "fix"} 中心・子を始める
 GET  /grill/<path>   … grill-visual(BOARD_GRILL_URL)への中継。質問票の HTML・画像など
@@ -41,6 +42,7 @@ import naming
 import records
 import redeliver
 import sessions
+import slots
 import start
 from deliver import deliver
 
@@ -198,7 +200,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve, "/api/start": self._post_start,
-                        "/api/child-name": self._post_child_name, "/api/answer": self._post_answer})
+                        "/api/child-name": self._post_child_name, "/api/answer": self._post_answer,
+                        "/api/slots": self._post_slots})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -265,6 +268,26 @@ class Handler(BaseHTTPRequestHandler):
         result = actions.answer(self.app.root, project, topic, ask_id, doc.get("choice"), doc.get("text"), asker,
                                 self.app.courier, self.app.tmux)
         self._json(result)
+
+    def _post_slots(self) -> None:
+        """同時に動かす子の数: 設定ファイルに書き(parallel.sh が読む)、記録に残し、中心がいれば 1 通知らせる。"""
+        doc = self._read_json()
+        project = records.check_key(doc.get("project"), "プロジェクト名")
+        data = self._inputs()
+        view = hub.slots_view(data.get("projects", {}).get(project) or {}, None, 0)
+        if view is None:
+            raise HttpError(409, "並列運用の設定(ラッパー)が無いプロジェクト")
+        count = slots.check(doc.get("max"), view["limit"])
+        slots.write(self.app.root, project, count)
+        records.append(self.app.root, project, hub.HUB_KEY, {"kind": "slots", "max": count, "by": "board"})
+        target = _hub_target(data, project)
+        notified = None
+        if target and target.get("alive"):
+            text = (f"board: {project} の同時に動かす子の数が {count} になった。空きがあれば、次の issue を選んで"
+                    f"子を始めて(選んだ理由は flow report で 1 行)。減った分は、いまの子が終わるのを待つ")
+            notified = deliver(target, text, self.app.courier, self.app.tmux).to_dict()
+            records.append(self.app.root, project, hub.HUB_KEY, {"kind": "sent", "to": "hub", "text": text, **notified})
+        self._json({"ok": True, "max": count, "notified": notified})
 
     # ---------------------------------------------------------------- 開始
 

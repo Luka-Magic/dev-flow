@@ -54,6 +54,8 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
         return f"承認した: {line.get('title') or line.get('draft_id', '')}"
     if kind == "start":
         return start_text(line)
+    if kind == "slots":
+        return f"同時に動かす子の数: {line.get('max')}" + (f"({line['by']} から)" if line.get("by") else "")
     if kind == "ask":
         return f"確認: {line.get('text', '')}"
     if kind == "answer":
@@ -183,6 +185,11 @@ def _answered_pages(t: Topic, answer_files: dict) -> list[tuple[str, str, str, i
 
 SAFE_TOPIC_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")  # 知らせる文に入れる名前は、この形だけ
 SAFE_PATH_RE = re.compile(r"[A-Za-z0-9~/._-]{1,300}")
+
+
+def record_epoch(line: dict) -> float | None:
+    """記録の ts(ローカル時刻)をエポック秒に。"""
+    return _record_epoch(line)
 
 
 def _record_epoch(line: dict) -> float | None:

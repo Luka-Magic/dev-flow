@@ -91,3 +91,36 @@ def test_resending_an_answered_question_does_not_need_the_answer_again(base, app
 
     assert status == 200 and json.loads(body)["notified"]["delivered"] is True
     assert app.courier.sent[0][1].startswith("board: 確認 a1b2c3d4 への回答: はい")
+
+
+def test_setting_the_child_count_writes_records_and_tells_the_hub(base, app, board_root: Path):
+    import slots
+
+    app.collector.data["projects"] = {"demo": {"hub": "demo_hub", "path": "/work/demo",
+                                               "wrapper": "/opt/bin/demo-parallel.sh"}}
+
+    status, _, body = request(base, "POST", "/api/slots", {"project": "demo", "max": 4})
+
+    assert status == 200 and json.loads(body)["notified"]["delivered"] is True
+    assert slots.read(board_root, "demo") == 4
+    assert [x["kind"] for x in records.read(board_root, "demo", "_hub")][:1] == ["slots"]
+    assert app.courier.sent == [("demo_hub", "board: demo の同時に動かす子の数が 4 になった。空きがあれば、次の issue を選んで"
+                                             "子を始めて(選んだ理由は flow report で 1 行)。減った分は、いまの子が終わるのを待つ")]
+
+
+@pytest.mark.parametrize("body", [{"project": "demo", "max": 7}, {"project": "demo", "max": -1},
+                                  {"project": "demo", "max": "3"}, {"project": "demo", "max": True},
+                                  {"project": "../x", "max": 3}])
+def test_bad_child_counts_are_refused(base, app, board_root: Path, body):
+    app.collector.data["projects"] = {"demo": {"hub": "demo_hub", "path": "/work/demo",
+                                               "wrapper": "/opt/bin/demo-parallel.sh"}}
+
+    status = request(base, "POST", "/api/slots", body)[0]
+
+    assert status == 400 and not (board_root / "settings").exists() and app.courier.sent == []
+
+
+def test_child_count_needs_a_parallel_setup(base, app, board_root: Path):
+    status = request(base, "POST", "/api/slots", {"project": "demo", "max": 2})[0]
+
+    assert status == 409 and not (board_root / "settings").exists()

@@ -5,6 +5,7 @@
 #   parallel.sh 5-empty-trip@fix                    # 不具合は @fix（ブランチ fix/#5-...）
 #   parallel.sh --dry-run 11-create-trip            # 何をするか出すだけ
 #   parallel.sh --status                            # 動いている子・状態・停滞・空き枠・Todo の候補を出す
+#   parallel.sh --max                               # 同時に動かす子の数と、その出所を出す
 #   parallel.sh --force 5-empty-trip@fix            # 上限を超えて起動する（普段は使わない）
 #
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
@@ -17,6 +18,7 @@
 #   PARALLEL_EXTRA      プロンプト末尾に足す行（プロジェクト固有の注意）
 #   PARALLEL_AGENT      子の agent 定義名（既定 issue-worker。ROOT/.claude/agents/ に無ければ長いプロンプトで代用）
 #   PARALLEL_MAX        同時に動かす子の上限（既定 3）。超えるときは起動しない
+#                       board で決めた数（${BOARD_ROOT:-~/.agent/devflow}/settings/<repo>.json の max_children）があれば、そちらが優先
 #   PARALLEL_BOARD      GitHub Projects の "owner/番号"（--status で Todo の候補を出すのに使う）
 #   PARALLEL_WORKTREE_DIR 作業ツリーの置き場所（既定 ROOT/.claude/worktrees。ROOT/scripts/worktree.sh があり未設定なら従来どおり隣）
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
@@ -41,7 +43,12 @@ EXTRA="${PARALLEL_EXTRA:-}"
 AGENT="${PARALLEL_AGENT:-issue-worker}"
 WORKTREE_DIR="${PARALLEL_WORKTREE_DIR:-$ROOT/.claude/worktrees}"   # 作業ツリーの置き場所。.gitignore と .dockerignore で除外する
 export PARALLEL_WORKTREE_DIR="$WORKTREE_DIR"
-MAX="${PARALLEL_MAX:-3}"
+MAX="${PARALLEL_MAX:-3}"; MAX_FROM="PARALLEL_MAX"
+SLOTS_FILE="${BOARD_ROOT:-$HOME/.agent/devflow}/settings/$NAME_BASE.json"
+if [[ -f "$SLOTS_FILE" ]]; then
+  board_max="$(grep -oE '"max_children"[[:space:]]*:[[:space:]]*[0-9]+' "$SLOTS_FILE" | grep -oE '[0-9]+$' | head -1 || true)"
+  [[ -n "$board_max" ]] && { MAX="$((10#$board_max))"; MAX_FROM="board の設定"; }
+fi
 BOARD="${PARALLEL_BOARD:-}"
 export PARALLEL_STALL="${PARALLEL_STALL:-10}"
 DRY=false; FORCE=false
@@ -50,6 +57,7 @@ while [[ "${1:-}" == --* ]]; do
     --dry-run) DRY=true ;;
     --force) FORCE=true ;;
     --status) STATUS=true ;;
+    --max) echo "${MAX}（${MAX_FROM}）"; exit 0 ;;
     *) echo "知らないオプション: $1" >&2; exit 1 ;;
   esac
   shift
@@ -83,7 +91,7 @@ if [[ "${STATUS:-false}" == true ]]; then
   fi
   exit 0
 fi
-[[ $# -gt 0 ]] || { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+[[ $# -gt 0 ]] || { sed -n '2,/^set -/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0; }
 
 n_running="$(running | grep -c . || true)"
 if ! $FORCE && ! $DRY && (( n_running + $# > MAX )); then
@@ -164,7 +172,7 @@ PR を作るのはあなたではなく中心セッションです（ユーザ�
 - 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 $( [[ -n "$HUB" ]] && cat <<HUB
-中心セッション「$HUB」が統合ブランチ・マージ・ボード・本番を持っています。
+中心セッション「$HUB」が統合ブランチ・マージ・ボード・本番と、子の起動（同時に動かす数は board の設定。parallel.sh --max）を持っています。
 進み具合は flow コマンドで記録します（中心へは送りません。board の画面に出ます）:
   段階が変わったとき … flow step 計画|仕様|チケット|テストレビュー|UI確認|実装前の説明|実装|レビュー|完了
   質問票を出したとき … flow report "計画の質問票を出した" --link 質問票=<URL>

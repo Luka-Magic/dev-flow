@@ -20,6 +20,7 @@ from pathlib import Path
 
 import briefs
 import config
+import slots
 import records
 import sessions
 
@@ -205,5 +206,6 @@ class Collector:
             "briefs": self.briefs(),
             "diagrams_dir": str(self.diagrams_dir),
             "answer_files": briefs.answer_files(self.diagrams_dir),
+            "slots": {name: n for name in projects if (n := slots.read(self.root, name)) is not None},
             "config_error": conf.get("error"),
         }

@@ -63,10 +63,37 @@ def _for_answer(row: dict, a: dict, hub: dict | None, now: float, wait: float) -
                                       f"子が動かない。子を確かめて回答を渡して(回答: {a['path']})")
 
 
+def _slot_action(tab: dict, now: float, wait: float) -> dict | None:
+    """空きの知らせ: 動いている子が数より少なく、着手できる issue(開いていて子がいない)があり、
+    中心が手を止めて待つ時間たったら、中心へ 1 回。同じ空きの状態(数と、動いている子の題材)が続くあいだは 1 回だけ
+    (状態が変わってまた同じ空きに戻れば、もう一度知らせる。着手できる issue が増えただけでは知らせ直さない)。"""
+    h = tab.get("hub") or {}
+    s = h.get("slots")
+    session = (h.get("row") or {}).get("session")
+    if not s or not s.get("max") or not session or session.get("state") == "working":
+        return None
+    free = s["max"] - s["running"]
+    ready = [r for r in tab.get("rows", []) if r.get("issue") is not None and r.get("status") != "done"
+             and not r.get("session")]
+    since = session.get("since")
+    key = f"slots:{s['max']}:{','.join(s.get('busy_topics', []))}"
+    if free <= 0 or not ready or since is None or now - since < wait or key == s.get("last_told"):
+        return None
+    if s.get("changed_at") is not None and since <= s["changed_at"]:
+        return None  # 数を変えたときの知らせのあと、中心がまだ動いていない(同じことを 2 度言わない)
+    return {"project": tab["project"], "topic": "_hub", "key": key, "to": "hub",
+            "target": {"name": session.get("name"), "tmux": session.get("tmux")},
+            "text": f"board: {tab['project']} の子の空きが {free} ある(子 {s['running']} / {s['max']})。"
+                    f"次の issue を選んで子を始めて(選んだ理由は flow report で 1 行)"}
+
+
 def plan(board: dict, now: float, wait: float = WAIT) -> list[dict]:
-    """今送るもの(1 回の見張りで、1 つの回答につき多くて 1 通)。"""
+    """今送るもの(1 回の見張りで、1 つの回答につき多くて 1 通。空きの知らせはプロジェクトごとに多くて 1 通)。"""
     out = []
     for tab in board.get("tabs", []):
+        slot = _slot_action(tab, now, wait) if tab.get("project") else None
+        if slot:
+            out.append(slot)
         hub = _hub_target(tab.get("hub"))
         for row in tab.get("rows", []):
             if row.get("status") == "done" or not row.get("project"):

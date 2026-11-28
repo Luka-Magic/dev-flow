@@ -95,6 +95,19 @@ def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row:
     }
 
 
+SLOTS_LIMIT = 6  # slots.LIMIT と同じ(画面で選べる上限の既定)
+
+
+def slots_view(conf: dict, count: int | None, running: int) -> dict | None:
+    """同時に動かす子の数(board の設定)と、動いている子の数。並列運用のラッパーが無ければ None。"""
+    if not conf.get("wrapper"):
+        return None
+    limit = conf.get("slots_limit")
+    limit = limit if isinstance(limit, int) and not isinstance(limit, bool) and 0 < limit <= 20 else SLOTS_LIMIT
+    return {"max": count, "running": running, "limit": limit,
+            "label": f"子 {running} / {count if count is not None else 'ラッパーの既定'}"}
+
+
 CHILD_LABEL = "子を始める"
 
 
