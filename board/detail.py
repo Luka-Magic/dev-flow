@@ -2,34 +2,14 @@
 from __future__ import annotations
 
 import re
-import time
-from urllib.parse import urlsplit
 
+import confirms
 import stages
-from rows import (
-    DRAFT_KINDS,
-    Topic,
-    briefing_link,
-    pending_asks,
-    pending_drafts,
-    record_links,
-    waiting_sheets,
-)
+from confirms import embed_url, record_epoch, sheet_url
+from rows import DRAFT_KINDS, Topic, record_links, waiting_sheets
 
 HISTORY_MAX = 200
 PREVIEW_WORDS = ("プレビュー", "preview")
-PAGE_PATH_RE = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9._-]*\.html)$")
-
-
-def sheet_url(sheet: dict, grill_base: str) -> str:
-    return f"{grill_base}grill-{sheet.get('topic')}.html"
-
-
-def embed_url(url: str, grill_base: str) -> str:
-    """質問票と同じ置き場所のページ(/<名前>.html)は、board の中継(grill_base)ごしの URL にする。"""
-    path = urlsplit(url).path
-    m = PAGE_PATH_RE.match(path)
-    return f"{grill_base}{m.group(1)}" if m else url
 
 
 def latest_report(lines: list[dict]) -> str | None:
@@ -50,6 +30,8 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
         return f"詰まった: {line.get('text', '')}"
     if kind in DRAFT_KINDS:
         return f"{DRAFT_KINDS[kind]}: {line.get('title', '')}"
+    if kind == "revise":
+        return f"直してと返した: {line.get('text', '')}"
     if kind == "approve":
         return f"承認した: {line.get('title') or line.get('draft_id', '')}"
     if kind == "start":
@@ -84,6 +66,7 @@ def history(lines: list[dict]) -> list[dict]:
     """報告の履歴。新しい順、1 行ずつ。"""
     out = []
     questions = {x.get("ask_id"): x.get("text") for x in lines if x.get("kind") == "ask"}
+    questions.update({confirms.stuck_id(x): f"詰まった: {x.get('text', '')}" for x in lines if x.get("kind") == "stuck"})
     for line in reversed(lines[-HISTORY_MAX:]):
         text = history_text(line, questions)
         if text:
@@ -97,6 +80,24 @@ def _main_pr(t: Topic) -> dict | None:
     return max(pool, key=lambda p: p.get("number") or 0) if pool else None
 
 
+CI_FAILED = frozenset({"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"})
+CI_DONE_OK = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})
+
+
+def ci_state(pr: dict) -> str | None:
+    """PR の CI: passed / failed / running。検査が 1 つも無ければ None。"""
+    checks = [c for c in pr.get("statusCheckRollup") or [] if isinstance(c, dict)]
+    if not checks:
+        return None
+    results = [str(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
+    if any(r in CI_FAILED for r in results):
+        return "failed"
+    if all(r in CI_DONE_OK and str(c.get("status") or "COMPLETED").upper() == "COMPLETED"
+           for r, c in zip(results, checks)):
+        return "passed"
+    return "running"
+
+
 def links(t: Topic, grill_base: str) -> list[dict]:
     """リンクの欄: 質問票(回答待ちを優先し、無ければ最新)・issue・PR・プレビュー のうち、あるもの。"""
     out = []
@@ -108,9 +109,9 @@ def links(t: Topic, grill_base: str) -> list[dict]:
     pr = _main_pr(t)
     recorded_pr = [url for name, url, _ in record_links(t.records) if name.strip().upper() == "PR"]
     if pr and pr.get("url"):
-        out.append({"label": "PR", "url": str(pr["url"])})
+        out.append({"label": "PR", "url": str(pr["url"]), "ci": ci_state(pr)})
     elif recorded_pr:  # 中心が作って flow report --link PR=<URL> で記録したもの(GitHub の一覧が取れないときも出る)
-        out.append({"label": "PR", "url": recorded_pr[-1]})
+        out.append({"label": "PR", "url": recorded_pr[-1], "ci": None})
     previews = [url for name, url, _ in record_links(t.records) if any(w in name.lower() for w in PREVIEW_WORDS)]
     if previews:
         out.append({"label": "プレビュー", "url": previews[-1]})
@@ -139,47 +140,20 @@ def artifacts(t: Topic, grill_base: str) -> list[dict]:
             for k in stages.ORDER if k in by_stage]
 
 
-SHEET_WHAT = {"plan": "計画の質問票", "spec": "仕様の質問票", "review": "レビューの質問票"}
-
-
-def _sheet_what(sheet: dict) -> str:
-    stage = stages.from_grill_kind(sheet.get("kind"))
-    return SHEET_WHAT.get(stage, stages.LABELS[stage]) if stage else "質問票"
-
-
 def _wait(what: str, url: str | None, title: str = "") -> dict:
     return {"what": what, "label": f"返事待ち: {what}", "url": url, "title": title}
 
 
-def waiting(t: Topic, grill_base: str) -> list[dict]:
-    """返事待ちのもの(人が答える・承認するもの)。ページがあればその URL。記録が無くても、質問票とページから集める。"""
-    out = []
-    for sheet in waiting_sheets(t):
-        out.append(_wait(_sheet_what(sheet), sheet_url(sheet, grill_base), str(sheet.get("title") or "")))
-    for b in t.briefs:
-        if not b.get("answered"):
-            out.append(_wait("実装前の説明", b["url"], str(b.get("title") or "")))
-    brief = briefing_link(t)
-    if brief and embed_url(brief, grill_base) not in {w["url"] for w in out}:
-        out.append(_wait("実装前の説明", embed_url(brief, grill_base)))
-    for d in pending_drafts(t.records):
-        out.append(_wait(DRAFT_KINDS[d["kind"]], None, str(d.get("title", ""))))
-    asks = pending_asks(t.records)
+def waiting(t: Topic, grill_base: str, found: list[dict] | None = None) -> list[dict]:
+    """返事待ちのもの(人が答える・承認するもの)。確認ごと(confirms)の答えの無いものから。
+    ページと案は 1 件ずつ、確認はまとめて「確認 n 件」、詰まったは 1 件ずつ。"""
+    open_ = confirms.pending(found if found is not None else confirms.items(t, grill_base))
+    out = [_wait(c["what"], c["url"], c["text"]) for c in open_ if c["kind"] in ("sheet", "brief")]
+    out += [_wait(c["what"], None, c["text"]) for c in confirms.open_drafts(open_)]
+    asks = [c for c in open_ if c["kind"] == "ask"]
     if asks:
         out.append(_wait(f"確認 {len(asks)} 件", None, asks[0]["text"]))
-    return out
-
-
-def _answered_pages(t: Topic, answer_files: dict) -> list[tuple[str, str, str, int, float | None]]:
-    """回答の届いたページ: (種類, 何, 題材, ラウンド, 回答の時刻)。回答の時刻は回答ファイルの更新時刻。
-    質問票は「回答済み(answered)」のものだけ(終わった質問票や、updated_at だけが動いたものは見ない)。"""
-    out = [("brief", "実装前の説明", str(b["topic"]), int(b.get("round") or 1), b.get("answered_at"))
-           for b in t.briefs if b.get("answered")]
-    for s in t.sheets:
-        rnd = s.get("open_round") or s.get("round_count")
-        if s.get("state") == "answered" and isinstance(rnd, int) and not isinstance(rnd, bool) and rnd > 0:
-            at = answer_files.get(f"{s.get('topic')}-round-{rnd}.json")
-            out.append(("sheet", _sheet_what(s), str(s.get("topic")), rnd, at if isinstance(at, (int, float)) else None))
+    out += [_wait(c["what"], None, c["text"]) for c in open_ if c["kind"] == "stuck"]
     return out
 
 
@@ -187,34 +161,26 @@ SAFE_TOPIC_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")  # 知らせる�
 SAFE_PATH_RE = re.compile(r"[A-Za-z0-9~/._-]{1,300}")
 
 
-def record_epoch(line: dict) -> float | None:
-    """記録の ts(ローカル時刻)をエポック秒に。"""
-    return _record_epoch(line)
-
-
-def _record_epoch(line: dict) -> float | None:
-    try:
-        return time.mktime(time.strptime(str(line.get("ts")), "%Y-%m-%dT%H:%M:%S"))
-    except (ValueError, OverflowError):
-        return None
-
-
-def answers(t: Topic, diagrams_dir: str, since: float, answer_files: dict | None = None) -> list[dict]:
+def answers(t: Topic, diagrams_dir: str, since: float, answer_files: dict | None = None,
+            found: list[dict] | None = None) -> list[dict]:
     """回答の届いたページ(since より新しく、まだ処理されていないもの)と、届け直した記録。見張り(redeliver.py)が使う。
     回答のあとに題材の記録が 1 件でもあれば(届け直しの記録を除く)、受け取って進んだとみなして入れない。
     名前が決まった形でないページと、置き場所が安全な文字でないときは入れない(届け直す文に入るため)。"""
     if not SAFE_PATH_RE.fullmatch(diagrams_dir):
         return []
     sent = [x for x in t.records if x.get("kind") == "sent" and x.get("redeliver")]
-    own = [e for e in (_record_epoch(x) for x in t.records if not (x.get("kind") == "sent" and x.get("redeliver")))
+    own = [e for e in (record_epoch(x) for x in t.records if not (x.get("kind") == "sent" and x.get("redeliver")))
            if e is not None]
     out = []
-    for kind, what, topic, rnd, at in _answered_pages(t, answer_files or {}):
-        key = f"{kind}:{topic}:{rnd}"
+    pages = found if found is not None else confirms.items(t, answer_files=answer_files)
+    for c in pages:
+        if c["kind"] not in ("sheet", "brief") or c["answer"] is None or c["id"].startswith("brief-link:"):
+            continue
+        key, what, topic, rnd, at = c["id"], c["what"], c["topic"], c["round"], c["answer"]["at"]
         if not SAFE_TOPIC_RE.fullmatch(topic) or at is None or at < since or any(e >= at for e in own):
             continue
         mine = [x for x in sent if x["redeliver"] == key]
-        to_session = [x.get("sent_at") if isinstance(x.get("sent_at"), (int, float)) else _record_epoch(x)
+        to_session = [x.get("sent_at") if isinstance(x.get("sent_at"), (int, float)) else record_epoch(x)
                       for x in mine if x.get("to") == "session"]
         out.append({"key": key, "what": what, "at": at,
                     "path": f"{diagrams_dir.rstrip('/')}/answers/{topic}-round-{rnd}.json",
@@ -223,20 +189,39 @@ def answers(t: Topic, diagrams_dir: str, since: float, answer_files: dict | None
     return out
 
 
-def focus(t: Topic, grill_base: str) -> dict | None:
-    """今見るもの: 回答待ちの質問票 → 実装前の説明 → 承認待ちの案。"""
-    sheets = waiting_sheets(t)
-    if sheets:
-        return {"type": "page", "title": str(sheets[0].get("title") or ""), "url": sheet_url(sheets[0], grill_base)}
-    open_brief = next((b for b in t.briefs if not b.get("answered")), None)
-    if open_brief:
-        return {"type": "page", "title": "実装前の説明", "url": open_brief["url"]}
-    brief = briefing_link(t)
-    if brief:
-        return {"type": "page", "title": "実装前の説明", "url": embed_url(brief, grill_base)}
-    drafts = pending_drafts(t.records)
-    if drafts:
-        d = drafts[0]
-        return {"type": "draft", "draft_kind": d["kind"], "label": DRAFT_KINDS[d["kind"]], "draft_id": d["draft_id"],
-                "title": str(d.get("title", "")), "body": str(d.get("body", ""))}
+def focus(t: Topic, grill_base: str, found: list[dict] | None = None) -> dict | None:
+    """今見るもの: 回答待ちのページ(質問票 → 実装前の説明)→ 承認待ちの案。"""
+    open_ = confirms.pending(found if found is not None else confirms.items(t, grill_base))
+    page = next((c for c in open_ if c["kind"] == "sheet"), None) or next((c for c in open_ if c["kind"] == "brief"), None)
+    if page:
+        title = page["text"] if page["kind"] == "sheet" else "実装前の説明"
+        return {"type": "page", "title": title, "url": page["url"]}
+    draft = next(iter(confirms.open_drafts(open_)), None)
+    if draft:
+        return {"type": "draft", "draft_kind": draft["kind"], "label": draft["what"], "draft_id": draft["id"],
+                "title": draft["title"], "body": draft["body"]}
+    return None
+
+
+TALK_MAX = 8      # 枠に並べる数(発言と、画面から送った指示)
+SAID_CHARS = 140
+
+
+def talk(lines: list[dict], said: list[dict]) -> list[dict]:
+    """セッションの発言(who=session)と、画面から送った指示(who=you)を時刻の順に。新しいほうから TALK_MAX 件。"""
+    mine = [{"who": "you", "at": record_epoch(x), "text": str(x.get("text", ""))}
+            for x in lines if x.get("kind") == "instruct"]
+    theirs = [{"who": "session", "at": u.get("at"), "text": str(u.get("text", ""))} for u in said]
+    merged = sorted((x for x in mine + theirs if isinstance(x["at"], (int, float))), key=lambda x: x["at"])
+    return merged[-TALK_MAX:]
+
+
+def first_line(said: list[dict]) -> str | None:
+    """最新の発言の、中身のある最初の 1 行(Markdown の見出しや箇条の記号は外す)。"""
+    if not said:
+        return None
+    for line in str(said[-1].get("text", "")).splitlines():
+        text = re.sub(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s*)", "", line).strip()
+        if text:
+            return text[:SAID_CHARS]
     return None

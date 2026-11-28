@@ -111,13 +111,63 @@ def records(root: Path) -> None:
         {"ts": ts(14), "kind": "ask", "ask_id": "a1c0ffee", "text": "次の版は #53 と #54 のどちらから始めるか",
          "options": ["#53 列幅", "#54 書き出しの形式"], "recommend": 1, "session_id": hub_sid, "cwd": cwd},
         {"ts": ts(12), "kind": "ask", "ask_id": "b2c0ffee", "text": "版の名前の付け方を決めたい。`v2.1` の形か、**日付**の形か、案はあるか",
-         "options": [], "recommend": None, "session_id": hub_sid, "cwd": cwd}])
+         "options": [], "recommend": None, "session_id": hub_sid, "cwd": cwd},
+        # 中心が出した issue 案(承認すると、中心が GitHub に作る)
+        {"ts": ts(10), "kind": "issue_draft", "draft_id": "1ssue0d4af7a", "title": "表の印刷で見出しを毎ページに出す",
+         "body": "## 困っていること\n- 長い表を印刷すると、2 ページ目から見出しが無い\n\n## やること\n- 印刷のときだけ `thead` を毎ページに出す\n\n"
+                 "## 受け入れ\n- [ ] 3 ページの表で、どのページにも見出しがある"}])
     write_records(root, "sample_app", "35", [
         {"ts": ts(20), "kind": "ask", "ask_id": "c3c0ffee", "text": "空のセルを保存するとき、0 にするか空のままにするか",
          "options": ["0 にする", "空のまま"], "recommend": 2, "session_id": "demo-sample-35",
          "cwd": f"{WORK}/sample_app/.claude/worktrees/35-cell-edit", "issue": 35}], append=True)
     write_records(root, "notes_site", "dark-theme", [
-        step("implement", 90, title="暗い配色を足す"), {"ts": ts(12), "kind": "stuck", "text": "配色のトークンが 2 か所にある"}])
+        step("implement", 90, title="暗い配色を足す"),
+        {"ts": ts(12), "kind": "stuck", "stuck_id": "stuck-d4rk7e3e", "text": "配色のトークンが 2 か所にある。どちらを正にするか決めてほしい"}])
+    # 画面から送った指示と、配達係が届けた記録(子は transcript で返事をしている)
+    write_records(root, "sample_app", "35", [
+        {"ts": ts(7), "kind": "instruct", "deliver_id": "i-5a5a5a5a5a5a", "text": "確認の答えを待つあいだに、先に保存のテストを直して"},
+        {"ts": ts(7), "kind": "sent", "for": "i-5a5a5a5a5a5a", "to": "session", "sent_at": NOW - 7 * 60,
+         "text": "確認の答えを待つあいだに、先に保存のテストを直して", "delivered": True, "via": "courier", "error": None}],
+        append=True)
+
+
+TALK = {  # 見本のセッションの発言(transcript)。(何分前, 文)
+    "sample_app_hub": [
+        (40, "#49 の PR 案を確かめました。本文は記録のとおりで、CI の設定も変えていません。"),
+        (2, ("## 次の版の進め方\n\n#53(列幅)と #54(書き出しの形式)が空いています。\n\n- #53 は小さく、今日中に PR まで行けます\n"
+             "- #54 は形式を 2 つ足すので、仕様の質問票から始めます\n\nどちらから始めますか? 推奨は **#53** です。")),
+    ],
+    "sample-35": [
+        (30, "セルの編集のルールを 9 件にまとめて、テストレビューの質問票を出しました。"),
+        (20, "空のセルの扱いだけ決まらないので、確認を出しました(0 にするか、空のままか)。"),
+        (4, ("保存のテストを先に直しました。\n\n- `save_cell` の空文字を `None` にそろえた\n- テストは 14 件すべて通る\n\n"
+             "空のセルの答えが来たら、`render` のほうも合わせます。")),
+    ],
+    "sample-49": [(4, "PR 案を出しました。CI の結果を待っています。")],
+    "sample-52": [(1, "印刷の余白の計画を書いています。用紙の向きごとに 2 つの案を比べます。")],
+    "sample-56": [(16, "実装前の説明を出しました。回答が届くまで待ちます。\n\n説明では、見出しを `position: sticky` で固定する案を推しています。")],
+    "notes-dark-theme": [(12, "配色のトークンが `theme.css` と `tokens.json` の 2 か所にあります。どちらを正にするか決めてもらうまで止めます。")],
+}
+
+
+def transcripts(root: Path) -> None:
+    """見本の transcript: <置き場所>/<作業フォルダを変換した名前>/<セッション ID>.jsonl(アシスタントの文と道具の呼び出し)。"""
+    import re
+
+    cwds = {d["name"]: d["cwd"] for d in session_docs()}
+    for name, said in TALK.items():
+        folder = root / "transcripts" / re.sub(r"[^A-Za-z0-9]", "-", cwds[name])
+        folder.mkdir(parents=True, exist_ok=True)
+        lines = []
+        for i, (ago, text) in enumerate(said):
+            at = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(NOW - ago * 60))
+            lines.append({"type": "assistant", "timestamp": at,
+                          "message": {"id": f"msg-{name}-{i}", "content": [{"type": "text", "text": text}]}})
+            lines.append({"type": "assistant", "timestamp": at,  # 道具の中身は画面に出ない
+                          "message": {"id": f"msg-{name}-{i}", "content": [{"type": "tool_use", "name": "Bash",
+                                                                            "input": {"command": "ls"}}]}})
+        (folder / f"demo-{name}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines),
+                                                  encoding="utf-8")
 
 
 def github(root: Path) -> None:
@@ -129,9 +179,12 @@ def github(root: Path) -> None:
                    issue(49, "1 冊のブックにまとめる"), issue(52, "印刷の余白"), issue(53, "列幅をそろえる"),
                    issue(54, "書き出しの形式を増やす"), issue(56, "表の見出しを固定する")],
         "prs": [{"number": 60, "title": "feat: 差分の表示", "state": "MERGED", "headRefName": "feat/#31-diff", "body": "",
-                 "url": "https://github.com/example/sample_app/pull/60"},
+                 "url": "https://github.com/example/sample_app/pull/60",
+                 "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}]},
                 {"number": 61, "title": "docs: README の誤字", "state": "OPEN", "headRefName": "chore/fix-readme",
-                 "body": "", "url": "https://github.com/example/sample_app/pull/61"}],
+                 "body": "", "url": "https://github.com/example/sample_app/pull/61",
+                 "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"},
+                                       {"status": "COMPLETED", "conclusion": "FAILURE"}]}],
     }})
 
 
@@ -200,7 +253,7 @@ def grill(root: Path) -> None:
     (g / time.strftime("%Y%m%d-plan-56-sticky-header.html", time.localtime(NOW))).write_text(sticky, encoding="utf-8")
 
 
-def sessions_and_usage(root: Path) -> None:
+def session_docs() -> list[dict]:
     stat = Path("/proc/1/stat").read_text()
     start = stat.rsplit(")", 1)[-1].split()[19]
 
@@ -223,7 +276,13 @@ def sessions_and_usage(root: Path) -> None:
         sess("reading-notes", f"{WORK}/reading", "idle", 120),
         sess("quick-fix", f"{WORK}/scratch2", "idle", 15),
         sess("no-usage", f"{WORK}/scratch3", "idle", 5),
+        sess("notes-dark-theme", f"{WORK}/notes_site/.claude/worktrees/dark-theme", "idle", 12),  # 詰まって止まっている
     ]
+    return docs
+
+
+def sessions_and_usage(root: Path) -> None:
+    docs = session_docs()
     for d in docs:
         write_json(root / "sessions" / f"{d['sessionId']}.json", d)
     pcts = {"sample-56": 38, "sample-35": 44, "sample-49": 72, "sample-52": 12, "sample-fix-readme": 21, "sample_app_hub": 35,
@@ -268,7 +327,7 @@ def main(argv: list[str]) -> int:
     WORK = str(root / "work")  # 作業ツリーの見本を置く(slug の初期値に使う)
     (root / "work" / "notes_site" / ".claude" / "worktrees" / "12-faster-search").mkdir(parents=True)
     (root / "work" / "sample_app" / ".claude" / "worktrees" / "56-sticky-header").mkdir(parents=True)
-    for build in (records, github, grill, sessions_and_usage, settings, config):
+    for build in (records, github, grill, sessions_and_usage, transcripts, settings, config):
         build(root)
     print(f"demo data: {root}")
     return 0

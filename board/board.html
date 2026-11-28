@@ -193,13 +193,8 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 #msg::placeholder, .ask textarea::placeholder { color: var(--mute); }
 #result { font-size: var(--fs-s); color: var(--sub); min-height: 1.5em; }
 .start-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
-.start-box[hidden], #confirm[hidden], #start-out[hidden], #attach[hidden], .cmd[hidden], #send-row[hidden], #send-lab[hidden] { display: none; }
-#confirm-text { font-weight: 600; }
-#confirm-text code { font-family: var(--mono); }
+.start-box[hidden], #attach[hidden], .cmd[hidden], #send-row[hidden], #send-lab[hidden] { display: none; }
 .start-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#confirm { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
-#start-out { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: var(--fs-s); background: var(--input); border-radius: 6px; padding: 8px 12px; max-height: 180px; overflow: auto; }
-#start-out.err { color: var(--err); }
 #attach code { font-family: var(--mono); font-size: var(--fs-s); background: var(--input); border-radius: 4px; padding: 2px 8px; user-select: all; }
 #result.err, #slots-why.err { color: var(--err); }
 #asks-box { border-top: 1px solid var(--line); padding: 12px 16px 4px; display: flex; flex-direction: column; }
@@ -214,6 +209,23 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .ask .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ask .msg { font-size: var(--fs-s); color: var(--sub); }
 .ask .msg.err { color: var(--err); }
+/* セッションの発言: 最新を Markdown で描き、前のものは畳んでおく。画面から送った指示は「送った」の札で並べる */
+#talk-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+#talk-box[hidden], #talk-old[hidden], #outbox[hidden] { display: none; }
+#talk-box .lab { margin-bottom: 0; }
+#talk-old summary { cursor: pointer; font-size: var(--fs-s); color: var(--sub); }
+#talk-list { list-style: none; padding: 8px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.talk-item { display: flex; flex-direction: column; gap: 4px; }
+.talk-item + .talk-item { border-top: 1px solid var(--line2); padding-top: 12px; }
+.talk-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--mute); }
+.talk-item.you .md { color: var(--sub); }
+#outbox { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-s); color: var(--sub); }
+#outbox li.retry, #outbox li.gave_up { color: var(--err); }
+td.c-latest span.said { color: var(--mute); }
+.ci { font-size: var(--fs-s); margin-left: 4px; text-decoration: none; }
+.ci.passed { color: var(--done); }
+.ci.failed { color: var(--err); }
+.ci.running { color: var(--sub); }
 #history, #artifacts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-s); }
 #history li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 #history time { color: var(--mute); }
@@ -333,6 +345,11 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
       </div>
       <p id="mismatch" role="note" hidden></p>
       <section id="asks-box" aria-labelledby="h-asks" hidden><h3 class="lab" id="h-asks">確認に答える</h3><div id="asks"></div></section>
+      <section id="talk-box" aria-labelledby="h-talk" hidden>
+        <h3 class="lab" id="h-talk">セッションの発言</h3>
+        <details id="talk-old" hidden><summary></summary><ol id="talk-list"></ol></details>
+        <div id="talk-last"></div>
+      </section>
       <div class="cmd" id="cmd">
         <label class="lab" for="msg" id="send-lab">この題材のセッションに送る</label>
         <div class="row" id="send-row">
@@ -341,6 +358,7 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
         </div>
         <div class="row" id="draft-actions"></div>
         <p id="result" aria-live="polite"></p>
+        <ul id="outbox" aria-label="配達の様子" hidden></ul>
       </div>
       <div class="start-box" id="slots-box" hidden>
         <span class="lab" id="slots-lab">同時に動かす子の数</span>
@@ -354,21 +372,6 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
       <div class="start-box" id="attach" hidden>
         <span class="lab">中心の窓を開く</span>
         <span><code id="attach-cmd"></code> の窓 <code id="attach-win"></code></span>
-      </div>
-      <div class="start-box" id="child-box" hidden>
-        <span class="lab">子を始める</span>
-        <div class="row">
-          <button type="button" class="btn big" id="child-start"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>子を始める</span></button>
-          <span class="why" id="child-why" aria-live="polite"></span>
-        </div>
-        <div id="confirm" role="alertdialog" aria-labelledby="confirm-text" hidden>
-          <p id="confirm-text"></p>
-          <div class="row">
-            <button type="button" class="btn primary big" id="confirm-yes"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg><span>始める</span></button>
-            <button type="button" class="btn big" id="confirm-no"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg><span>やめる</span></button>
-          </div>
-        </div>
-        <pre id="start-out" aria-live="polite" hidden></pre>
       </div>
     </div>
     <div class="sh-right">
@@ -518,12 +521,17 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
   }
 
   function safeUrl(u) { return typeof u === "string" && /^(https?:\/\/|\/(?![\/\\]))/.test(u) ? u : null; }
+  var CI_WORDS = { passed: "CI 通過", failed: "CI 失敗", running: "CI 実行中" };
   function link(item) {
     var url = safeUrl(item.url);
     var a = el("a", "", item.label);
     if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
     a.addEventListener("click", function (e) { e.stopPropagation(); });
-    return a;
+    if (!CI_WORDS[item.ci]) return a;
+    var wrap = el("span", "lead");  // PR の隣に CI の状態(色だけに頼らず語で)
+    wrap.appendChild(a);
+    wrap.appendChild(el("span", "ci " + item.ci, CI_WORDS[item.ci]));
+    return wrap;
   }
   function tabKey(t) { return t.project === null ? "" : t.project; }
   function tabOf(key) { return (board.tabs || []).filter(function (t) { return tabKey(t) === key; })[0] || null; }
@@ -652,7 +660,8 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
       cells[2].appendChild(stageCell(r));
       cells[3].appendChild(sessionCell(r.session));
       if (r.context) { cells[4].textContent = r.context.pct + "%"; cells[4].title = ago(r.context.age_min); }
-      var latest = el("span", "", r.latest || ""); if (r.latest) latest.title = r.latest;
+      // 報告が無い行は、セッションの最新の発言の 1 行目を淡く出す
+      var latest = el("span", r.latest ? "" : "said", r.latest || r.said || ""); if (r.latest || r.said) latest.title = r.latest || r.said;
       cells[5].appendChild(latest);
       var links = el("span", "links");
       (r.links || []).forEach(function (l) { links.appendChild(link(l)); });
@@ -745,7 +754,8 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     var canSend = !!r.can_send;
     $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;
     $("send").disabled = !canSend; $("msg").disabled = !canSend;
-    $("cmd").hidden = !canSend && !(r.drafts || []).length;
+    var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
+    $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
     renderStartBox(r);
     var acts = $("draft-actions");
     var ap = r.approve || { enabled: false, reason: null };
@@ -770,13 +780,15 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
         fix.addEventListener("click", function () {
           var why = $("msg").value.trim();
           if (!why) { showResult("直してほしい点を上の欄に書いてから押してください", true); $("msg").focus(); return; }
-          send(r, d.label + "を直して: " + why);
+          revise(r, d, why, fix);
         });
         if (canSend) acts.appendChild(fix);  // 直してもらう相手(子)がいるときだけ
-        if (!ap.enabled && ap.reason) acts.appendChild(el("span", "why", ap.reason));
+        if (ap.reason) acts.appendChild(el("span", "why", ap.reason));
       });
     }
     renderAsks(r);
+    renderTalk(r);
+    renderOutbox(r);
     var hist = $("history");
     hist.textContent = "";
     (r.history || []).forEach(function (h) {
@@ -806,7 +818,48 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     });
     if (!art.children.length) art.appendChild(el("li", "none", "まだありません"));
   }
-  // ---------------------------------------------------------------- 枠の中: 中心の窓を開くコマンド・子を始める
+  // ---------------------------------------------------------------- 枠の中: セッションの発言と配達の様子
+  // 最新の発言を Markdown で描き、前のものは畳む。画面から送った指示も時刻の順に並ぶ。返事は transcript が増えたら出る
+  var talkKey = "";
+  function talkItem(t) {
+    var li = el("li", "talk-item " + t.who), head = el("div", "talk-head");
+    head.appendChild(el("span", t.who === "you" ? "tag" : "", t.who === "you" ? "送った指示" : "セッション"));
+    var tm = el("time", "num", t.ts.slice(11, 16)); tm.dateTime = t.ts; tm.title = t.ts;
+    head.appendChild(tm);
+    li.appendChild(head);
+    li.appendChild(renderMarkdown(t.text));
+    return li;
+  }
+  function renderTalk(r) {
+    var talk = (r.talk || []).map(function (t) { return { who: t.who, text: t.text, ts: localTs(t.at) }; });
+    var key = r.id + "|" + JSON.stringify(talk);
+    if (key === talkKey) return;  // 取り直しのたびに描き直すと、読んでいる位置と開いた畳みが戻る
+    var wasOpen = $("talk-old").open && talkKey.split("|")[0] === r.id;
+    talkKey = key;
+    $("talk-box").hidden = !talk.length;
+    var last = $("talk-last"), list = $("talk-list");
+    last.textContent = ""; list.textContent = "";
+    if (!talk.length) return;
+    var lastLi = talkItem(talk[talk.length - 1]);
+    last.appendChild(lastLi.firstChild); last.appendChild(lastLi.firstChild);
+    var older = talk.slice(0, -1);
+    $("talk-old").hidden = !older.length;
+    $("talk-old").open = wasOpen;
+    $("talk-old").querySelector("summary").textContent = "前の " + older.length + " 件";
+    older.forEach(function (t) { list.appendChild(talkItem(t)); });
+  }
+  function localTs(at) {
+    var d = new Date(at * 1000), p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+  // 画面の操作は記録に書かれ、配達係が届ける。まだ届いていないものだけ、その様子を出す(自動の知らせは出さない)
+  function renderOutbox(r) {
+    var ul = $("outbox"), items = (r.outbox || []).filter(function (o) { return !o.auto && o.state !== "expired"; });
+    ul.textContent = "";
+    ul.hidden = !items.length;
+    items.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
+  }
+  // ---------------------------------------------------------------- 枠の中: 中心の窓を開くコマンド
   // 同時に動かす子の数: −と+で変えると、少し待ってから 1 回だけ保存する(続けて押しても中心へ届く文は 1 通)
   var SLOTS_SETTLE_MS = 1500;
   var slotsPending = null, slotsTimer = null, slotsBusy = false;
@@ -848,8 +901,7 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     post("/api/slots", { project: p.project, max: p.value }, leaving).then(function (x) {
       var d = x.doc;
       if (x.status !== 200) { slotsSaid("変えられなかった: " + (d.error || x.status), true); return; }
-      var n = d.notified;
-      slotsSaid(n ? (n.delivered ? "中心へ知らせた" : "中心へ知らせられなかった: " + n.error) : "保存した", !!(n && !n.delivered));
+      slotsSaid("保存した。配達係が中心へ届ける", false);
     }).catch(function () { slotsSaid("変えられなかった(サーバーにつながらない)", true); })
       .then(function () {
         slotsBusy = false;
@@ -867,75 +919,9 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     var attach = r.is_hub && tab && tab.hub ? tab.hub.attach : null;
     $("attach").hidden = !attach;
     if (attach) { $("attach-cmd").textContent = attach.command; $("attach-win").textContent = attach.window; }
-    var c = r.child_start;
-    var box = $("child-box");
-    box.hidden = !c;
-    if (!c) return;
-    if (box.dataset.key !== r.id) {  // 別の行を開いたら、確認と結果を片付ける
-      box.dataset.key = r.id;
-      pending = null;
-      $("confirm").hidden = true;
-      $("start-out").hidden = true;
-    }
-    $("child-start").disabled = !c.enabled || childBusy || naming;
-    if (!naming) $("child-why").textContent = c.reason || c.naming_note || "";
-  }
-  // 名前(slug)と種類は board が決める: 押す → 名前を決める(待ち時間を出す) → 確認 → 始める
-  var childBusy = false, naming = false, pending = null, namingTimer = null;
-  function stopNamingTimer() { if (namingTimer) { clearInterval(namingTimer); namingTimer = null; } }
-  function askChild() {
-    var r = rowOf(openId);
-    if (!r || !r.child_start || !r.child_start.enabled || naming) return;
-    naming = true; pending = null;
-    $("child-start").disabled = true;
-    $("start-out").hidden = true; $("confirm").hidden = true;
-    var began = Date.now(), id = r.id;
-    var tick = function () {
-      $("child-why").textContent = (r.child_start.naming ? "名前を issue の題から決めている" : "名前を確かめている") +
-        "(" + Math.floor((Date.now() - began) / 1000) + " 秒。数十秒かかることがある)";
-    };
-    tick(); namingTimer = setInterval(tick, 1000);
-    post("/api/child-name", { project: r.project, issue: r.issue }).then(function (x) {
-      if (openId !== id) return;
-      var d = x.doc;
-      if (x.status !== 200) { showStartOut("名前を決められなかった: " + (d.error || x.status), true); return; }
-      pending = { id: id, slug: d.slug, fix: d.fix };
-      $("confirm-text").textContent = d.confirm + (d.source === "fallback" ? "(題から名前を作れなかったので決まった形にした)" : "");
-      $("confirm").hidden = false;
-      $("confirm-yes").focus();
-    }).catch(function () { showStartOut("名前を決められなかった(サーバーにつながらない)", true); })
-      .then(function () {
-        naming = false; stopNamingTimer();
-        var now = rowOf(openId);
-        $("child-why").textContent = now && now.child_start ? (now.child_start.reason || "") : "";
-        if (now) renderStartBox(now);
-      });
-  }
-  function showStartOut(text, isErr) {
-    var o = $("start-out"); o.hidden = false; o.textContent = text; o.classList.toggle("err", !!isErr);
-  }
-  function startChild() {
-    var r = rowOf(openId);
-    if (!r || childBusy || !pending || pending.id !== r.id) return;
-    childBusy = true;
-    var p = pending; pending = null;
-    $("confirm").hidden = true;
-    $("child-start").disabled = true;
-    showStartOut("起動中");
-    post("/api/start", { project: r.project, kind: "child", issue: r.issue, slug: p.slug, fix: p.fix })
-      .then(function (x) {
-        var d = x.doc;
-        if (x.status !== 200) showStartOut("始められなかった: " + (d.error || x.status), true);
-        else if (d.code === null) showStartOut("始められなかった\n" + (d.output || ""), true);
-        else showStartOut((d.ok ? "始めた(終了コード " : "断られた(終了コード ") + d.code + ")\n" + (d.output || ""), !d.ok);
-      }).catch(function () { showStartOut("始められなかった(サーバーにつながらない)", true); })
-      .then(function () { childBusy = false; fetchBoard(); });
   }
   $("hub-open").addEventListener("click", function () { if (this.dataset.id) openSheet(this.dataset.id); });
   $("hub-start").addEventListener("click", startHub);
-  $("child-start").addEventListener("click", askChild);
-  $("confirm-yes").addEventListener("click", startChild);
-  $("confirm-no").addEventListener("click", function () { pending = null; $("confirm").hidden = true; $("child-start").focus(); });
 
   var BEHIND = ["band", "tabs", "hubline", "bar2", "scroller"];  // 枠を開いている間は操作できなくする(Tab で外へ出ない)
   function setBehindInert(on) {
@@ -1026,8 +1012,8 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     busy = true; $("send").disabled = true;
     post("/api/send", { project: r.project, topic: r.topic, text: text }).then(function (x) {
       var d = x.doc;
-      if (d.delivered) { showResult("届いた(" + (d.via === "courier" ? "配達係" : "tmux") + ")"); $("msg").value = ""; }
-      else showResult("届かなかった: " + (d.error || x.status), true);
+      if (x.status === 200 && d.ok) { showResult("記録した。配達係が届ける"); $("msg").value = ""; }
+      else showResult("送れなかった: " + (d.error || x.status), true);
       fetchBoard();
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
       .then(function () { busy = false; $("send").disabled = false; });
@@ -1037,15 +1023,23 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     post("/api/approve", { project: r.project, topic: r.topic, draft_id: d.draft_id, merge: !!merge }).then(function (x) {
       var res = x.doc;
       if (x.status !== 200) { showResult("承認できなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
-      var n = res.notified;
-      var head = res.already ? "承認は済んでいます" : (merge ? "承認して、マージまで頼んだ" : "承認した");
-      if (!n) showResult(head);
-      else showResult(head + "。中心へ" + (n.delivered ? "知らせた" : "知らせられなかった(もう一度押すと送り直す): " + n.error), !n.delivered);
+      showResult(res.already ? "この案には答えてあります" : (merge ? "承認して、マージまで頼んだ" : "承認した") + "。配達係が中心へ届ける");
       fetchBoard();
     }).catch(function () { showResult("承認できなかった(サーバーにつながらない)", true); btn.disabled = false; });
   }
 
-  // ---------------------------------------------------------------- 確認に答える(flow ask)・回答を知らせる
+  function revise(r, d, why, btn) {
+    btn.disabled = true;
+    post("/api/revise", { project: r.project, topic: r.topic, draft_id: d.draft_id, text: why }).then(function (x) {
+      var res = x.doc;
+      if (x.status !== 200) { showResult("返せなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
+      showResult(res.already ? "この案には答えてあります" : "「直して」と返した。配達係が届ける");
+      if (!res.already) $("msg").value = "";
+      fetchBoard();
+    }).catch(function () { showResult("返せなかった(サーバーにつながらない)", true); btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 確認に答える(flow ask と詰まった)
   var askState = {};  // ask_id → {choice, text, msg, err, busy}。取り直しで入力中の文を消さない
   function renderAsks(r) {
     var asks = r.asks || [];
@@ -1078,13 +1072,13 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
         });
         card.appendChild(opts);
       }
-      var ta = el("textarea"); ta.rows = 1; ta.placeholder = a.options.length ? "メモ" : "答えを書く";
+      var ta = el("textarea"); ta.rows = 1; ta.placeholder = a.options.length ? "メモ" : (a.kind === "stuck" ? "返事を書く(子へ届く)" : "答えを書く");
       ta.setAttribute("aria-label", "自由記入: " + a.text); ta.value = st.text;
       ta.addEventListener("input", function () { st.text = ta.value; });
       card.appendChild(ta);
       var row = el("div", "row");
       var go = el("button", !hasDraft && ai === 0 ? "btn primary big go" : "btn big go"); go.type = "button";
-      go.appendChild(icon("check")); go.appendChild(el("span", "", "答える"));
+      go.appendChild(icon("check")); go.appendChild(el("span", "", a.kind === "stuck" ? "返事する" : "答える"));
       go.addEventListener("click", function () { answerAsk(r, a); });
       row.appendChild(go); row.appendChild(el("span", "msg"));
       card.appendChild(row);
@@ -1115,8 +1109,7 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     post("/api/answer", body).then(function (x) {
       var d = x.doc;
       if (x.status !== 200) { st.msg = "答えられなかった: " + (d.error || x.status); st.err = true; return; }
-      var n = d.notified;
-      showResult("確認に答えた" + (n ? (n.delivered ? "。質問した本人へ届いた" : "。届かなかった(本人は flow answers で読める): " + n.error) : ""), !!(n && !n.delivered));
+      showResult(d.already ? "この確認には答えてあります" : (a.kind === "stuck" ? "返事をした" : "確認に答えた") + "。配達係が届ける");
       delete askState[a.ask_id];
       fetchBoard();
     }).catch(function () { st.msg = "答えられなかった(サーバーにつながらない)"; st.err = true; })

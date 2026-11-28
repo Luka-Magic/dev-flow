@@ -5,7 +5,6 @@
 """
 from __future__ import annotations
 
-import re
 from typing import Callable
 
 import sessions
@@ -36,13 +35,9 @@ def find_hub_session(name: str | None, alive: list[dict]) -> dict | None:
     return next((s for s in alive if s.get("name") == name), None)
 
 
-CHILD_STARTING_SECONDS = 210  # start.CHILD_STARTING_SECONDS と同じ(ラッパーを待つ 180 秒より長く)
-
-
-def is_starting(data: dict, project: str, now: float, what: object = "hub") -> bool:
-    started = (data.get("starting") or {}).get((project, what))
-    ttl = STARTING_SECONDS if what == "hub" else CHILD_STARTING_SECONDS
-    return isinstance(started, (int, float)) and now - started < ttl
+def is_starting(data: dict, project: str, now: float) -> bool:
+    started = (data.get("starting") or {}).get((project, "hub"))
+    return isinstance(started, (int, float)) and now - started < STARTING_SECONDS
 
 
 def root_note(project: str, conf: dict, name: str | None, alive: list[dict], projects: dict) -> str | None:
@@ -116,64 +111,3 @@ def slots_view(conf: dict, count: int | None, running: int, wrapper_default: int
                       if v is not None), SLOTS_DEFAULT)
     return {"max": count, "effective": effective, "running": running, "limit": max(limit, effective),
             "label": f"子 {running} / {effective}"}
-
-
-CHILD_LABEL = "子を始める"
-
-
-FIX_TITLE_RE = re.compile(r"\s*(?:fix|bug|hotfix)(?:\([^)]*\))?!?\s*[:：]", re.IGNORECASE)
-FIX_LABEL_WORDS = frozenset({"bug", "fix", "bugfix", "hotfix", "不具合", "バグ"})
-LABEL_SPLIT_RE = re.compile(r"[\s:/_-]+")
-NAMING_NOTE = "名前を issue の題から決める(数十秒かかることがある)"
-
-
-def default_slug(issue: int, folders: list[str]) -> str | None:
-    """既にある作業ツリー(<番号>-<slug>)の slug。無ければ None(押したときに題から決める)。"""
-    from start import SLUG_RE  # start は hub を読むので、ここで読む
-
-    prefix = f"{issue}-"
-    for name in sorted(folders):
-        if name.startswith(prefix) and SLUG_RE.fullmatch(name[len(prefix):]):  # 規則に合わない名前は使わない
-            return name[len(prefix):]
-    return None
-
-
-def guess_fix(gh_issue: dict | None) -> bool:
-    """修正か: ラベルに bug / fix などがある、または題が fix: で始まる。分からなければ機能。"""
-    if not gh_issue:
-        return False
-    words = {w for lb in gh_issue.get("labels") or [] if isinstance(lb, dict)
-             for w in LABEL_SPLIT_RE.split(str(lb.get("name", "")).lower())}
-    if words & FIX_LABEL_WORDS:  # 単語の完全一致(prefix や debug を修正と読まない)
-        return True
-    return FIX_TITLE_RE.match(str(gh_issue.get("title") or "")) is not None
-
-
-def kind_label(fix: bool) -> str:
-    return "修正" if fix else "機能"
-
-
-def child_confirm(issue: int, slug: str, fix: bool) -> str:
-    return f"#{issue} の子を {issue}-{slug}({kind_label(fix)})で始めます。作業ツリーと窓が作られます"
-
-
-def child_button(row: dict, conf: dict | None, folders: list[str], starting: bool = False,
-                 fix: bool = False) -> dict | None:
-    """行の枠の「子を始める」。番号があり、完了でなく、動いているセッションが無い行だけ。
-    名前(slug)は既にある作業ツリーから。無ければ押したときに題から決める(naming)。種類は issue から。"""
-    if conf is None or row.get("issue") is None or row.get("status") == "done" or row.get("session"):
-        return None
-    issue = row["issue"]
-    reason = "起動中" if starting else (None if conf.get("wrapper") else "並列運用のラッパーが無い")
-    slug = default_slug(issue, folders)
-    return {
-        "label": CHILD_LABEL,
-        "enabled": reason is None,
-        "reason": reason,
-        "slug": slug,
-        "fix": fix,
-        "kind_label": kind_label(fix),
-        "naming": slug is None,
-        "naming_note": NAMING_NOTE if slug is None else None,
-        "confirm": child_confirm(issue, slug, fix) if slug else None,
-    }

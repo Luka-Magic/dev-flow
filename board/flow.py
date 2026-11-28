@@ -27,6 +27,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import confirms
 import records
 import stages
 from records import LEADING_NUMBER_RE, sanitize_key
@@ -106,11 +107,13 @@ def print_answers(root: Path, project: str, env: dict[str, str]) -> int:
         if proj != project:
             continue
         answers = {x.get("ask_id"): x for x in lines if x.get("kind") == "answer"}
-        for ask in (x for x in lines if x.get("kind") == "ask"):
+        for ask in (x for x in lines if x.get("kind") in ("ask", "stuck")):
             if sid and ask.get("session_id") and ask["session_id"] != sid:
                 continue
-            got = answers.get(ask.get("ask_id"))
-            print(f"{ask.get('ask_id')} {ask.get('text')} → {got.get('answer') if got else '(まだ答えが無い)'}")
+            key = ask.get("ask_id") or confirms.stuck_id(ask)
+            got = answers.get(key)
+            text = f"詰まった: {ask.get('text')}" if ask["kind"] == "stuck" else ask.get("text")
+            print(f"{key} {text} → {got.get('answer') if got else '(まだ答えが無い)'}")
             shown += 1
     if not shown:
         print("flow: 確認の記録が無い")
@@ -190,8 +193,9 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
         entry = {"kind": "report", "text": one_line(args.text)}
         links = parse_links(args.link)
         return {**entry, "links": links} if links else entry
-    if args.cmd == "stuck":
-        return {"kind": "stuck", "text": one_line(args.text)}
+    if args.cmd == "stuck":  # board で返事ができるように、名前と出したセッションを残す
+        return {"kind": "stuck", "stuck_id": f"stuck-{secrets.token_hex(5)}", "text": one_line(args.text),
+                "session_id": env.get("CLAUDE_CODE_SESSION_ID", "")}
     if args.cmd == "ask":
         return build_ask(args, cwd, env)
     kind = "pr_draft" if args.cmd == "pr-draft" else "issue_draft"

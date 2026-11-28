@@ -56,51 +56,6 @@ def test_hub_record_goes_to_hub_row_not_to_table():
     assert tab["hub"]["row"]["history"][0]["text"] == "中心を始めた(board から)"
 
 
-def test_child_start_is_offered_only_for_numbered_rows_without_a_session():
-    from samples import find_row, issue, step
-
-    conf = {**PROJECT, "wrapper": "/opt/bin/demo-parallel.sh"}
-    data = inputs(
-        projects={"demo": conf},
-        records={("demo", "7"): [step("implement", issue=7)], ("demo", "chore-x"): [step("plan")]},
-        gh={"demo": {"issues": [issue(53), issue(7), issue(2, state="CLOSED")], "prs": []}},
-        sessions=[session("demo-7", "/work/demo/.claude/worktrees/7-export")],
-        worktrees={"demo": ["53-column-width", "other"]},
-    )
-
-    board = compose.compose(data)
-
-    assert find_row(board, "demo", "53")["child_start"] == {
-        "label": "子を始める", "enabled": True, "reason": None, "slug": "column-width", "fix": False,
-        "kind_label": "機能", "naming": False, "naming_note": None,
-        "confirm": "#53 の子を 53-column-width(機能)で始めます。作業ツリーと窓が作られます"}
-    assert find_row(board, "demo", "7")["child_start"] is None       # セッションが動いている
-    assert find_row(board, "demo", "2")["child_start"] is None       # 完了
-    assert find_row(board, "demo", "chore-x")["child_start"] is None  # 番号が無い
-
-
-def test_child_start_without_wrapper_is_disabled_with_reason():
-    from samples import find_row, issue
-
-    data = inputs(projects={"demo": PROJECT}, gh={"demo": {"issues": [issue(53)], "prs": []}})
-
-    start = find_row(compose.compose(data), "demo", "53")["child_start"]
-
-    assert (start["enabled"], start["reason"], start["slug"]) == (False, "並列運用のラッパーが無い", None)
-
-
-def test_child_just_started_is_starting_and_cannot_be_pressed_again():
-    from samples import NOW, find_row, issue
-
-    conf = {**PROJECT, "wrapper": "/opt/bin/demo-parallel.sh"}
-    data = inputs(projects={"demo": conf}, gh={"demo": {"issues": [issue(53)], "prs": []}},
-                  starting={("demo", 53): NOW - 3})
-
-    start = find_row(compose.compose(data), "demo", "53")["child_start"]
-
-    assert (start["enabled"], start["reason"]) == (False, "起動中")
-
-
 def test_refused_child_start_shows_the_first_line_of_the_reason_in_history():
     from samples import find_row, issue
 
@@ -122,44 +77,3 @@ def test_other_sessions_in_the_project_root_are_noted_next_to_the_start_button()
 
     assert hub["start"]["enabled"] is True
     assert hub["note"] == "本体のフォルダで別の名前のセッションが動いている: demo-0d"
-
-
-def test_child_without_worktree_gets_its_name_decided_when_pressed():
-    from samples import find_row, issue
-
-    conf = {**PROJECT, "wrapper": "/opt/bin/demo-parallel.sh"}
-    data = inputs(projects={"demo": conf}, gh={"demo": {"issues": [issue(54, "書き出しの形式を増やす")], "prs": []}})
-
-    start = find_row(compose.compose(data), "demo", "54")["child_start"]
-
-    assert (start["slug"], start["naming"], start["confirm"]) == (None, True, None)
-    assert start["naming_note"] == "名前を issue の題から決める(数十秒かかることがある)"
-
-
-def test_child_kind_is_fix_when_the_issue_says_so():
-    from samples import find_row, issue
-
-    conf = {**PROJECT, "wrapper": "/opt/bin/demo-parallel.sh"}
-    labeled = {**issue(60, "保存が落ちる"), "labels": [{"name": "bug"}]}
-    data = inputs(projects={"demo": conf}, worktrees={"demo": ["60-save-crash", "61-icon-gap"]},
-                  gh={"demo": {"issues": [labeled, issue(61, "fix: アイコンが欠ける"), issue(62, "列幅をそろえる")], "prs": []}})
-
-    board = compose.compose(data)
-
-    assert [find_row(board, "demo", n)["child_start"]["fix"] for n in ("60", "61", "62")] == [True, True, False]
-    assert find_row(board, "demo", "61")["child_start"]["confirm"] == "#61 の子を 61-icon-gap(修正)で始めます。作業ツリーと窓が作られます"
-
-
-def test_label_words_are_matched_whole_and_bad_folder_names_are_not_used_as_slugs():
-    from samples import find_row, issue
-
-    conf = {**PROJECT, "wrapper": "/opt/bin/demo-parallel.sh"}
-    data = inputs(projects={"demo": conf}, worktrees={"demo": ["70-" + "x" * 50, "71-snake_case"]},
-                  gh={"demo": {"issues": [{**issue(70), "labels": [{"name": "prefix"}, {"name": "debug-tools"}]},
-                                          {**issue(71), "labels": [{"name": "type: bug"}]}], "prs": []}})
-
-    board = compose.compose(data)
-
-    s70, s71 = (find_row(board, "demo", n)["child_start"] for n in ("70", "71"))
-    assert (s70["fix"], s71["fix"]) == (False, True)
-    assert (s70["slug"], s70["naming"], s71["slug"]) == (None, True, None)

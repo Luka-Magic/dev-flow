@@ -20,8 +20,8 @@ def test_open_questions_are_waiting_on_their_row_and_listed_for_answering():
 
     assert [w["label"] for w in row["waiting"]] == ["返事待ち: 確認 2 件"]
     assert row["asks"] == [
-        {"ask_id": "a1", "text": "列の名前は", "options": ["件数", "数"], "recommend": 1, "ts": "2026-09-01T11:00:00"},
-        {"ask_id": "a2", "text": "色は", "options": [], "recommend": None, "ts": "2026-09-01T11:00:00"}]
+        {"ask_id": "a1", "kind": "ask", "text": "列の名前は", "options": ["件数", "数"], "recommend": 1, "ts": "2026-09-01T11:00:00"},
+        {"ask_id": "a2", "kind": "ask", "text": "色は", "options": [], "recommend": None, "ts": "2026-09-01T11:00:00"}]
 
 
 def test_answered_question_leaves_waiting_and_stays_in_history():
@@ -46,7 +46,7 @@ def test_hub_questions_about_the_whole_project_are_on_the_hub_row():
     assert hub["label"] == "Waiting 4m"
 
 
-def test_draft_approval_needs_a_running_hub():
+def test_draft_approval_without_a_running_hub_is_kept_until_the_hub_runs():
     draft = {"ts": "2026-09-01T11:00:00", "kind": "pr_draft", "draft_id": "abc123def456", "title": "feat: x",
              "body": "本文", "issue": 7}
     lines = [step("review", issue=7), draft]
@@ -56,7 +56,9 @@ def test_draft_approval_needs_a_running_hub():
 
     assert find_row(compose.compose(with_hub), "demo", "7")["approve"] == {"enabled": True, "reason": None}
     assert find_row(compose.compose(without), "demo", "7")["approve"] == {
-        "enabled": False, "reason": "中心(demo_hub)が動いていないので、承認を届けられない"}
+        "enabled": True, "reason": "中心(demo_hub)が動いていない。承認は記録し、中心が動いたら届ける"}
+    nameless = {**without, "projects": {"demo": {"path": "/work/demo"}}}
+    assert find_row(compose.compose(nameless), "demo", "7")["approve"]["enabled"] is False
 
 
 def test_pr_url_recorded_by_the_hub_shows_in_the_row_links():
@@ -67,4 +69,4 @@ def test_pr_url_recorded_by_the_hub_shows_in_the_row_links():
 
     links = find_row(compose.compose(data), "demo", "7")["links"]
 
-    assert {"label": "PR", "url": "https://example.invalid/demo/pull/70"} in links
+    assert {"label": "PR", "url": "https://example.invalid/demo/pull/70", "ci": None} in links

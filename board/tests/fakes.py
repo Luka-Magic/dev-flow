@@ -32,27 +32,8 @@ class FakeLauncher:
         from start import Result
 
         self.result = Result(ok, code, output)
-        self.hubs, self.children = [], []
+        self.hubs = []
 
     def start_hub(self, plan):
         self.hubs.append(plan)
         return self.result
-
-    def start_child(self, plan):
-        self.children.append(plan)
-        return self.result
-
-
-class FakeNamer:
-    """名前決めの偽物(claude -p を動かさない)。呼ばれた (番号, 題) を貯める。"""
-
-    def __init__(self, slug: str = "column-width", source: str = "claude", busy: bool = False):
-        self.slug, self.source, self.busy, self.asked = slug, source, busy, []
-
-    def name(self, issue: int, title: str) -> tuple[str, str]:
-        import naming
-
-        self.asked.append((issue, title))
-        if self.busy:
-            raise naming.Busy("ほかの名前を決めている途中。少し待って押し直す")
-        return self.slug, self.source

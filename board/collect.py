@@ -20,15 +20,16 @@ from pathlib import Path
 
 import briefs
 import config
-import slots
 import records
 import sessions
+import slots
+import transcripts
 
 GH_TTL = 60.0
 GH_TIMEOUT = 20
 GRILL_TIMEOUT = 2.0
 ISSUE_FIELDS = "number,title,state,url,labels"
-PR_FIELDS = "number,title,state,url,headRefName,body,isDraft"
+PR_FIELDS = "number,title,state,url,headRefName,body,isDraft,statusCheckRollup"
 DEFAULT_SESSIONS_DIR = Path.home() / ".claude" / "sessions"
 DEFAULT_DIAGRAMS_DIR = Path.home() / ".agent" / "diagrams"
 
@@ -137,13 +138,16 @@ class Collector:
 
     def __init__(self, root: Path, grill_url: str, sessions_dir: Path | None = None,
                  pane_reader: Callable[[str], str] | None = None, gh: GhCache | None = None,
-                 diagrams_dir: Path | None = None, slot_defaults: slots.WrapperDefaults | None = None):
+                 diagrams_dir: Path | None = None, slot_defaults: slots.WrapperDefaults | None = None,
+                 transcripts_dir: Path | None = None):
         self.root, self.grill_url = root, grill_url
         self.slot_defaults = slot_defaults or slots.WrapperDefaults(root)
         self.sessions_dir = sessions_dir or Path(os.environ.get("BOARD_SESSIONS_DIR") or DEFAULT_SESSIONS_DIR)
         self.diagrams_dir = diagrams_dir or Path(os.environ.get("BOARD_DIAGRAMS_DIR") or DEFAULT_DIAGRAMS_DIR)
         self.pane_reader = pane_reader
         self.gh = gh or GhCache()
+        self.talk = transcripts.Cache(transcripts_dir or Path(os.environ.get("BOARD_TRANSCRIPTS_DIR")
+                                                              or transcripts.DEFAULT_DIR))
 
     def projects(self) -> tuple[dict[str, dict], dict]:
         conf = config.load_config()
@@ -193,8 +197,15 @@ class Collector:
         """実装前の説明のページと、回答が届いたか(grill-visual の /api/state には出ないので、ファイルから)。"""
         return briefs.scan(self.diagrams_dir)
 
+    def said(self, live: list[dict]) -> dict[str, list[dict]]:
+        """生きているセッションの、最近の発言(アシスタントの文)。セッション ID ごと。"""
+        return {str(s["sessionId"]): got for s in live
+                if s.get("alive") and s.get("sessionId") and (got := self.talk.get(str(s.get("cwd") or ""),
+                                                                                    str(s["sessionId"])))}
+
     def inputs(self) -> dict:
         projects, conf = self.projects()
+        live = self.sessions()
         counts = {name: n for name in projects if (n := slots.read(self.root, name)) is not None}
         return {
             "now": time.time(),
@@ -202,7 +213,8 @@ class Collector:
             "records": records.read_all(self.root),
             "grill": fetch_grill_state(self.grill_url),
             "gh": self.github(projects),
-            "sessions": self.sessions(),
+            "sessions": live,
+            "transcripts": self.said(live),
             "usage": read_json_files(self.root / "usage"),
             "worktrees": self.worktrees(projects),
             "briefs": self.briefs(),

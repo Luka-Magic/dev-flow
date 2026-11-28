@@ -87,4 +87,4 @@ def test_r4_pr_without_issue_joins_the_record_of_its_branch():
     [row] = _tab(compose.compose(data), "demo")["rows"]
 
     assert (row["topic"], row["title"], row["issue"]) == ("fix-readme", "README の誤字を直す", None)
-    assert {"label": "PR", "url": "https://example.invalid/demo/pull/61"} in row["links"]
+    assert {"label": "PR", "url": "https://example.invalid/demo/pull/61", "ci": None} in row["links"]

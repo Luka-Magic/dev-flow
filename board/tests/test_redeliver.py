@@ -6,6 +6,7 @@ import time
 from samples import NOW, find_row, inputs, issue, session, step
 
 import compose
+import courier
 import redeliver
 
 PATH = "/data/diagrams/answers/plan-7-export-round-1.json"
@@ -45,7 +46,7 @@ def _sent(to: str, ago: float) -> dict:
 def test_answer_the_stopped_child_has_not_picked_up_is_sent_to_it_once():
     [action] = _plan(_data())
 
-    assert action == {"project": "demo", "topic": "7", "key": "brief:plan-7-export:1", "to": "session",
+    assert action == {"kind": "page", "project": "demo", "topic": "7", "key": "brief:plan-7-export:1", "to": "session",
                       "target": {"name": "demo-7", "tmux": action["target"]["tmux"]},
                       "text": f"board: 実装前の説明に回答が届いている。{PATH} を読んで続けて"}
 
@@ -93,7 +94,7 @@ def test_watcher_ticks_until_stopped():
 
     ticks = []
     ticked = threading.Event()
-    watcher = redeliver.Watcher(lambda: (ticks.append(1), ticked.set()), interval=0.01)
+    watcher = courier.Watcher(lambda: (ticks.append(1), ticked.set()), interval=0.01)
     watcher.start()
     assert ticked.wait(2)
     watcher.stop()

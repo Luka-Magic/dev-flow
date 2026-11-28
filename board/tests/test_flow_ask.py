@@ -65,3 +65,16 @@ def test_answers_prints_the_answers_to_my_questions(board_root: Path, tmp_path: 
     assert code == 0
     assert f"{first['ask_id']} マージしてよいか → はい" in out
     assert "名前は → (まだ答えが無い)" in out
+
+
+def test_stuck_gets_an_id_and_its_reply_is_read_with_answers(board_root: Path, tmp_path: Path, capsys):
+    env = {"BOARD_ROOT": str(board_root), "CLAUDE_CODE_SESSION_ID": SID}
+    flow.main(["stuck", "DB に入れない", "--project", "demo", "--topic", "16"], cwd=tmp_path, env=env)
+    [entry] = records.read(board_root, "demo", "16")
+    records.append(board_root, "demo", "16", {"kind": "answer", "ask_id": entry["stuck_id"], "answer": "docker を起こして"})
+    capsys.readouterr()
+
+    flow.main(["answers", "--project", "demo"], cwd=tmp_path, env=env)
+
+    assert entry["stuck_id"].startswith("stuck-") and entry["session_id"] == SID
+    assert f"{entry['stuck_id']} 詰まった: DB に入れない → docker を起こして" in capsys.readouterr().out

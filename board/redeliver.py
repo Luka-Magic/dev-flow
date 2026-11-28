@@ -11,7 +11,7 @@
 """
 from __future__ import annotations
 
-import threading
+import sys
 from collections.abc import Callable
 
 WAIT = 120.0          # 回答のあと、これだけ動かなければ届いていないとみなす(秒)
@@ -39,8 +39,8 @@ def _where(row: dict) -> str:
 
 
 def _action(row: dict, answer: dict, to: str, target: dict, text: str) -> dict:
-    return {"project": row["project"], "topic": row["topic"], "key": answer["key"], "to": to, "target": target,
-            "text": text}
+    return {"kind": "page", "project": row["project"], "topic": row["topic"], "key": answer["key"], "to": to,
+            "target": target, "text": text}
 
 
 def _for_answer(row: dict, a: dict, hub: dict | None, now: float, wait: float) -> dict | None:
@@ -81,7 +81,7 @@ def _slot_action(tab: dict, now: float, wait: float) -> dict | None:
         return None
     if s.get("changed_at") is not None and since <= s["changed_at"]:
         return None  # 数を変えたときの知らせのあと、中心がまだ動いていない(同じことを 2 度言わない)
-    return {"project": tab["project"], "topic": "_hub", "key": key, "to": "hub",
+    return {"kind": "vacancy", "project": tab["project"], "topic": "_hub", "key": key, "to": "hub",
             "target": {"name": session.get("name"), "tmux": session.get("tmux")},
             "text": f"board: {tab['project']} の子の空きが {free} ある(子 {s['running']} / {s['max']})。"
                     f"次の issue を選んで子を始めて(選んだ理由は flow report で 1 行)"}
@@ -115,45 +115,34 @@ def mark_stranded(row: dict, tab_hub: dict | None, now: float, wait: float = WAI
     return {**row, "waiting": [*row.get("waiting", []), item]}
 
 
-def run_once(board: dict, now: float, wait: float, send: Callable[[dict, str], dict],
-             record: Callable[[str, str, dict], None]) -> list[dict]:
-    """見張り 1 回: 送るものを送り、結果を記録する(送れなくても 1 回分として残し、二重に送らない)。"""
+def send_all(planned: list[dict], now: float, send: Callable[[dict, str], dict],
+             record: Callable[[str, str, dict], None], unrecorded: set | None = None) -> list[dict]:
+    """送って、結果を記録する(届かなくても 1 回分として残し、二重に送らない。配達係が埋まっていただけなら残さず、
+    次の回に送る)。記録に足す欄は、それぞれの act["record"](届け直しは redeliver、配達するものは for)。
+    送ったあとの記録に失敗したら、そのキーを unrecorded に覚えて(このプロセスのあいだ)二度と送らず、残りを続ける。
+    配達は「少なくとも 1 回」: 配達係が時間切れで止められたときは、届いていても失敗として残り、送り直すことがある。"""
     done = []
-    for act in plan(board, now, wait):
+    skip = unrecorded if unrecorded is not None else set()
+    for act in planned:
+        if act["key"] in skip:
+            continue
         try:
             result = send(act["target"], act["text"])
-        except Exception as exc:  # 送れなかったことも 1 回分として残す(次の回に二重に送らない)
+        except Exception as exc:  # 送れなかったことも 1 回分として残す
             result = {"delivered": False, "via": None, "error": f"送れなかった: {type(exc).__name__}"}
         if result.get("error") == BUSY_ERROR:
-            continue  # 配達係が埋まっていただけ。記録せず、次の回にやり直す
-        record(act["project"], act["topic"], {"kind": "sent", "redeliver": act["key"], "to": act["to"],
-                                              "sent_at": now, "text": act["text"], **result})
+            continue
+        try:
+            record(act["project"], act["topic"], {"kind": "sent", **act.get("record", {"redeliver": act["key"]}),
+                                                  "to": act["to"], "sent_at": now, "text": act["text"], **result})
+        except OSError as exc:
+            skip.add(act["key"])
+            print(f"board: 送った記録を書けない({act['key']}): {exc}", file=sys.stderr, flush=True)
         done.append({**act, **result})
     return done
 
 
-class Watcher:
-    """一定間隔で見張る。stop() で止まる。"""
-
-    def __init__(self, tick: Callable[[], object], interval: float = INTERVAL,
-                 on_error: Callable[[Exception], None] | None = None):
-        self.tick, self.interval, self.on_error = tick, interval, on_error
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._loop, name="redeliver", daemon=True)
-
-    def start(self) -> None:
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop.set()
-
-    def _loop(self) -> None:
-        while not self._stop.wait(self.interval):
-            try:
-                self.tick()
-            except Exception as exc:  # 見張りの失敗で board を止めない(記録の失敗もここに出る)
-                if self.on_error:
-                    try:
-                        self.on_error(exc)
-                    except Exception:
-                        pass
+def run_once(board: dict, now: float, wait: float, send: Callable[[dict, str], dict],
+             record: Callable[[str, str, dict], None]) -> list[dict]:
+    """届け直し 1 回: 送るものを送り、結果を記録する。"""
+    return send_all(plan(board, now, wait), now, send, record)

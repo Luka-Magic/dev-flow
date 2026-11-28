@@ -1,14 +1,17 @@
-"""R9 承認。"""
+"""R9 承認: 画面は記録に書くだけ。中心へは配達係が 1 回届ける(届かなければ間を空けて送り直す)。"""
 from __future__ import annotations
 
 from pathlib import Path
 
-from fakes import FakeCourier, FakeTmux
+import pytest
+from fakes import FakeCourier
+from samples import NOW
+from test_server import deliver_now
 
 import actions
 import records
 
-HUB = {"name": "demo_hub", "tmux": "%1"}
+pytestmark = pytest.mark.integration
 
 
 def _draft(root: Path) -> None:
@@ -16,55 +19,69 @@ def _draft(root: Path) -> None:
                                        "body": "本文", "issue": 5})
 
 
-def test_r9_approve_appends_once_and_notifies_hub_once(board_root: Path):
+def test_r9_approve_appends_once_and_notifies_hub_once(app, board_root: Path):
     _draft(board_root)
-    courier = FakeCourier(ok=True)
 
-    first = actions.approve(board_root, "demo", "5", "abc123def456", HUB, courier, FakeTmux())
-    second = actions.approve(board_root, "demo", "5", "abc123def456", HUB, courier, FakeTmux())
+    first = actions.approve(board_root, "demo", "5", "abc123def456")
+    second = actions.approve(board_root, "demo", "5", "abc123def456")
+    deliver_now(app)
+    deliver_now(app)
 
-    assert first["already"] is False and first["notified"]["delivered"] is True
-    assert second["already"] is True
+    assert (first["already"], second["already"]) == (False, True)
     approvals = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
-    assert len(approvals) == 1
-    assert approvals[0]["draft_kind"] == "pr_draft"
-    [(to, text)] = courier.sent
+    assert len(approvals) == 1 and approvals[0]["draft_kind"] == "pr_draft"
+    [(to, text)] = app.courier.sent
     assert to == "demo_hub"
     assert "PR 案" in text and "feat: 書き出し" in text and "承認" in text
 
 
-def test_r9_second_approve_retries_only_the_failed_notice(board_root: Path):
+def test_r9_a_failed_notice_is_retried_later_without_pressing_again(app, board_root: Path):
     _draft(board_root)
-    down, up = FakeCourier(ok=False), FakeCourier(ok=True)
+    actions.approve(board_root, "demo", "5", "abc123def456")
+    app.courier, app.tmux = FakeCourier(ok=False), None
+    deliver_now(app)
+    app.courier = FakeCourier(ok=True)
 
-    first = actions.approve(board_root, "demo", "5", "abc123def456", {"name": "demo_hub", "tmux": None}, down, None)
-    second = actions.approve(board_root, "demo", "5", "abc123def456", HUB, up, FakeTmux())
-    third = actions.approve(board_root, "demo", "5", "abc123def456", HUB, up, FakeTmux())
+    soon = deliver_now(app)
+    app.collector.data["now"] = NOW + 40
+    later = deliver_now(app)
+    again = deliver_now(app)
 
-    assert first["notified"]["delivered"] is False
-    assert (second["already"], second["notified"]["delivered"]) == (True, True)
-    assert (third["already"], third["notified"]) == (True, None)
-    assert len([e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]) == 1
-    assert len(up.sent) == 1
+    assert (soon, len(later), again) == ([], 1, [])
+    assert len(app.courier.sent) == 1
+    tries = [e["delivered"] for e in records.read(board_root, "demo", "5") if e["kind"] == "sent"]
+    assert tries == [False, True]
 
 
-def test_approving_with_merge_asks_the_hub_to_merge_and_records_it(board_root: Path):
+def test_approving_with_merge_asks_the_hub_to_merge_and_records_it(app, board_root: Path):
     _draft(board_root)
-    courier = FakeCourier(ok=True)
 
-    actions.approve(board_root, "demo", "5", "abc123def456", HUB, courier, FakeTmux(), merge=True)
+    actions.approve(board_root, "demo", "5", "abc123def456", merge=True)
+    deliver_now(app)
 
     [entry] = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
     assert entry["merge"] is True
-    assert "マージまで" in courier.sent[0][1]
+    assert "マージまで" in app.courier.sent[0][1]
 
 
-def test_plain_approval_says_not_to_merge(board_root: Path):
+def test_plain_approval_says_not_to_merge(app, board_root: Path):
     _draft(board_root)
-    courier = FakeCourier(ok=True)
 
-    actions.approve(board_root, "demo", "5", "abc123def456", HUB, courier, FakeTmux())
+    actions.approve(board_root, "demo", "5", "abc123def456")
+    deliver_now(app)
 
     [entry] = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
     assert entry["merge"] is False
-    assert "マージはしない" in courier.sent[0][1]
+    assert "マージはしない" in app.courier.sent[0][1]
+
+
+def test_fix_request_goes_to_the_rows_session_and_ends_the_wait(app, board_root: Path):
+    _draft(board_root)
+
+    actions.revise(board_root, "demo", "5", "abc123def456", "題を短く")
+    approve_after = actions.approve(board_root, "demo", "5", "abc123def456")
+    deliver_now(app)
+
+    assert approve_after["already"] is True  # 「直して」と承認は、どちらか 1 回分
+    want = "board: PR 案「feat: 書き出し」(draft abc123def456)を直して: 題を短く。直したら flow pr-draft で出し直して"
+    assert app.courier.sent == [("demo-5", want)]

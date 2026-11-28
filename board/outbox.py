@@ -1,0 +1,176 @@
+"""配達するもの(純粋関数): 記録にあって、まだ届いていないもの。宛先と文は記録の種類から機械的に決まる。
+
+  画面のユーザーの操作(user)            … 届けるのは記録に deliver_id のあるものだけ(前の版の記録は送らない)
+    instruct  指示            → その行のセッション
+    answer    確認への回答    → 確認を出したセッション(記録のセッション ID)。詰まったへの返事はその行のセッション
+    approve   承認            → 中心
+    revise    「直して」      → その行のセッション
+    slots     子の数          → 中心(最後の 1 件だけ)
+  自動の知らせ(auto。BOARD_REDELIVER=0 で止まる。手を止めているセッションにだけ送る)
+    PR 案・issue 案が出た / 詰まった(子の題材) → 中心
+
+届いたか・送った回数は、記録の sent(for がそのキー)から読む。届かなければ間を空けて送り直す。
+ユーザーの操作は、動いている最中のセッションにも送る(指示と答えは待たせない)。
+"""
+from __future__ import annotations
+
+import confirms
+from deliver import clean_text
+from rows import DRAFT_KINDS
+
+HORIZON = 86400.0     # これより古い記録は送らない(片付いた題材へ送らない)
+RETRY_BASE = 30.0     # 届かなかったら、これだけ空けて送り直す(回ごとに倍、RETRY_MAX まで)
+RETRY_MAX = 600.0
+MAX_TRIES = 8         # これだけ送って届かなければ諦める(画面に出す)
+QUESTION_IN_MESSAGE = 200
+KIND_LABELS = {"instruction": "指示", "answer": "確認への回答", "stuck_reply": "詰まったへの返事", "approve": "承認",
+               "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ"}
+STATE_NOTES = {"no_target": "宛先のセッションがいない。動いたら届ける", "retry": "届かなかった。少し待って送り直す",
+               "due": "届けている", "busy": "相手が動いている。手を止めたら届ける", "expired": "古くなったので送らない",
+               "gave_up": "何度送っても届かなかった"}
+
+
+def where(project: str, topic: str, issue: object) -> str:
+    return f"#{issue}" if isinstance(issue, int) and not isinstance(issue, bool) else topic
+
+
+def approval_message(project: str, topic: str, draft: dict, merge: bool = False) -> str:
+    label = DRAFT_KINDS.get(str(draft.get("kind")), "案")
+    w = where(project, topic, draft.get("issue"))
+    tail = ""
+    if draft.get("kind") == "pr_draft":
+        tail = ("。マージまで頼まれた: CI が通ったらマージし、flow report で PR の URL を記録してください" if merge
+                else "。マージはしない(PR を作るまで)。作ったら flow report で PR の URL を記録してください")
+    return (f"board: {project} {w} の{label}「{draft.get('title', '')}」が承認された"
+            f"(draft {draft['draft_id']})。記録の全文で GitHub に作ってください{tail}")
+
+
+def slots_message(project: str, count: int) -> str:
+    return (f"board: {project} の同時に動かす子の数が {count} になった。空きがあれば、次の issue を選んで"
+            f"子を始めて(選んだ理由は flow report で 1 行)。減った分は、いまの子が終わるのを待つ")
+
+
+def _item(key: str, kind: str, to: str, text: str, at: float | None, auto: bool = False, **extra: object) -> dict:
+    return {"key": key, "kind": kind, "to": to, "text": clean_text(text), "at": at, "auto": auto, **extra}
+
+
+def _user_items(lines: list[dict], found: dict[str, dict], project: str, topic: str) -> list[dict]:
+    drafts = {x["draft_id"]: x for x in lines if x.get("kind") in DRAFT_KINDS and isinstance(x.get("draft_id"), str)}
+    slot_lines = [x for x in lines if x.get("kind") == "slots" and x.get("deliver_id")]
+    out = []
+    for x in lines:
+        if not isinstance(x.get("deliver_id"), str) or not x["deliver_id"]:
+            continue
+        try:  # 壊れた 1 行(型の違う値・空の文)で、表と配達の全体を止めない
+            item = _user_item(x, drafts, x is (slot_lines or [None])[-1], found, project, topic)
+        except (ValueError, TypeError):
+            continue
+        if item is not None:
+            out.append(item)
+    return out
+
+
+def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], project: str,
+               topic: str) -> dict | None:
+    key, kind, at = x["deliver_id"], x.get("kind"), confirms.record_epoch(x)
+    draft = drafts.get(x["draft_id"]) if isinstance(x.get("draft_id"), str) else None
+    if kind == "instruct":
+        return _item(key, "instruction", "session", str(x.get("text", "")), at)
+    if kind == "answer" and str(x.get("ask_id")) in found:
+        c = found[str(x["ask_id"])]
+        if c["kind"] == "stuck":
+            text = f"board: 詰まった「{c['text'][:QUESTION_IN_MESSAGE]}」への返事: {x.get('answer', '')}"
+            return _item(key, "stuck_reply", "session", text, at)
+        text = f"board: 確認 {c['id']} への回答: {x.get('answer', '')}。質問: {c['text'][:QUESTION_IN_MESSAGE]}"
+        return _item(key, "answer", "asker", text, at, asker=c["who"], cwd=c.get("cwd"))
+    if kind == "approve" and draft is not None:
+        return _item(key, "approve", "hub", approval_message(project, topic, draft, bool(x.get("merge"))), at)
+    if kind == "revise" and draft is not None:
+        cmd = "flow pr-draft" if draft["kind"] == "pr_draft" else "flow issue-draft"
+        text = (f"board: {DRAFT_KINDS[draft['kind']]}「{draft.get('title', '')}」(draft {draft['draft_id']})を直して: "
+                f"{x.get('text', '')}。直したら {cmd} で出し直して")
+        return _item(key, "revise", "session", text, at)
+    if kind == "slots" and last_slots and isinstance(x.get("max"), int) and not isinstance(x["max"], bool):
+        return _item(key, "slots", "hub", slots_message(project, x["max"]), at)
+    return None
+
+
+def _notices(found: list[dict], project: str, topic: str, issue: object) -> list[dict]:
+    """子の題材の PR 案・issue 案・詰まったを、中心へ 1 回知らせる(答えを待っているあいだだけ)。"""
+    w = where(project, topic, issue)
+    out = []
+    for c in confirms.pending(found):
+        if c["kind"] in DRAFT_KINDS:
+            out.append(_item(f"notice:{c['id']}", "draft_notice", "hub", f"board: {project} {w} の {c['what']}が出た。確かめて",
+                             c["at"], auto=True))
+        elif c["kind"] == "stuck":
+            out.append(_item(f"notice:{c['id']}", "stuck_notice", "hub",
+                             f"board: {project} {w} が詰まった: {c['text'][:QUESTION_IN_MESSAGE]}", c["at"], auto=True))
+    return out
+
+
+def items(lines: list[dict], found: list[dict], project: str | None, topic: str, issue: object,
+          is_hub: bool = False) -> list[dict]:
+    """その題材の配達するもの(宛先はまだ決めない)。送った記録(sent)の結果を添える。"""
+    if not project:
+        return []
+    by_id = {c["id"]: c for c in found}
+    out = _user_items(lines, by_id, project, topic) + ([] if is_hub else _notices(found, project, topic, issue))
+    for it in out:
+        tries = [x for x in lines if x.get("kind") == "sent" and x.get("for") == it["key"]]
+        it["delivered"] = any(x.get("delivered") for x in tries)
+        it["tries"] = len(tries)
+        last = tries[-1] if tries else None
+        it["last_try"] = (last.get("sent_at") if isinstance((last or {}).get("sent_at"), (int, float))
+                          else confirms.record_epoch(last) if last else None)
+        it["error"] = last.get("error") if last and not last.get("delivered") else None
+    return [it for it in out if not it["delivered"]]
+
+
+def _target(s: dict | None) -> dict | None:
+    return {"name": s.get("name"), "tmux": s.get("tmux"), "state": s.get("state")} if s else None
+
+
+def _asker(it: dict, live: list[dict]) -> dict | None:
+    """確認を出したセッション: 記録のセッション ID と同じもの。ID が無い記録だけ、作業フォルダが 1 つに決まれば。"""
+    if it.get("asker") and it["asker"] != "child":
+        return next((s for s in live if s.get("session_id") == it["asker"]), None)
+    same = [s for s in live if it.get("cwd") and s.get("cwd") == it["cwd"]]
+    return same[0] if len(same) == 1 else None
+
+
+def resolve(pending: list[dict], session: dict | None, hub: dict | None, live: list[dict], now: float) -> list[dict]:
+    """宛先と、いまの状態(due: 送る / no_target / retry / busy / expired)を決める。"""
+    out = []
+    for it in pending:
+        s = {"session": session, "hub": hub}.get(it["to"]) if it["to"] != "asker" else _asker(it, live)
+        target = _target(s)
+        wait = min(RETRY_BASE * 2 ** max(it["tries"] - 1, 0), RETRY_MAX)
+        if it["at"] is None or now - it["at"] > HORIZON:
+            state = "expired"
+        elif it["tries"] >= MAX_TRIES:
+            state = "gave_up"
+        elif target is None:
+            state = "no_target"
+        elif it["tries"] and it["last_try"] is not None and now - it["last_try"] < wait:
+            state = "retry"
+        elif it["auto"] and target["state"] == "working":
+            state = "busy"
+        else:
+            state = "due"
+        failed = state in ("retry", "gave_up") and it["error"]
+        note = f"{STATE_NOTES[state]}({it['error']})" if failed else STATE_NOTES[state]
+        out.append({**it, "target": target, "state": state, "label": f"{KIND_LABELS[it['kind']]}: {note}"})
+    return out
+
+
+def _rows(board: dict):
+    for tab in board.get("tabs", []):
+        hub_row = (tab.get("hub") or {}).get("row")
+        yield from ([hub_row] if hub_row else []) + list(tab.get("rows", []))
+
+
+def due(board: dict, auto: bool = True) -> list[dict]:
+    """いま送るもの。auto=False なら、ユーザーの操作だけ(自動の知らせは送らない)。"""
+    return [{**x, "project": r["project"], "topic": r["topic"]} for r in _rows(board) for x in r.get("outbox", [])
+            if x["state"] == "due" and (auto or not x["auto"])]
