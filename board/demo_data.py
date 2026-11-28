@@ -56,6 +56,31 @@ PR_BODY = """## 変更
 Closes #49"""
 
 
+# Markdown の描き方を確かめる見本。危ない文字列(script、javascript: のリンク、HTML)は文字のまま出るはず
+README_PR_BODY = """## 変更
+- 手順の誤字を **3 か所**直す
+  - `install.sh` の引数の説明
+  - 見出しの typo
+- 古いリンクを [手順のページ](https://example.com/docs) に替える
+
+### 確かめたこと
+1. 手順どおりに `make demo` が通る
+2. リンク切れが無い
+
+- [x] 誤字を直した
+- [ ] スクリーンショットを撮り直す
+
+| 場所 | 前 | 後 |
+|---|---|---|
+| 手順 2 | instal | install |
+| 手順 5 | recieve | receive |
+
+```sh
+./install.sh --dry-run
+```
+
+<script>alert("x")</script> と [危ないリンク](javascript:alert(1)) は文字のまま出る。<b>太字のタグ</b>も効かない。"""
+
 def records(root: Path) -> None:
     write_records(root, "sample_app", "35", [
         step("plan", 300, issue=35), report("計画の質問票を出した", 299, issue=35),
@@ -72,7 +97,7 @@ def records(root: Path) -> None:
     write_records(root, "sample_app", "fix-readme", [
         step("review", 30, title="README の誤字を直す"), report("PR 案を送った", 8),
         {"ts": ts(8), "kind": "pr_draft", "draft_id": "0f9e8d7c6b5a", "title": "docs: README の誤字を直す",
-         "body": "## 変更\n- 手順の誤字を 3 か所直す"}])
+         "body": README_PR_BODY}])
     write_records(root, "sample_app", "30", [step("done", 3000, issue=30)])
     write_records(root, "notes_site", "8", [
         step("plan", 500, issue=8, title="タグで絞り込む"), step("spec", 300, issue=8),
@@ -85,7 +110,7 @@ def records(root: Path) -> None:
     write_records(root, "sample_app", "_hub", [
         {"ts": ts(14), "kind": "ask", "ask_id": "a1c0ffee", "text": "次の版は #53 と #54 のどちらから始めるか",
          "options": ["#53 列幅", "#54 書き出しの形式"], "recommend": 1, "session_id": hub_sid, "cwd": cwd},
-        {"ts": ts(12), "kind": "ask", "ask_id": "b2c0ffee", "text": "版の名前の付け方を決めたい。案はあるか",
+        {"ts": ts(12), "kind": "ask", "ask_id": "b2c0ffee", "text": "版の名前の付け方を決めたい。`v2.1` の形か、**日付**の形か、案はあるか",
          "options": [], "recommend": None, "session_id": hub_sid, "cwd": cwd}])
     write_records(root, "sample_app", "35", [
         {"ts": ts(20), "kind": "ask", "ask_id": "c3c0ffee", "text": "空のセルを保存するとき、0 にするか空のままにするか",
