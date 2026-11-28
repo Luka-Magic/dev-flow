@@ -10,7 +10,7 @@
 - **子セッション**: issue ごとの worktree で動くセッション。1 つの issue を計画から PR 案まで進める。
 - **worktree**: `<repo>/.claude/worktrees/<番号>-<slug>` に作る作業ツリー。`.gitignore` と `.dockerignore` で除外してある。置き場所は `PARALLEL_WORKTREE_DIR` で変えられる。
 - **PR 案**: 子が中心に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・計画で選んだ深さ。UI の深さが `detail` か `full` なら、ui-check の質問票の URL も含める。
-- **枠**: 同時に動かせる子の数。`PARALLEL_MAX` で決まり、既定は 3。
+- **枠**: 同時に動かせる子の数。ユーザーが board の中心の枠で決めた数(`~/.agent/devflow/settings/<repo>.json` の `max_children`)があればそれ、無ければ `PARALLEL_MAX`(既定 3)。`parallel.sh --max` で今の数と出所を確かめられる。
 - **停滞★**: 入力待ちが一定時間(既定 10 分)続いた窓に付く印。
 
 ## 役割の分担
@@ -128,7 +128,10 @@ docker run --rm -v "$dir:/w" alpine sh -c 'rm -rf /w/* /w/.[!.]*' && rmdir "$dir
 git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 ```
 
-片付けると枠が 1 つ空く。中心は `parallel.sh --status` で空き枠と Todo の候補(Milestone、番号の順)を見て、次の issue を起動する。ボードを In Progress へ移し、ユーザーに「#N を始めた」と伝える。
+片付けると枠が 1 つ空く。中心は `parallel.sh --status` で空き枠と Todo の候補(Milestone、番号の順)を見て、次の issue を自分で選んで起動する。選んだ理由を `flow report "#N を始めた: <理由>"` で 1 行残す。ボードを In Progress へ移し、ユーザーに「#N を始めた」と伝える。
+
+- 枠の数は board から変わる。変わると中心へ「同時に動かす子の数が N になった」と届く。空きがあれば次の issue を選んで始め、減った分は今の子が終わるのを待つ。
+- 中心が手を止めているのに空きと着手できる issue があると、board の見張りから「空きが k ある」と届く(同じ空きにつき 1 回)。そのときも同じ手順で選んで始める。
 
 - `parallel.sh` は枠を超える起動を拒む。
 - 順番を変えたいときは、ボードの Todo と Inbox を動かす。Inbox は候補に出ない。
