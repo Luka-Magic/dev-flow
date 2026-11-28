@@ -77,6 +77,12 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #hub-open .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hub-open .ses, #hub-open .ctx { font-size: var(--fs-s); white-space: nowrap; }
 #hub-open .ctx { color: var(--sub); }
+#hub-open .slots { font-size: var(--fs-s); color: var(--text); white-space: nowrap; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+#hub-open .slots:empty { display: none; }
+#slots-box[hidden] { display: none; }
+#slots-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#slots-n { width: 4.5em; min-height: 40px; text-align: center; background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; color: var(--text); font-family: var(--mono); }
+#slots-n:focus { border-color: var(--accent); }
 #hub-open .wt { font-size: var(--fs-s); font-weight: 600; color: var(--accent); white-space: nowrap; }
 .ses.absent { color: var(--mute); } .ses.starting { color: var(--s-review); }
 .btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
@@ -225,7 +231,7 @@ a.wait:hover { color: var(--text); }
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
 <div id="hubline" hidden>
-  <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="wt"></span><span class="ctx num"></span></button>
+  <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="wt"></span><span class="slots num"></span><span class="ctx num"></span></button>
   <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>中心を始める</span></button>
   <span class="why" id="hub-why"></span>
 </div>
@@ -269,6 +275,16 @@ a.wait:hover { color: var(--text); }
         </div>
         <div class="row" id="draft-actions"></div>
         <p id="result" aria-live="polite"></p>
+      </div>
+      <div class="start-box" id="slots-box" hidden>
+        <label class="lab" for="slots-n">同時に動かす子の数</label>
+        <div class="row">
+          <button type="button" class="btn big" id="slots-dec" aria-label="1 減らす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg></button>
+          <input id="slots-n" type="number" inputmode="numeric" min="0" step="1">
+          <button type="button" class="btn big" id="slots-inc" aria-label="1 増やす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></button>
+          <button type="button" class="btn primary big" id="slots-save"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg><span>この数にする</span></button>
+          <span class="why" id="slots-why" aria-live="polite"></span>
+        </div>
       </div>
       <div class="start-box" id="attach" hidden>
         <span class="lab">中心の窓を開く</span>
@@ -593,8 +609,53 @@ a.wait:hover { color: var(--text); }
     if (!art.children.length) art.appendChild(el("li", "none", "まだありません"));
   }
   // ---------------------------------------------------------------- 枠の中: 中心の窓を開くコマンド・子を始める
+  function renderSlots(r, tab) {
+    var s = r.is_hub && tab && tab.hub ? tab.hub.slots : null;
+    var box = $("slots-box");
+    box.hidden = !s;
+    if (!s) return;
+    var input = $("slots-n");
+    input.max = String(s.limit);
+    if (box.dataset.key !== r.id) {  // 枠を開いた最初だけ今の値を入れる(取り直しで入力中の値を消さない)
+      box.dataset.key = r.id;
+      input.value = s.max == null ? "" : String(s.max);
+      input.placeholder = "既定";
+      $("slots-why").textContent = "いま " + s.label + "(0〜" + s.limit + ")";
+    }
+  }
+  function slotsValue() {
+    var v = $("slots-n").value.trim();
+    return /^\d+$/.test(v) ? parseInt(v, 10) : null;
+  }
+  function stepSlots(d) {
+    var tab = tabOf(currentTab), s = tab && tab.hub && tab.hub.slots;
+    if (!s) return;
+    var v = slotsValue();
+    v = v == null ? (d > 0 ? 1 : 0) : v + d;
+    $("slots-n").value = String(Math.max(0, Math.min(s.limit, v)));
+  }
+  var slotsBusy = false;
+  function saveSlots() {
+    var tab = tabOf(currentTab), s = tab && tab.hub && tab.hub.slots;
+    if (!s || slotsBusy) return;
+    var v = slotsValue();
+    if (v == null || v > s.limit) { $("slots-why").textContent = "0〜" + s.limit + " の数を入れてください"; return; }
+    slotsBusy = true; $("slots-save").disabled = true; $("slots-why").textContent = "保存している";
+    post("/api/slots", { project: tab.project, max: v }).then(function (x) {
+      var d = x.doc;
+      if (x.status !== 200) { $("slots-why").textContent = "変えられなかった: " + (d.error || x.status); return; }
+      var n = d.notified;
+      $("slots-why").textContent = "同時 " + d.max + " にした。" + (n ? (n.delivered ? "中心へ知らせた" : "中心へ知らせられなかった: " + n.error) : "中心がいないので、設定だけ変えた");
+      fetchBoard();
+    }).catch(function () { $("slots-why").textContent = "変えられなかった(サーバーにつながらない)"; })
+      .then(function () { slotsBusy = false; $("slots-save").disabled = false; });
+  }
+  $("slots-dec").addEventListener("click", function () { stepSlots(-1); });
+  $("slots-inc").addEventListener("click", function () { stepSlots(1); });
+  $("slots-save").addEventListener("click", saveSlots);
   function renderStartBox(r) {
     var tab = tabOf(currentTab);
+    renderSlots(r, tab);
     var attach = r.is_hub && tab && tab.hub ? tab.hub.attach : null;
     $("attach").hidden = !attach;
     if (attach) { $("attach-cmd").textContent = attach.command; $("attach-win").textContent = attach.window; }
@@ -864,6 +925,7 @@ a.wait:hover { color: var(--text); }
     ses.className = "ses " + h.state;
     ses.textContent = h.label;
     open.querySelector(".ctx").textContent = h.context ? "コンテキスト " + h.context.pct + "%" : "";
+    open.querySelector(".slots").textContent = h.slots ? h.slots.label : "";
     var hw = h.row.waiting || [];  // 中心の確認(flow ask)などの返事待ち。押すと枠で答えられる
     open.querySelector(".wt").textContent = hw.length ? hw.map(function (w) { return w.label; }).join("、") : "";
     var b = $("hub-start");
