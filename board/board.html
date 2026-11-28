@@ -55,8 +55,6 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #others-list li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #others-list .num { color: var(--sub); }
 #band .right { margin-left: auto; display: inline-flex; gap: 12px; align-items: center; white-space: nowrap; }
-.badge { font-size: var(--fs-xs); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 4px; padding: 0 6px; line-height: 18px; }
-.badge.zero { background: var(--line); color: var(--sub); }
 #updated { color: var(--mute); }
 #updated.err { color: var(--err); }
 
@@ -95,9 +93,9 @@ tbody tr.done { color: var(--sub); }
 tbody tr[aria-current="true"] { background: var(--sel-bg); }
 td { padding: 8px; vertical-align: middle; }
 td.c-num { width: 48px; color: var(--mute); }
-td.c-title { min-width: 200px; max-width: 360px; }
-td.c-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.c-latest { max-width: 320px; color: var(--sub); }
+td.c-title { min-width: 240px; max-width: 440px; }
+td.c-title .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.c-latest { max-width: 360px; color: var(--sub); }
 td.c-latest span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.c-ctx { width: 88px; }
 .stage { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -106,7 +104,12 @@ td.c-ctx { width: 88px; }
 .seg.on { background: var(--seg-done); }
 .seg.now { background: var(--seg-now); }
 .warn { color: var(--err); display: inline-flex; }
-.turn { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 4px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.waits { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; }
+.wait { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); font-weight: 600; color: var(--accent); white-space: nowrap; min-height: 24px; }
+a.wait { text-decoration: underline; text-underline-offset: 3px; }
+a.wait:hover { color: var(--text); }
+.wait.more { color: var(--sub); font-weight: 400; }
+.est { font-size: var(--fs-xs); color: var(--mute); border: 1px dashed var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; }
 .ses { white-space: nowrap; font-size: var(--fs-s); }
 .ses.running { color: var(--s-wait); } .ses.idle { color: var(--sub); } .ses.confirm { color: var(--s-done); }
 .links { display: inline-flex; gap: 10px; white-space: nowrap; }
@@ -145,12 +148,10 @@ td.c-ctx { width: 88px; }
 #msg::placeholder { color: var(--mute); }
 #result { font-size: var(--fs-s); color: var(--sub); min-height: 1.5em; }
 .start-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
-.start-box[hidden], #confirm[hidden], #start-out[hidden], #attach[hidden] { display: none; }
+.start-box[hidden], #confirm[hidden], #start-out[hidden], #attach[hidden], .cmd[hidden], #send-row[hidden], #send-lab[hidden] { display: none; }
+#confirm-text { font-weight: 600; }
+#confirm-text code { font-family: var(--mono); }
 .start-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#slug { min-height: 40px; width: 16em; max-width: 100%; background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); font-family: var(--mono); }
-#slug:focus { border-color: var(--accent); }
-.kinds { display: inline-flex; gap: 12px; font-size: var(--fs-s); }
-.kinds label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; }
 #confirm { border: 1px solid var(--accent); border-radius: 8px; padding: 12px; background: var(--sel-bg); display: flex; flex-direction: column; gap: 8px; }
 #start-out { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; background: var(--input); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; max-height: 180px; overflow: auto; }
 #start-out.err { border-color: var(--err); color: var(--err); }
@@ -166,18 +167,18 @@ td.c-ctx { width: 88px; }
 .artifact:hover { text-decoration: underline; }
 .none { color: var(--mute); font-size: var(--fs-s); }
 
-/* ---- スマホ幅: 番号・題・段階・自分の番 だけ、枠は画面いっぱい ---- */
+/* ---- スマホ幅: 番号・題(返事待ちのリンクつき)・段階 だけ、枠は画面いっぱい ---- */
 @media (max-width: 760px) {
   .c-ses, .c-ctx, .c-latest, .c-links { display: none; }
   table { table-layout: fixed; }
-  th.c-num { width: 36px; } th.c-stage { width: 92px; } th.c-turn { width: 112px; }
+  th.c-num { width: 40px; } th.c-stage { width: 104px; }
   td { padding: 8px 6px; }
   td.c-title { min-width: 0; max-width: none; }
-  td.c-title span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  td.c-title .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .wait { white-space: normal; }
   .seg { width: 8px; }
   .stage { flex-direction: column; align-items: flex-start; gap: 2px; }
   .stage .name { font-size: var(--fs-xs); color: var(--sub); }
-  .turn { max-width: 100%; white-space: normal; line-height: 1.4; padding: 2px 6px; }
   .sh-head { flex-wrap: wrap; row-gap: 2px; }
   .sh-head h2 { white-space: normal; flex: 1 1 calc(100% - 110px); }
   .sh-head .meta { order: 3; flex: 1 1 100%; white-space: normal; }
@@ -206,7 +207,7 @@ td.c-ctx { width: 88px; }
   <span id="limits-none" hidden>利用枠: 未取得</span>
   <span id="others" hidden><span class="count"></span><span class="top"></span><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list" hidden></button></span>
   <ul id="others-list" aria-label="ほかのセッションの一覧" hidden></ul>
-  <span class="right"><span class="lead">自分の番 <span class="badge num" id="turn-total">0</span></span><span id="updated" class="num" aria-live="polite"></span></span>
+  <span class="right"><span id="updated" class="num" aria-live="polite"></span></span>
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
 <div id="hubline" hidden>
@@ -223,7 +224,7 @@ td.c-ctx { width: 88px; }
 <main id="scroller">
   <table>
     <thead><tr>
-      <th class="c-num">#</th><th class="c-title">題</th><th class="c-stage">段階</th><th class="c-turn">自分の番</th>
+      <th class="c-num">#</th><th class="c-title">題</th><th class="c-stage">段階</th>
       <th class="c-ses">セッション</th><th class="c-ctx">コンテキスト</th><th class="c-latest">最新の報告</th><th class="c-links">リンク</th>
     </tr></thead>
     <tbody id="rows"></tbody>
@@ -245,9 +246,9 @@ td.c-ctx { width: 88px; }
         <div id="focus-text"></div>
       </div>
       <p id="mismatch" role="note" hidden></p>
-      <div class="cmd">
-        <label class="lab" for="msg">この題材のセッションに送る</label>
-        <div class="row">
+      <div class="cmd" id="cmd">
+        <label class="lab" for="msg" id="send-lab">この題材のセッションに送る</label>
+        <div class="row" id="send-row">
           <textarea id="msg" rows="2" placeholder="例: テストを先に直してから push して"></textarea>
           <button type="button" class="btn" id="send"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>送る</button>
         </div>
@@ -261,16 +262,8 @@ td.c-ctx { width: 88px; }
       <div class="start-box" id="child-box" hidden>
         <span class="lab">子を始める</span>
         <div class="row">
-          <label for="slug" class="why">slug(英数字とハイフン)</label>
-          <input id="slug" type="text" inputmode="latin" autocomplete="off" spellcheck="false" placeholder="例: column-width">
-          <span class="kinds" role="radiogroup" aria-label="種類">
-            <label><input type="radio" name="kind" value="feat" checked>機能</label>
-            <label><input type="radio" name="kind" value="fix">修正</label>
-          </span>
-        </div>
-        <div class="row">
           <button type="button" class="btn big" id="child-start"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>子を始める</span></button>
-          <span class="why" id="child-why"></span>
+          <span class="why" id="child-why" aria-live="polite"></span>
         </div>
         <div id="confirm" role="alertdialog" aria-labelledby="confirm-text" hidden>
           <p id="confirm-text"></p>
@@ -378,9 +371,6 @@ td.c-ctx { width: 88px; }
     $("m5").hidden = !lim; $("m7").hidden = !lim; $("limits-none").hidden = !!lim;
     if (lim) { meter("m5", lim.five_hour); meter("m7", lim.seven_day); }
     renderOthers();
-    var total = $("turn-total");
-    total.textContent = String(board.my_turn || 0);
-    total.classList.toggle("zero", !board.my_turn);
   }
 
   // ---------------------------------------------------------------- タブ
@@ -392,7 +382,6 @@ td.c-ctx { width: 88px; }
       b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tabKey(t) === currentTab));
       b.appendChild(el("span", "", t.label));
-      if (t.my_turn) { var c = el("span", "badge num", String(t.my_turn)); c.setAttribute("aria-label", "自分の番 " + t.my_turn + " 件"); b.appendChild(c); }
       b.addEventListener("click", function () { currentTab = tabKey(t); scrolledTab = null; render(); });
       nav.appendChild(b);
     });
@@ -411,6 +400,10 @@ td.c-ctx { width: 88px; }
     }
     wrap.appendChild(segs);
     wrap.appendChild(el("span", "name", r.stage_label));
+    if (r.stage_estimated) {  // 記録が無く、質問票・ページ・動いている子から推し量った段階
+      var est = el("span", "est", "推定"); est.title = "記録が無いので、質問票・ページ・動いている子から推し量った段階";
+      wrap.appendChild(est);
+    }
     if (r.mismatch) {
       var w = el("span", "warn"); w.title = r.mismatch; w.appendChild(icon("alert"));
       w.appendChild(el("span", "sr", r.mismatch)); wrap.appendChild(w);
@@ -424,6 +417,22 @@ td.c-ctx { width: 88px; }
     span.appendChild(el("span", "", s.label));
     return span;
   }
+  // 返事待ちのもの: ページがあればそのリンク(押すとページが開く。行を押したときの枠とはぶつけない)
+  function waitCell(r) {
+    var list = r.waiting || [];
+    if (!list.length) return null;
+    var box = el("span", "waits");
+    var w = list[0], url = safeUrl(w.url), a;
+    if (url) {
+      a = el("a", "wait"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      if (w.title) a.title = w.title;
+      a.addEventListener("click", function (e) { e.stopPropagation(); });
+    } else { a = el("span", "wait"); }
+    a.appendChild(icon("bell")); a.appendChild(el("span", "", w.label));
+    box.appendChild(a);
+    if (list.length > 1) box.appendChild(el("span", "wait more", "ほか " + (list.length - 1) + " 件"));
+    return box;
+  }
   function renderRows(tab) {
     var body = $("rows");
     body.textContent = "";
@@ -434,20 +443,22 @@ td.c-ctx { width: 88px; }
       tr.dataset.id = r.id;
       if (r.id === openId) tr.setAttribute("aria-current", "true");
       var cells = [
-        ["c-num num", r.issue == null ? "" : String(r.issue)], ["c-title", null], ["c-stage", null], ["c-turn", null],
+        ["c-num num", r.issue == null ? "" : String(r.issue)], ["c-title", null], ["c-stage", null],
         ["c-ses", null], ["c-ctx num", null], ["c-latest", null], ["c-links", null]
       ].map(function (c) { var td = el("td", c[0], c[1]); tr.appendChild(td); return td; });
-      cells[1].appendChild(el("span", "", r.title));
+      cells[1].appendChild(el("span", "t", r.title));
+      var waits = waitCell(r);
+      if (waits) cells[1].appendChild(waits);
       cells[2].appendChild(stageCell(r));
-      if (r.my_turn) { var t = el("span", "turn"); t.appendChild(icon("bell")); t.appendChild(el("span", "", r.my_turn)); cells[3].appendChild(t); }
-      cells[4].appendChild(sessionCell(r.session));
-      if (r.context) { cells[5].textContent = r.context.pct + "%"; cells[5].title = r.context.age_min + " 分前の値"; }
-      cells[6].appendChild(el("span", "", r.latest || ""));
+      cells[3].appendChild(sessionCell(r.session));
+      if (r.context) { cells[4].textContent = r.context.pct + "%"; cells[4].title = r.context.age_min + " 分前の値"; }
+      cells[5].appendChild(el("span", "", r.latest || ""));
       var links = el("span", "links");
       (r.links || []).forEach(function (l) { links.appendChild(link(l)); });
-      cells[7].appendChild(links);
+      cells[6].appendChild(links);
       tr.addEventListener("click", function () { openSheet(r.id); });
-      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(r.id); } });
+      // 行の中のリンクで押した Enter はリンクのもの(行の枠を開かない)
+      tr.addEventListener("keydown", function (e) { if (e.target === tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSheet(r.id); } });
       body.appendChild(tr);
     });
     $("empty").hidden = visible.length > 0;
@@ -502,12 +513,14 @@ td.c-ctx { width: 88px; }
     }
     $("mismatch").hidden = !r.mismatch;
     $("mismatch").textContent = r.mismatch || "";
-    var canSend = r.project !== null;
-    $("send").disabled = !canSend;
-    $("msg").disabled = !canSend;
+    // 送る欄は、相手のいる行(動いている中心・子)にだけ出す。判定は /api/board(can_send)
+    var canSend = !!r.can_send;
+    $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;
+    $("send").disabled = !canSend; $("msg").disabled = !canSend;
+    $("cmd").hidden = !canSend && !(r.drafts || []).length;
     renderStartBox(r);
     var acts = $("draft-actions");
-    var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",");
+    var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",") + (canSend ? "|send" : "");
     if (acts.dataset.key !== key) {
       acts.dataset.key = key; acts.textContent = "";
       (r.drafts || []).forEach(function (d) {
@@ -521,7 +534,8 @@ td.c-ctx { width: 88px; }
           if (!why) { showResult("直してほしい点を上の欄に書いてから押してください", true); $("msg").focus(); return; }
           send(r, d.label + "を直して: " + why);
         });
-        acts.appendChild(ok); acts.appendChild(fix);
+        acts.appendChild(ok);
+        if (canSend) acts.appendChild(fix);  // 直してもらう相手がいるときだけ
       });
     }
     var hist = $("history");
@@ -562,39 +576,58 @@ td.c-ctx { width: 88px; }
     var box = $("child-box");
     box.hidden = !c;
     if (!c) return;
-    var key = r.id;
-    if (box.dataset.key !== key) {  // 行を開いた最初だけ初期値を入れる(取り直しで入力中の文を消さない)
-      box.dataset.key = key;
-      $("slug").value = c.slug || "";
-      box.querySelector('input[value="' + (c.fix ? "fix" : "feat") + '"]').checked = true;
+    if (box.dataset.key !== r.id) {  // 別の行を開いたら、確認と結果を片付ける
+      box.dataset.key = r.id;
+      pending = null;
       $("confirm").hidden = true;
       $("start-out").hidden = true;
     }
-    $("child-start").disabled = !c.enabled || childBusy;
-    $("child-why").textContent = c.reason || "";
-    $("confirm-text").textContent = c.confirm;
+    $("child-start").disabled = !c.enabled || childBusy || naming;
+    if (!naming) $("child-why").textContent = c.reason || c.naming_note || "";
   }
-  var childBusy = false;
+  // 名前(slug)と種類は board が決める: 押す → 名前を決める(待ち時間を出す) → 確認 → 始める
+  var childBusy = false, naming = false, pending = null, namingTimer = null;
+  function stopNamingTimer() { if (namingTimer) { clearInterval(namingTimer); namingTimer = null; } }
   function askChild() {
     var r = rowOf(openId);
-    if (!r || !r.child_start || !r.child_start.enabled) return;
-    if (!$("slug").value.trim()) { showStartOut("slug を書いてください(英数字とハイフン)", true); $("slug").focus(); return; }
-    $("start-out").hidden = true;
-    $("confirm").hidden = false;
-    $("confirm-yes").focus();
+    if (!r || !r.child_start || !r.child_start.enabled || naming) return;
+    naming = true; pending = null;
+    $("child-start").disabled = true;
+    $("start-out").hidden = true; $("confirm").hidden = true;
+    var began = Date.now(), id = r.id;
+    var tick = function () {
+      $("child-why").textContent = (r.child_start.naming ? "名前を issue の題から決めている" : "名前を確かめている") +
+        "(" + Math.floor((Date.now() - began) / 1000) + " 秒。数十秒かかることがある)";
+    };
+    tick(); namingTimer = setInterval(tick, 1000);
+    post("/api/child-name", { project: r.project, issue: r.issue }).then(function (x) {
+      if (openId !== id) return;
+      var d = x.doc;
+      if (x.status !== 200) { showStartOut("名前を決められなかった: " + (d.error || x.status), true); return; }
+      pending = { id: id, slug: d.slug, fix: d.fix };
+      $("confirm-text").textContent = d.confirm + (d.source === "fallback" ? "(題から名前を作れなかったので決まった形にした)" : "");
+      $("confirm").hidden = false;
+      $("confirm-yes").focus();
+    }).catch(function () { showStartOut("名前を決められなかった(サーバーにつながらない)", true); })
+      .then(function () {
+        naming = false; stopNamingTimer();
+        var now = rowOf(openId);
+        $("child-why").textContent = now && now.child_start ? (now.child_start.reason || "") : "";
+        if (now) renderStartBox(now);
+      });
   }
   function showStartOut(text, isErr) {
     var o = $("start-out"); o.hidden = false; o.textContent = text; o.classList.toggle("err", !!isErr);
   }
   function startChild() {
     var r = rowOf(openId);
-    if (!r || childBusy) return;
+    if (!r || childBusy || !pending || pending.id !== r.id) return;
     childBusy = true;
+    var p = pending; pending = null;
     $("confirm").hidden = true;
     $("child-start").disabled = true;
     showStartOut("起動中");
-    var fix = document.querySelector('#child-box input[name="kind"]:checked').value === "fix";
-    post("/api/start", { project: r.project, kind: "child", issue: r.issue, slug: $("slug").value.trim(), fix: fix })
+    post("/api/start", { project: r.project, kind: "child", issue: r.issue, slug: p.slug, fix: p.fix })
       .then(function (x) {
         var d = x.doc;
         if (x.status !== 200) showStartOut("始められなかった: " + (d.error || x.status), true);
@@ -607,7 +640,7 @@ td.c-ctx { width: 88px; }
   $("hub-start").addEventListener("click", startHub);
   $("child-start").addEventListener("click", askChild);
   $("confirm-yes").addEventListener("click", startChild);
-  $("confirm-no").addEventListener("click", function () { $("confirm").hidden = true; $("child-start").focus(); });
+  $("confirm-no").addEventListener("click", function () { pending = null; $("confirm").hidden = true; $("child-start").focus(); });
 
   var BEHIND = ["band", "tabs", "hubline", "bar2", "scroller"];  // 枠を開いている間は操作できなくする(Tab で外へ出ない)
   function setBehindInert(on) {
@@ -715,8 +748,7 @@ td.c-ctx { width: 88px; }
     if (!board) return;
     renderBand();
     if (currentTab === null || !tabOf(currentTab)) {
-      var withTurn = (board.tabs || []).filter(function (t) { return t.my_turn; })[0];
-      var first = withTurn || (board.tabs || [])[0];
+      var first = (board.tabs || [])[0];
       currentTab = first ? tabKey(first) : null;
     }
     renderTabs();
