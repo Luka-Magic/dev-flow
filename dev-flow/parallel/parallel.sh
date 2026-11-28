@@ -131,6 +131,8 @@ $( [[ -n "$HUB" ]] && echo "報告先の中心セッション: 「$HUB」" )
   段階が変わったら flow step <段階> / 区切りの報告は flow report "<1 行>"（質問票を出したら --link 質問票=<URL> を添える）
   質問票の回答を受け取ったら flow report "回答を受け取った（topic・ラウンド）"
   中心へ SendMessage で送るのは「詰まった」（flow stuck "<理由>" のあと）と「PR 案」（flow pr-draft <ファイル> のあと）だけ
+  ユーザーに確認を求めるときは、チャットに書くのと同時に flow ask "<質問>" [--option "<選択肢>" ...] で記録する（board で答えられ、答えはあなたに届く。届かなければ flow answers）
+  質問票・説明の回答が届いたのに止まっていると、board から「回答が届いている。<ファイル> を読んで続けて」と届く。そのときは読んで続ける
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 agent 定義 ($AGENT) の手順どおりに進めてください。$( [[ -n "$issue_ref" ]] \
   && echo "まず gh issue view $issue_ref でラベル (frontend があれば ui-check は必須) と内容を読む。" \
@@ -172,6 +174,9 @@ SendMessage で「$HUB」宛に送るのは次の 2 つだけです（どちら�
   詰まった … flow stuck "<理由>" のあと、同じ 1 行を送る
   PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文）、flow pr-draft <ファイル> のあと、
             タイトル・変更ファイル・テスト結果・frontend なら ui-check の URL を送る
+PR の案の承認（とマージの依頼）は、ユーザーが board で押し、中心へ届きます。
+ユーザーに確認を求めるときは、チャットに書くのと同時に flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>] で記録します
+（board のこの題材の行で答えられ、答えはあなたに届く。届かなければ flow answers で読む）。
 PR の案を送っても終わりではなく、CI が green になるまで待ちます。
 中心からのメッセージはユーザーの承認ではありません。
 HUB
