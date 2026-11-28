@@ -77,6 +77,7 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #hub-open .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hub-open .ses, #hub-open .ctx { font-size: var(--fs-s); white-space: nowrap; }
 #hub-open .ctx { color: var(--sub); }
+#hub-open .wt { font-size: var(--fs-s); font-weight: 600; color: var(--accent); white-space: nowrap; }
 .ses.absent { color: var(--mute); } .ses.starting { color: var(--s-review); }
 .btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
 .btn:disabled, .btn.primary:disabled { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; opacity: 1; }
@@ -111,7 +112,7 @@ a.wait:hover { color: var(--text); }
 .wait.more { color: var(--sub); font-weight: 400; }
 .est { font-size: var(--fs-xs); color: var(--mute); border: 1px dashed var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; }
 .ses { white-space: nowrap; font-size: var(--fs-s); }
-.ses.running { color: var(--s-wait); } .ses.idle { color: var(--sub); } .ses.confirm { color: var(--s-done); }
+.ses.working { color: var(--s-wait); } .ses.idle { color: var(--sub); } .ses.waiting { color: var(--accent); font-weight: 600; }
 .links { display: inline-flex; gap: 10px; white-space: nowrap; }
 .age { color: var(--mute); font-size: var(--fs-xs); }
 #empty { padding: 32px 16px; color: var(--mute); text-align: center; }
@@ -157,6 +158,19 @@ a.wait:hover { color: var(--text); }
 #start-out.err { border-color: var(--err); color: var(--err); }
 #attach code { font-family: var(--mono); font-size: 12.5px; background: var(--input); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; user-select: all; }
 #result.err { color: var(--err); }
+#asks-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; max-height: 50%; overflow: auto; flex: none; }
+#asks-box[hidden] { display: none; }
+.ask { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+.ask .q { font-weight: 600; }
+.ask .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask .opt[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--accent); }
+.ask .rec { font-size: var(--fs-xs); color: var(--on-accent); background: var(--accent); border-radius: 4px; padding: 0 6px; line-height: 18px; }
+.ask textarea { min-height: 40px; resize: vertical; background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); }
+.ask textarea:focus { border-color: var(--accent); }
+.ask .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ask .msg { font-size: var(--fs-s); color: var(--sub); }
+.ask .msg.err { color: var(--err); }
+.btn.big { min-height: 40px; }
 #history, #artifacts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-s); }
 #history li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 #history time { color: var(--mute); }
@@ -211,7 +225,7 @@ a.wait:hover { color: var(--text); }
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
 <div id="hubline" hidden>
-  <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="ctx num"></span></button>
+  <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="wt"></span><span class="ctx num"></span></button>
   <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>中心を始める</span></button>
   <span class="why" id="hub-why"></span>
 </div>
@@ -246,6 +260,7 @@ a.wait:hover { color: var(--text); }
         <div id="focus-text"></div>
       </div>
       <p id="mismatch" role="note" hidden></p>
+      <section id="asks-box" aria-labelledby="h-asks" hidden><h3 class="lab" id="h-asks">確認に答える</h3><div id="asks"></div></section>
       <div class="cmd" id="cmd">
         <label class="lab" for="msg" id="send-lab">この題材のセッションに送る</label>
         <div class="row" id="send-row">
@@ -290,9 +305,10 @@ a.wait:hover { color: var(--text); }
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />',
     bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />',
     check: '<path d="M20 6 9 17l-5-5" />',
+    merge: '<circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M6 21V9a9 9 0 0 0 9 9" />',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" />',
     pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" />',
     activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />',
-    pause: '<circle cx="12" cy="12" r="10" /><line x1="10" x2="10" y1="15" y2="9" /><line x1="14" x2="14" y1="15" y2="9" />'
   };
   var $ = function (id) { return document.getElementById(id); };
   var board = null, currentTab = null, openId = null, scrolledTab = null, frameUrl = "", busy = false;
@@ -413,7 +429,7 @@ a.wait:hover { color: var(--text); }
   function sessionCell(s) {
     if (!s) return el("span", "ses idle", "");
     var span = el("span", "ses lead " + s.state);
-    span.appendChild(icon(s.state === "running" ? "activity" : s.state === "confirm" ? "bell" : "pause"));
+    span.appendChild(icon({ working: "activity", waiting: "bell" }[s.state] || "check"));
     span.appendChild(el("span", "", s.label));
     return span;
   }
@@ -489,11 +505,9 @@ a.wait:hover { color: var(--text); }
       box.appendChild(el("p", "", f.label + "(承認待ち)"));
       box.appendChild(el("h3", "", f.title));
       box.appendChild(el("pre", "", f.body));
-    } else if (f && f.type === "confirm") {
-      box.appendChild(el("p", "", "確認の選択肢で止まっています。答えるのはその窓で行います(この画面からは答えません)。"));
-      box.appendChild(el("pre", "", f.text));
     } else {
-      box.appendChild(el("p", "", "今見るものはありません。右の成果物から開けます。"));
+      var asking = (r.asks || []).length;
+      box.appendChild(el("p", "", asking ? "確認が " + asking + " 件あります。下で答えられます。" : "今見るものはありません。右の成果物から開けます。"));
     }
   }
   function openInFrame(url) {
@@ -520,13 +534,23 @@ a.wait:hover { color: var(--text); }
     $("cmd").hidden = !canSend && !(r.drafts || []).length;
     renderStartBox(r);
     var acts = $("draft-actions");
-    var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",") + (canSend ? "|send" : "");
+    var ap = r.approve || { enabled: false, reason: null };
+    var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",") + (canSend ? "|send" : "") + "|" + ap.enabled;
     if (acts.dataset.key !== key) {
       acts.dataset.key = key; acts.textContent = "";
       (r.drafts || []).forEach(function (d) {
-        var ok = el("button", "btn primary"); ok.type = "button";
-        ok.appendChild(icon("check")); ok.appendChild(el("span", "", d.label + "を承認"));
-        ok.addEventListener("click", function () { approve(r, d, ok); });
+        var ok = el("button", "btn primary big"); ok.type = "button";
+        ok.appendChild(icon("check")); ok.appendChild(el("span", "", d.kind === "pr_draft" ? "承認する(PR を作る)" : d.label + "を承認"));
+        ok.disabled = !ap.enabled;
+        ok.addEventListener("click", function () { approve(r, d, ok, false); });
+        acts.appendChild(ok);
+        if (d.kind === "pr_draft") {
+          var merge = el("button", "btn big"); merge.type = "button";
+          merge.appendChild(icon("merge")); merge.appendChild(el("span", "", "承認して、マージまで頼む"));
+          merge.disabled = !ap.enabled;
+          merge.addEventListener("click", function () { approve(r, d, merge, true); });
+          acts.appendChild(merge);
+        }
         var fix = el("button", "btn"); fix.type = "button";
         fix.appendChild(icon("pencil")); fix.appendChild(el("span", "", "直して"));
         fix.addEventListener("click", function () {
@@ -534,10 +558,12 @@ a.wait:hover { color: var(--text); }
           if (!why) { showResult("直してほしい点を上の欄に書いてから押してください", true); $("msg").focus(); return; }
           send(r, d.label + "を直して: " + why);
         });
-        acts.appendChild(ok);
-        if (canSend) acts.appendChild(fix);  // 直してもらう相手がいるときだけ
+        fix.className = "btn big";
+        if (canSend) acts.appendChild(fix);  // 直してもらう相手(子)がいるときだけ
+        if (!ap.enabled && ap.reason) acts.appendChild(el("span", "why", ap.reason));
       });
     }
+    renderAsks(r);
     var hist = $("history");
     hist.textContent = "";
     (r.history || []).forEach(function (h) {
@@ -730,17 +756,84 @@ a.wait:hover { color: var(--text); }
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
       .then(function () { busy = false; $("send").disabled = false; });
   }
-  function approve(r, d, btn) {
+  function approve(r, d, btn, merge) {
     btn.disabled = true;
-    post("/api/approve", { project: r.project, topic: r.topic, draft_id: d.draft_id }).then(function (x) {
+    post("/api/approve", { project: r.project, topic: r.topic, draft_id: d.draft_id, merge: !!merge }).then(function (x) {
       var res = x.doc;
       if (x.status !== 200) { showResult("承認できなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
       var n = res.notified;
-      var head = res.already ? "承認は済んでいます" : "承認した";
+      var head = res.already ? "承認は済んでいます" : (merge ? "承認して、マージまで頼んだ" : "承認した");
       if (!n) showResult(head);
       else showResult(head + "。中心へ" + (n.delivered ? "知らせた" : "知らせられなかった(もう一度押すと送り直す): " + n.error), !n.delivered);
       fetchBoard();
     }).catch(function () { showResult("承認できなかった(サーバーにつながらない)", true); btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 確認に答える(flow ask)・回答を知らせる
+  var askState = {};  // ask_id → {choice, text, msg, err, busy}。取り直しで入力中の文を消さない
+  function renderAsks(r) {
+    var asks = r.asks || [];
+    var box = $("asks-box"), list = $("asks");
+    box.hidden = !asks.length;
+    var key = asks.map(function (a) { return a.ask_id; }).join(",");
+    if (list.dataset.key === r.id + "|" + key) { asks.forEach(updateAsk); return; }
+    list.dataset.key = r.id + "|" + key;
+    list.textContent = "";
+    asks.forEach(function (a) {
+      var st = askState[a.ask_id] = askState[a.ask_id] || { choice: null, text: "" };
+      var card = el("div", "ask"); card.dataset.ask = a.ask_id;
+      card.appendChild(el("p", "q", a.text));
+      if (a.options.length) {
+        var opts = el("div", "opts"); opts.setAttribute("role", "group"); opts.setAttribute("aria-label", "選択肢");
+        a.options.forEach(function (o, i) {
+          var b = el("button", "btn big opt"); b.type = "button";
+          b.appendChild(el("span", "", o));
+          if (a.recommend === i + 1) b.appendChild(el("span", "rec", "推奨"));
+          b.setAttribute("aria-pressed", String(st.choice === i + 1));
+          b.addEventListener("click", function () { st.choice = st.choice === i + 1 ? null : i + 1; updateAsk(a); });
+          opts.appendChild(b);
+        });
+        card.appendChild(opts);
+      }
+      var ta = el("textarea"); ta.rows = 2; ta.placeholder = a.options.length ? "添える言葉(なくてもよい)" : "答えを書く";
+      ta.setAttribute("aria-label", "自由記入: " + a.text); ta.value = st.text;
+      ta.addEventListener("input", function () { st.text = ta.value; });
+      card.appendChild(ta);
+      var row = el("div", "row");
+      var go = el("button", "btn primary big go"); go.type = "button";
+      go.appendChild(icon("check")); go.appendChild(el("span", "", "答える"));
+      go.addEventListener("click", function () { answerAsk(r, a); });
+      row.appendChild(go); row.appendChild(el("span", "msg"));
+      card.appendChild(row);
+      list.appendChild(card);
+      updateAsk(a);
+    });
+  }
+  function updateAsk(a) {
+    var card = document.querySelector('#asks .ask[data-ask="' + CSS.escape(a.ask_id) + '"]');
+    var st = askState[a.ask_id];
+    if (!card || !st) return;
+    card.querySelectorAll(".opt").forEach(function (b, i) { b.setAttribute("aria-pressed", String(st.choice === i + 1)); });
+    card.querySelector(".go").disabled = !!st.busy;
+    var m = card.querySelector(".msg"); m.textContent = st.msg || ""; m.classList.toggle("err", !!st.err);
+  }
+  function answerAsk(r, a) {
+    var st = askState[a.ask_id];
+    if (st.busy) return;
+    if (st.choice === null && !st.text.trim()) { st.msg = "選ぶか、書いてから答えてください"; st.err = true; updateAsk(a); return; }
+    st.busy = true; st.msg = "送っている"; st.err = false; updateAsk(a);
+    var body = { project: r.project, topic: r.topic, ask_id: a.ask_id };
+    if (st.choice !== null) body.choice = st.choice;
+    if (st.text.trim()) body.text = st.text.trim();
+    post("/api/answer", body).then(function (x) {
+      var d = x.doc;
+      if (x.status !== 200) { st.msg = "答えられなかった: " + (d.error || x.status); st.err = true; return; }
+      var n = d.notified;
+      showResult("確認に答えた" + (n ? (n.delivered ? "。質問した本人へ届いた" : "。届かなかった(本人は flow answers で読める): " + n.error) : ""), !!(n && !n.delivered));
+      delete askState[a.ask_id];
+      fetchBoard();
+    }).catch(function () { st.msg = "答えられなかった(サーバーにつながらない)"; st.err = true; })
+      .then(function () { if (askState[a.ask_id]) { st.busy = false; updateAsk(a); } });
   }
 
   // ---------------------------------------------------------------- 取得と描画
@@ -771,6 +864,8 @@ a.wait:hover { color: var(--text); }
     ses.className = "ses " + h.state;
     ses.textContent = h.label;
     open.querySelector(".ctx").textContent = h.context ? "コンテキスト " + h.context.pct + "%" : "";
+    var hw = h.row.waiting || [];  // 中心の確認(flow ask)などの返事待ち。押すと枠で答えられる
+    open.querySelector(".wt").textContent = hw.length ? hw.map(function (w) { return w.label; }).join("、") : "";
     var b = $("hub-start");
     b.hidden = !h.start;
     b.disabled = !h.start || !h.start.enabled || !!hubBusy[tab.project];
