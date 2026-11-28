@@ -37,7 +37,7 @@
 ~/bin/<repo>-hub.sh
 ```
 
-開いたら `/rename <repo>_hub` で名前を付ける。ラッパーの `PARALLEL_HUB` と `.claude/project-init.json` の `parallel.hub` も同じ名前にする。子が SendMessage でこの名前に報告するためである。
+開いたら `/rename <repo>_hub` で名前を付ける。ラッパーの `PARALLEL_HUB` と `.claude/project-init.json` の `parallel.hub` も同じ名前にする。board の配達係が、この名前へ承認や子の知らせを届けるためである。
 
 ### 2. 子を起動する
 
@@ -68,10 +68,11 @@ exec ~/.claude/skills/dev-flow/parallel/parallel.sh "$@"
 子は区切りごとに `flow` コマンドで記録する。中心へは送らない。進み具合と質問票の URL は、board の画面(表)でユーザーが見る。
 
 - 記録するもの: 段階が変わった(`flow step <段階>`)、質問票を出した・回答を受け取った・仕様が確定した・実装が green になった(`flow report "<1 行>"`。URL は `--link 名前=URL` で添える)。
-- 中心へ SendMessage で届くのは「詰まった」と「PR 案」だけである。どちらも記録にも残る(`flow stuck`、`flow pr-draft <ファイル>`)。PR 案は board のその題材の行に出て、ユーザーが全文を読んで承認する。
+- 子は中心へ SendMessage で直接送らない。「詰まった」と「PR 案」は記録するだけで(`flow stuck`、`flow pr-draft <ファイル>`)、board の配達係が中心へ「#N の PR 案が出た。確かめて」「#N が詰まった: …」と知らせる。PR 案は board のその題材の行に出て、ユーザーが全文を読んで承認する。
 - ユーザーに確認を求めるときは、子も中心も、チャットに書くのと同時に `flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>]` で記録する。中心が子の題材について聞くときは `--topic <番号>`、全体の話なら本体のフォルダで `--topic` なし(中心の行に出る)。答えは board から質問した本人へ届く。届かなかったら `flow answers` で読む。
 - 質問票・実装前の説明の回答が届いたのに子が動かないときは、board の見張りが子へ「回答が届いている」と届け直す。子がいなければ中心へ「子を立ち上げ直して回答を渡して」と届く。中心はそのとき子を起動し直し、回答ファイルの場所を渡す。
 - 中心は、子の進み具合をユーザーのチャットに書き写さない。返事が要るときだけ子に返す。
+- 子を始めるのは中心だけである(board の画面からは始めない)。空きができると board の配達係が中心へ知らせる。
 
 `flow` は `~/bin/flow`(このリポジトリの `board/flow.py` を呼ぶ 1 行のラッパー)として置く。board の起動と画面は [../../board/README.md](../../board/README.md) にある。
 

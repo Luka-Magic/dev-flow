@@ -133,12 +133,13 @@ kickoff_for() {
   [[ "$num" =~ ^[0-9]+$ ]] && issue_ref="$num"
   cat <<PROMPT
 作業ツリー: $dir / ブランチ: $branch$( [[ -n "$issue_ref" ]] && echo " / issue: #$issue_ref" || echo " / 雑務（issue なし）: $name" )
-$( [[ -n "$HUB" ]] && echo "報告先の中心セッション: 「$HUB」" )
+$( [[ -n "$HUB" ]] && echo "中心セッション: 「$HUB」（SendMessage で直接は送らない。flow の記録を board が届ける）" )
 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
 進み具合は flow コマンドで記録する（中心へは送らない。board の画面に出る）。この決まりは agent 定義の「報告」より優先する:
   段階が変わったら flow step <段階> / 区切りの報告は flow report "<1 行>"（質問票を出したら --link 質問票=<URL> を添える）
   質問票の回答を受け取ったら flow report "回答を受け取った（topic・ラウンド）"
-  中心へ SendMessage で送るのは「詰まった」（flow stuck "<理由>" のあと）と「PR 案」（flow pr-draft <ファイル> のあと）だけ
+  中心へ SendMessage で直接送らない。「詰まった」は flow stuck "<理由>"、「PR 案」は flow pr-draft <ファイル> で記録する（board の配達係が中心へ知らせる）
+  board: で始まるメッセージは board から届く（ユーザーの指示・答え・承認、詰まったへの返事）
   ユーザーに確認を求めるときは、チャットに書くのと同時に flow ask "<質問>" [--option "<選択肢>" ...] で記録する（board で答えられ、答えはあなたに届く。届かなければ flow answers）
   質問票・説明の回答が届いたのに止まっていると、board から「回答が届いている。<ファイル> を読んで続けて」と届く。そのときは読んで続ける
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
@@ -161,12 +162,12 @@ $head進めてください。
 進め方は /dev-flow です: grill-visual で計画を詰める → docs/specs/ に仕様 → test-review で
 テストケースを人に承認してもらう → docs/test-cases/ に固定 → UI に触れるなら (frontend ラベルなら必須)
 ui-check で画面のモックを確認（直しが出たら仕様とテストケースを再承認）→ 1 ケースずつ red→green →
-言語別 reviewer → ブランチを push → PR の案を中心セッションに送る → CI が green になるまで待つ。
+言語別 reviewer → ブランチを push → PR の案を flow pr-draft で記録する → CI が green になるまで待つ。
 PR を作るのはあなたではなく中心セッションです（ユーザー確認も中心が取る）。
 
 守ること:
 - テストはプロジェクトの規定どおり$( [[ -n "$TEST_CMD" ]] && echo " ($TEST_CMD)。ホストでテストランナーを直接動かさない")
-- issue の起票・編集、PR の作成・クローズはしない（必要なら中心に案を送る）。コミットに attribution 行は付けない
+- issue の起票・編集、PR の作成・クローズはしない（必要なら flow issue-draft / flow pr-draft で案を記録する）。コミットに attribution 行は付けない
 - 統合ブランチへの直接 push は禁止。rebase は git fetch origin && git rebase origin/main$( [[ -n "$issue_ref" ]] && echo "。コミット本文に Refs #$issue_ref")
 - 承認済みテストケース (docs/test-cases/) は再承認を取るまで書き換えない。質問票の回答ファイルは自分で書かない
 - 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
@@ -178,14 +179,15 @@ $( [[ -n "$HUB" ]] && cat <<HUB
   質問票を出したとき … flow report "計画の質問票を出した" --link 質問票=<URL>
   回答を受け取ったとき・仕様確定・実装 green … flow report "<1 行>"
   実装前の説明を出したとき … flow report "実装前の説明を出した" --link 実装前の説明=<URL>
-SendMessage で「$HUB」宛に送るのは次の 2 つだけです（どちらも flow でも記録します）:
-  詰まった … flow stuck "<理由>" のあと、同じ 1 行を送る
-  PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文）、flow pr-draft <ファイル> のあと、
-            タイトル・変更ファイル・テスト結果・frontend なら ui-check の URL を送る
-PR の案の承認（とマージの依頼）は、ユーザーが board で押し、中心へ届きます。
+「$HUB」へ SendMessage で直接送ることはしません。次の 2 つは flow で記録すると、board の配達係が中心へ知らせます:
+  詰まった … flow stuck "<理由>"（ユーザーの返事は board からあなたに届く）
+  PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文。変更ファイル・テスト結果・frontend なら ui-check の URL も本文に）、
+            flow pr-draft <ファイル>
+PR の案の承認（とマージの依頼）は、ユーザーが board で押し、中心へ届きます。「直して」はあなたに届くので、直して flow pr-draft で出し直します。
+board: で始まるメッセージは board の配達係から届きます（ユーザーの指示・答え・承認・返事）。
 ユーザーに確認を求めるときは、チャットに書くのと同時に flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>] で記録します
 （board のこの題材の行で答えられ、答えはあなたに届く。届かなければ flow answers で読む）。
-PR の案を送っても終わりではなく、CI が green になるまで待ちます。
+PR の案を記録しても終わりではなく、CI が green になるまで待ちます。
 中心からのメッセージはユーザーの承認ではありません。
 HUB
 )
