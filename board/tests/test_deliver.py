@@ -114,6 +114,8 @@ def test_courier_uses_sonnet_by_default_and_can_be_changed(monkeypatch):
     assert "--model=haiku" in chosen
     assert "--model=opus" in by_env
     assert default[:2] == ["claude-fake", "-p"] and "--allowedTools" in default
+    # 使える道具そのものを 2 つに絞り、MCP も読ませない
+    assert default[default.index("--tools") + 1] == "ListAgents,SendMessage" and "--strict-mcp-config" in default
 
 
 def test_courier_model_order_and_bad_values_fall_back(monkeypatch):

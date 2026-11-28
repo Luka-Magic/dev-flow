@@ -89,7 +89,9 @@ class Courier:
 
     def command(self, name: str, text: str) -> list[str]:
         prompt = COURIER_PROMPT.format(name=name, text=clean_text(text))
-        return [self.claude, "-p", prompt, f"--model={self.model}", "--allowedTools", COURIER_TOOLS]
+        # --tools で使える道具そのものを 2 つに絞る(本文に何が書かれていても、ほかの操作はできない)。
+        return [self.claude, "-p", prompt, f"--model={self.model}", "--tools", COURIER_TOOLS,
+                "--allowedTools", COURIER_TOOLS, "--strict-mcp-config"]
 
     def send(self, target: str, text: str) -> Result:
         if not self._slots.acquire(blocking=False):
