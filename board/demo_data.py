@@ -90,7 +90,7 @@ def github(root: Path) -> None:
     write_json(root / "gh.json", {"sample_app": {
         "issues": [issue(30, "用語の一覧を見る", "CLOSED"), issue(31, "差分の表示", "CLOSED"), issue(35, "セルの編集"),
                    issue(49, "1 冊のブックにまとめる"), issue(52, "印刷の余白"), issue(53, "列幅をそろえる"),
-                   issue(54, "書き出しの形式を増やす")],
+                   issue(54, "書き出しの形式を増やす"), issue(56, "表の見出しを固定する")],
         "prs": [{"number": 60, "title": "feat: 差分の表示", "state": "MERGED", "headRefName": "feat/#31-diff", "body": "",
                  "url": "https://github.com/example/sample_app/pull/60"},
                 {"number": 61, "title": "docs: README の誤字", "state": "OPEN", "headRefName": "chore/fix-readme",
@@ -122,6 +122,7 @@ def grill(root: Path) -> None:
     topics = [
         ("35-cell-edit-rules", "#35 セルの編集 — テストレビュー", "test-review", "sample_app", 35, "waiting"),
         ("49-export-plan", "#49 1 冊のブックにまとめる — 計画", "計画", "sample_app", 49, "done"),
+        ("sample-app-56-sticky-header", "#56 表の見出しを固定する — 計画", "計画", "sample_app", 56, "done"),
         ("52-print-margin-plan", "#52 印刷の余白 — 計画", "計画", "sample_app", 52, "answered"),
         ("sample-next-version", "次の版で何を作るかの相談", "計画", "sample_app", None, "waiting"),
         ("naming-ideas", "名前の候補", None, None, None, "waiting"),
@@ -142,6 +143,11 @@ def grill(root: Path) -> None:
     brief = sheet_html("plan-tags", "実装前の説明: タグで絞り込む").replace(
         '<img src="assets/plan-tags/fig.svg" alt="見本の図">', "")
     (g / "demo-brief-tags.html").write_text(brief, encoding="utf-8")
+    # 記録の無い子(board より前に始まった)の実装前の説明。名前の決まりは <日付>-plan-<番号>-<slug>.html、未回答
+    sticky = sheet_html("plan-56-sticky-header", "#56 表の見出しを固定する: こうします").replace(
+        '<img src="assets/plan-56-sticky-header/fig.svg" alt="見本の図">', "").replace(
+        "<body>", '<body><form data-topic="plan-56-sticky-header" data-round="1" hidden></form>', 1)
+    (g / time.strftime("%Y%m%d-plan-56-sticky-header.html", time.localtime(NOW))).write_text(sticky, encoding="utf-8")
 
 
 def sessions_and_usage(root: Path) -> None:
@@ -158,6 +164,7 @@ def sessions_and_usage(root: Path) -> None:
         sess("sample-35", f"{wt}/35-cell-edit", "idle", 25),
         sess("sample-49", f"{wt}/49-export-book", "idle", 3),
         sess("sample-52", f"{wt}/52-print-margin", "busy", 0),
+        sess("sample-56", f"{wt}/56-sticky-header", "idle", 960),  # 記録が無く、実装前の説明の回答待ち
         sess("sample-fix-readme", f"{wt}/fix-readme", "waiting", 8, waitingFor="permission prompt: Bash(git push)"),
         sess("sample_app_hub", f"{WORK}/sample_app", "idle", 2),
         sess("notes-8", f"{WORK}/notes_site/.claude/worktrees/8-tags", "idle", 44),
@@ -169,7 +176,7 @@ def sessions_and_usage(root: Path) -> None:
     ]
     for d in docs:
         write_json(root / "sessions" / f"{d['sessionId']}.json", d)
-    pcts = {"sample-35": 44, "sample-49": 72, "sample-52": 12, "sample-fix-readme": 21, "sample_app_hub": 35,
+    pcts = {"sample-56": 38, "sample-35": 44, "sample-49": 72, "sample-52": 12, "sample-fix-readme": 21, "sample_app_hub": 35,
             "notes-8": 58, "scratch": 71, "note-taking-ideas": 18, "reading-notes": 64, "quick-fix": 9}
     for i, (name, pct) in enumerate(pcts.items()):
         write_json(root / "devflow" / "usage" / f"demo-{name}.json", {
@@ -205,6 +212,7 @@ def main(argv: list[str]) -> int:
     global WORK
     WORK = str(root / "work")  # 作業ツリーの見本を置く(slug の初期値に使う)
     (root / "work" / "notes_site" / ".claude" / "worktrees" / "12-faster-search").mkdir(parents=True)
+    (root / "work" / "sample_app" / ".claude" / "worktrees" / "56-sticky-header").mkdir(parents=True)
     for build in (records, github, grill, sessions_and_usage, config):
         build(root)
     print(f"demo data: {root}")

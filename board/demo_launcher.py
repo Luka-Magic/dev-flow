@@ -48,3 +48,18 @@ class DemoLauncher:
                                     "PR が出て CI が green になった子を片付けてから起動するか、--force を付けてください。")
         self._add_session(f"child-{plan.arg}", str(wt / plan.arg.removesuffix("@fix")))
         return Result(True, 0, f"見本: 作ります: {wt / plan.arg.removesuffix('@fix')}\ntmux に窓を用意しました")
+
+
+DEMO_SLUGS = {53: "column-width", 54: "export-formats"}  # 見本の issue の題に当てた名前
+DEMO_NAME_SECONDS = 1.5  # 待ち時間の表示を見せるため、少し待ってから答える
+
+
+class DemoNamer:
+    """見本(demo.sh)用の名前決めの偽物。claude -p を動かさず、決めた表から答える(無ければ決まった形)。"""
+
+    def name(self, issue: int, title: str) -> tuple[str, str]:
+        import naming
+
+        time.sleep(DEMO_NAME_SECONDS)
+        slug = DEMO_SLUGS.get(issue)
+        return (slug, "claude") if slug else (naming.fallback_slug(issue), "fallback")
