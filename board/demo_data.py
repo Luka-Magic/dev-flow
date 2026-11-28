@@ -212,6 +212,11 @@ def sessions_and_usage(root: Path) -> None:
             "model": {"display_name": "Opus"}, "cwd": WORK})
 
 
+def settings(root: Path) -> None:
+    """sample_app は board で同時 6(空きがあり、見張りが中心へ空きを知らせる)。notes_site は未設定(ラッパーの既定)。"""
+    write_json(root / "devflow" / "settings" / "sample_app.json", {"max_children": 6})
+
+
 def config(root: Path) -> None:
     write_json(root / "config.json", {
         "wrapper_glob": str(root / "no-wrappers" / "*-parallel.sh"),
@@ -238,7 +243,7 @@ def main(argv: list[str]) -> int:
     WORK = str(root / "work")  # 作業ツリーの見本を置く(slug の初期値に使う)
     (root / "work" / "notes_site" / ".claude" / "worktrees" / "12-faster-search").mkdir(parents=True)
     (root / "work" / "sample_app" / ".claude" / "worktrees" / "56-sticky-header").mkdir(parents=True)
-    for build in (records, github, grill, sessions_and_usage, config):
+    for build in (records, github, grill, sessions_and_usage, settings, config):
         build(root)
     print(f"demo data: {root}")
     return 0
