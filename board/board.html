@@ -837,20 +837,28 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
     slotsTimer = setTimeout(flushSlots, SLOTS_SETTLE_MS);
   }
   function slotsSaid(text, isErr) { var w = $("slots-why"); w.textContent = text; w.classList.toggle("err", !!isErr); }
-  function flushSlots() {
+  function currentSlots() { var tab = tabOf(currentTab); return tab && tab.hub && tab.hub.slots; }
+  function flushSlots(leaving) {
     clearTimeout(slotsTimer); slotsTimer = null;
     var p = slotsPending;
     slotsPending = null;
     if (!p || p.value === p.start) return;  // 押して戻しただけなら、何も保存しない
     slotsBusy = true;
-    post("/api/slots", { project: p.project, max: p.value }).then(function (x) {
+    $("slots-dec").disabled = true; $("slots-inc").disabled = true;  // 保存が終わるまで押せない
+    post("/api/slots", { project: p.project, max: p.value }, leaving).then(function (x) {
       var d = x.doc;
       if (x.status !== 200) { slotsSaid("変えられなかった: " + (d.error || x.status), true); return; }
       var n = d.notified;
       slotsSaid(n ? (n.delivered ? "中心へ知らせた" : "中心へ知らせられなかった: " + n.error) : "保存した", !!(n && !n.delivered));
     }).catch(function () { slotsSaid("変えられなかった(サーバーにつながらない)", true); })
-      .then(function () { slotsBusy = false; fetchBoard(); });
+      .then(function () {
+        slotsBusy = false;
+        var s = currentSlots();
+        if (s) showSlots(s.effective, s.limit);  // 失敗したときも、保存されている数に戻す
+        fetchBoard();
+      });
   }
+  window.addEventListener("pagehide", function () { flushSlots(true); });  // 待つあいだにタブを閉じても保存する
   $("slots-dec").addEventListener("click", function () { stepSlots(-1); });
   $("slots-inc").addEventListener("click", function () { stepSlots(1); });
   function renderStartBox(r) {
@@ -1003,9 +1011,13 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
   });
 
   // ---------------------------------------------------------------- 操作
-  function post(path, body) {
-    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (res) { return res.json().then(function (doc) { return { status: res.status, doc: doc }; }); });
+  function post(path, body, keepalive) {
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: !!keepalive })
+      .then(function (res) {
+        // JSON でない応答(HTTP のエラーなど)は「つながらない」と区別して、状態の番号で返す
+        return res.json().catch(function () { return { error: "HTTP " + res.status }; })
+          .then(function (doc) { return { status: res.status, doc: doc || {} }; });
+      });
   }
   function showResult(text, isErr) { var p = $("result"); p.textContent = text; p.classList.toggle("err", !!isErr); }
   function send(r, text) {
