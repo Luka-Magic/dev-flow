@@ -5,6 +5,8 @@ GET  /               … 画面(board.html。毎回読む)
 GET  /api/board      … 全プロジェクトの表(compose.compose の結果)
 POST /api/send       … {"project", "topic", "text"} その題材のセッションへ指示を送る(配達係 → tmux)
 POST /api/approve    … {"project", "topic", "draft_id"} PR 案・issue 案を承認して中心へ知らせる
+POST /api/child-name … {"project", "issue"} 子の名前(slug)と種類を決めて、確認の文を返す(まだ始めない)
+POST /api/start      … {"project", "kind": "hub"} か {"project", "kind": "child", "issue", "slug", "fix"} 中心・子を始める
 GET  /grill/<path>   … grill-visual(BOARD_GRILL_URL)への中継。質問票の HTML・画像など
 POST /submit、GET/POST /api/chat … 質問票の JS が叩く入口。そのまま grill-visual へ中継する
 
@@ -12,7 +14,7 @@ POST は JSON だけを受け、Origin が同じ出所のものだけ通す。Ho
 設定の allowed_hosts だけ(よその名前を向けた DNS の付け替えで読まれないように)。
 
 環境変数: BOARD_PORT(既定 8792)、BOARD_ROOT(記録の置き場所)、BOARD_GRILL_URL(既定 http://127.0.0.1:8787)、
-  BOARD_CONFIG(設定ファイル)、BOARD_SESSIONS_DIR、BOARD_ALLOWED_HOSTS(カンマ区切り)、
+  BOARD_CONFIG(設定ファイル)、BOARD_SESSIONS_DIR、BOARD_DIAGRAMS_DIR(実装前の説明の置き場所)、BOARD_ALLOWED_HOSTS(カンマ区切り)、
   BOARD_NO_TMUX / BOARD_NO_COURIER(配達を切る。demo.sh 用)、BOARD_GH_FIXTURE(GitHub の見本。demo.sh 用)
 """
 from __future__ import annotations
@@ -33,6 +35,7 @@ from urllib.parse import urlsplit
 import actions
 import compose
 import hub
+import naming
 import records
 import sessions
 import start
@@ -47,6 +50,8 @@ LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 GRILL_PREFIX = "/grill/"
 GRILL_PASSTHROUGH = ("/submit", "/api/chat")  # 質問票の JS が絶対パスで叩くもの
 PROXY_TIMEOUT = 30
+PROPOSAL_SECONDS = 1800  # 確認に出した名前を覚えておく時間
+RENAME_SECONDS = 30      # この間の押し直しは、前に決めた名前をそのまま返す(claude -p を増やさない)
 UI_COMMENTS_OVERLAY = "/ui-comments/overlay.js"
 UI_COMMENTS_API = "/api/threads"
 UI_COMMENTS_PROJECT = os.environ.get("BOARD_UI_COMMENTS_PROJECT") or "devflow-board"
@@ -69,6 +74,8 @@ class App:
     ui_comments_port: int | None = None  # ui-comments の専用サーバー。None なら差し込みも中継もしない
     launcher: Any = None            # start.TmuxLauncher(テストと見本では偽物)。None なら始められない
     starting: dict = field(default_factory=dict)  # {(project, "hub" | issue): 押した時刻}。二重に始めない
+    namer: Any = None               # naming.SlugNamer(テストと見本では偽物)。None なら題から名前を決められない
+    proposals: dict = field(default_factory=dict)  # {(project, issue): (slug, fix, 決めた時刻, 出所)}。確認に出した名前
     start_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -184,7 +191,8 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self) -> None:
-        self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve, "/api/start": self._post_start})
+        self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve, "/api/start": self._post_start,
+                        "/api/child-name": self._post_child_name})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -257,6 +265,45 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._start_child(project, conf, board, doc)
 
+    def _child_button(self, project: str, issue: int, board: dict) -> dict:
+        row = _find_row(board, project, str(issue))
+        button = (row or {}).get("child_start")
+        if button is None:
+            raise HttpError(409, "この行では子を始められない(セッションが動いているか、完了している)")
+        if not button["enabled"]:
+            raise HttpError(409, button["reason"] or "始められない")
+        return {**button, "title": row["title"]}
+
+    def _post_child_name(self) -> None:
+        """「子を始める」を押したとき: 名前(既にある作業ツリー → issue の題から)と種類を決め、確認の文を返す。"""
+        doc = self._read_json()
+        project = records.check_key(doc.get("project"), "プロジェクト名")
+        issue = start.check_issue(doc.get("issue"))
+        if self.app.launcher is None:
+            raise HttpError(409, "この board では起動できない")
+        data = self._inputs()
+        if project not in data.get("projects", {}):
+            raise HttpError(404, "そのプロジェクトの設定が無い")
+        button = self._child_button(project, issue, compose.compose(data))
+        with self.app.start_lock:
+            recent = self.app.proposals.get((project, issue))
+        if recent and time.time() - recent[2] < RENAME_SECONDS and recent[1] == button["fix"] and not button["slug"]:
+            slug, source = recent[0], recent[3]  # 押し直しはすぐには問い合わせ直さない
+        elif button["slug"]:
+            slug, source = button["slug"], "worktree"
+        elif self.app.namer is None:
+            raise HttpError(409, "名前を決める部品が無い")
+        else:
+            try:
+                slug, source = self.app.namer.name(issue, button["title"])
+            except naming.Busy as exc:
+                raise HttpError(409, str(exc)) from exc
+        arg = start.child_arg(issue, slug, button["fix"])
+        with self.app.start_lock:
+            self.app.proposals[(project, issue)] = (slug, button["fix"], time.time(), source)
+        self._json({"ok": True, "slug": slug, "fix": button["fix"], "kind_label": button["kind_label"],
+                    "source": source, "arg": arg, "confirm": hub.child_confirm(issue, slug, button["fix"])})
+
     def _claim(self, key: tuple) -> None:
         """押した直後の二重押しを断る(起動中の印を付ける)。"""
         ttl = hub.STARTING_SECONDS if key[1] == "hub" else start.CHILD_STARTING_SECONDS
@@ -284,18 +331,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def _start_child(self, project: str, conf: dict, board: dict, doc: dict) -> None:
         arg = start.child_arg(doc.get("issue"), doc.get("slug"), doc.get("fix"))  # 値の検査が先
-        row = _find_row(board, project, str(doc["issue"]))
-        button = (row or {}).get("child_start")
-        if button is None:
-            raise HttpError(409, "この行では子を始められない(セッションが動いているか、完了している)")
-        if not button["enabled"]:
-            raise HttpError(409, button["reason"] or "始められない")
+        button = self._child_button(project, doc["issue"], board)
         if button["slug"] and doc["slug"] != button["slug"]:  # 同じ issue に 2 つ目の作業ツリーを作らない
             raise HttpError(409, f"#{doc['issue']} には作業ツリー {doc['issue']}-{button['slug']} がある。slug を {button['slug']} にする")
+        if doc["fix"] != button["fix"]:
+            raise HttpError(409, f"種類は issue から決まる({button['kind_label']})。もう一度「子を始める」を押す")
+        if not button["slug"]:
+            self._check_proposal(project, doc["issue"], doc["slug"])
         plan = start.child_plan(conf, doc["issue"], doc["slug"], doc["fix"])
         result = self._launch((project, doc["issue"]), lambda: self.app.launcher.start_child(plan))
         self._record(project, str(doc["issue"]), "child", result, arg)
         self._json(result)
+
+    def _check_proposal(self, project: str, issue: int, slug: str) -> None:
+        """作業ツリーが無いときは、確認に出した名前(/api/child-name で決めたもの)でだけ始める。"""
+        with self.app.start_lock:
+            proposal = self.app.proposals.get((project, issue))
+        if proposal is None or time.time() - proposal[2] > PROPOSAL_SECONDS or proposal[0] != slug:
+            raise HttpError(409, "名前が決まっていない。もう一度「子を始める」を押す")
 
     def _launch(self, key: tuple, run) -> dict:
         """起動中の印を付けて動かす。確かに終わって失敗したとき(上限で断られたなど)だけ印を外し、もう一度押せるようにする。
@@ -414,6 +467,12 @@ def _hub_target(data: dict, project: str) -> dict | None:
     return {"name": name, "tmux": pane}
 
 
+def _diagrams_dir(conf: dict) -> Path | None:
+    """実装前の説明の置き場所: BOARD_DIAGRAMS_DIR → 設定の diagrams_dir → 既定(collect が決める)。"""
+    value = os.environ.get("BOARD_DIAGRAMS_DIR") or conf.get("diagrams_dir")
+    return Path(value).expanduser() if isinstance(value, str) and value else None
+
+
 def make_server(app: App, port: int) -> ThreadingHTTPServer:
     """127.0.0.1 だけで待ち受ける。port=0 で空きポート(テスト用)。"""
     return ThreadingHTTPServer((BIND, port), functools.partial(Handler, app=app))
@@ -433,18 +492,21 @@ def main() -> None:
     tmux = None if os.environ.get("BOARD_NO_TMUX") else TmuxSender()
     app = App(
         root=root,
-        collector=collect.Collector(root, grill_url, pane_reader=tmux.pane_text if tmux else None),
+        collector=collect.Collector(root, grill_url, pane_reader=tmux.pane_text if tmux else None,
+                                    diagrams_dir=_diagrams_dir(conf)),
         courier=None if os.environ.get("BOARD_NO_COURIER") else Courier(model=resolve_model(None, conf)),
         tmux=tmux,
         grill_url=grill_url,
         allowed_hosts=frozenset(str(h).strip().lower() for h in [*hosts, *env_hosts]),
     )
     if os.environ.get("BOARD_DEMO_LAUNCH") == "1":  # 見本: 実物を起動しない偽物(demo.sh が付ける)
-        from demo_launcher import DemoLauncher
+        from demo_launcher import DemoLauncher, DemoNamer
 
         app.launcher = DemoLauncher(app.collector.sessions_dir, config.discover_projects(conf))
+        app.namer = DemoNamer()
     else:
         app.launcher = start.TmuxLauncher()
+        app.namer = naming.SlugNamer(model=resolve_model(None, conf))  # 配達係と同じモデル
     port = int(os.environ.get("BOARD_PORT") or DEFAULT_PORT)
     if os.environ.get("BOARD_UI_COMMENTS") == "1":  # ui-comments を差し込む(serve.sh / demo.sh が専用サーバーも起こす)
         app.ui_comments_port = ui_comments_port(os.environ.get("BOARD_UI_COMMENTS_PORT"), port)

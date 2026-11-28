@@ -111,8 +111,11 @@ def artifacts(t: Topic, grill_base: str) -> list[dict]:
         stage = stages.from_grill_kind(sheet.get("kind")) or "plan"
         by_stage.setdefault(stage, []).append({"label": str(sheet.get("title") or sheet.get("topic")),
                                                "url": sheet_url(sheet, grill_base)})
+    for b in t.briefs:
+        by_stage.setdefault("briefing", []).append({"label": str(b.get("title") or b["file"]), "url": b["url"]})
+    seen = {b["url"] for b in t.briefs}
     for name, url, stage in record_links(t.records):
-        if any(w in name.lower() for w in PREVIEW_WORDS):
+        if any(w in name.lower() for w in PREVIEW_WORDS) or embed_url(url, grill_base) in seen:
             continue
         by_stage.setdefault(stage if stage in stages.ORDER else "plan", []).append(
             {"label": name, "url": embed_url(url, grill_base)})
@@ -123,6 +126,36 @@ def artifacts(t: Topic, grill_base: str) -> list[dict]:
             for k in stages.ORDER if k in by_stage]
 
 
+SHEET_WHAT = {"plan": "計画の質問票", "spec": "仕様の質問票", "review": "レビューの質問票"}
+
+
+def _sheet_what(sheet: dict) -> str:
+    stage = stages.from_grill_kind(sheet.get("kind"))
+    return SHEET_WHAT.get(stage, stages.LABELS[stage]) if stage else "質問票"
+
+
+def _wait(what: str, url: str | None, title: str = "") -> dict:
+    return {"what": what, "label": f"返事待ち: {what}", "url": url, "title": title}
+
+
+def waiting(t: Topic, grill_base: str) -> list[dict]:
+    """返事待ちのもの(人が答える・承認するもの)。ページがあればその URL。記録が無くても、質問票とページから集める。"""
+    out = []
+    if t.sessions and t.sessions[0]["state"] == "confirm":
+        out.append(_wait("確認の選択肢", None))
+    for sheet in waiting_sheets(t):
+        out.append(_wait(_sheet_what(sheet), sheet_url(sheet, grill_base), str(sheet.get("title") or "")))
+    for b in t.briefs:
+        if not b.get("answered"):
+            out.append(_wait("実装前の説明", b["url"], str(b.get("title") or "")))
+    brief = briefing_link(t)
+    if brief and embed_url(brief, grill_base) not in {w["url"] for w in out}:
+        out.append(_wait("実装前の説明", embed_url(brief, grill_base)))
+    for d in pending_drafts(t.records):
+        out.append(_wait(DRAFT_KINDS[d["kind"]], None, str(d.get("title", ""))))
+    return out
+
+
 def focus(t: Topic, grill_base: str) -> dict | None:
     """今見るもの: 確認の選択肢 → 回答待ちの質問票 → 実装前の説明 → 承認待ちの案。"""
     if t.sessions and t.sessions[0]["state"] == "confirm":
@@ -130,6 +163,9 @@ def focus(t: Topic, grill_base: str) -> dict | None:
     sheets = waiting_sheets(t)
     if sheets:
         return {"type": "page", "title": str(sheets[0].get("title") or ""), "url": sheet_url(sheets[0], grill_base)}
+    open_brief = next((b for b in t.briefs if not b.get("answered")), None)
+    if open_brief:
+        return {"type": "page", "title": "実装前の説明", "url": open_brief["url"]}
     brief = briefing_link(t)
     if brief:
         return {"type": "page", "title": "実装前の説明", "url": embed_url(brief, grill_base)}

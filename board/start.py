@@ -88,10 +88,15 @@ def hub_plan(project: str, conf: dict) -> HubPlan:
     return HubPlan(session=session, window=hub.HUB_WINDOW, cwd=cwd, argv=(*argv, "--name", name))
 
 
-def child_arg(issue: object, slug: object, fix: object) -> str:
-    """ラッパーに渡す 1 つの引数 <番号>-<slug>[@fix]。値は検査してから組み立てる。"""
+def check_issue(issue: object) -> int:
     if isinstance(issue, bool) or not isinstance(issue, int) or not 1 <= issue <= MAX_ISSUE:
         raise ValueError("issue 番号が正しくない")
+    return issue
+
+
+def child_arg(issue: object, slug: object, fix: object) -> str:
+    """ラッパーに渡す 1 つの引数 <番号>-<slug>[@fix]。値は検査してから組み立てる。"""
+    check_issue(issue)
     if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
         raise ValueError("slug は英数字とハイフンだけ(40 文字まで、先頭と末尾は英数字)")
     if not isinstance(fix, bool):

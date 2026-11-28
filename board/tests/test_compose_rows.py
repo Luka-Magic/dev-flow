@@ -36,7 +36,7 @@ def test_r4_question_sheet_without_issue_becomes_its_own_row_with_empty_number()
     assert row["topic"] == "demo-next-version"
     assert row["issue"] is None
     assert row["title"] == "title of demo-next-version"
-    assert row["my_turn"] == "質問票に答える"
+    assert [w["label"] for w in row["waiting"]] == ["返事待ち: 計画の質問票"]
 
 
 def test_r5_question_sheet_with_unknown_project_goes_to_other_tab():
@@ -48,7 +48,7 @@ def test_r5_question_sheet_with_unknown_project_goes_to_other_tab():
     assert other["project"] is None
     assert other["label"] == "その他"
     assert [r["topic"] for r in other["rows"]] == ["naming-ideas"]
-    assert other["my_turn"] == 1
+    assert [w["what"] for w in other["rows"][0]["waiting"]] == ["質問票"]
 
 
 def test_r12_rows_appear_from_records_and_sheets_when_gh_fails():

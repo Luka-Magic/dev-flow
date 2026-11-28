@@ -5,6 +5,7 @@
   GitHub     … gh issue list / gh pr list(短時間キャッシュし、裏で取り直す)
   セッション … ~/.claude/sessions/*.json(生きているかは /proc で確かめる)と、tmux の窓の表示
   使用量     … <BOARD_ROOT>/usage/*.json(statusline_tee.py が書き出す)
+  実装前の説明 … 質問票の置き場所(BOARD_DIAGRAMS_DIR、既定 ~/.agent/diagrams)の <日付>-plan-*.html と answers/
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+import briefs
 import config
 import records
 import sessions
@@ -24,9 +26,10 @@ import sessions
 GH_TTL = 60.0
 GH_TIMEOUT = 20
 GRILL_TIMEOUT = 2.0
-ISSUE_FIELDS = "number,title,state,url"
+ISSUE_FIELDS = "number,title,state,url,labels"
 PR_FIELDS = "number,title,state,url,headRefName,body,isDraft"
 DEFAULT_SESSIONS_DIR = Path.home() / ".claude" / "sessions"
+DEFAULT_DIAGRAMS_DIR = Path.home() / ".agent" / "diagrams"
 
 
 def read_json_files(folder: Path) -> list[dict]:
@@ -132,9 +135,11 @@ class Collector:
     """実物の材料を集める。設定・置き場所は起動時の環境変数と設定ファイルから決める。"""
 
     def __init__(self, root: Path, grill_url: str, sessions_dir: Path | None = None,
-                 pane_reader: Callable[[str], str] | None = None, gh: GhCache | None = None):
+                 pane_reader: Callable[[str], str] | None = None, gh: GhCache | None = None,
+                 diagrams_dir: Path | None = None):
         self.root, self.grill_url = root, grill_url
         self.sessions_dir = sessions_dir or Path(os.environ.get("BOARD_SESSIONS_DIR") or DEFAULT_SESSIONS_DIR)
+        self.diagrams_dir = diagrams_dir or Path(os.environ.get("BOARD_DIAGRAMS_DIR") or DEFAULT_DIAGRAMS_DIR)
         self.pane_reader = pane_reader
         self.gh = gh or GhCache()
 
@@ -182,6 +187,10 @@ class Collector:
             out[name] = sorted(set(folders))
         return out
 
+    def briefs(self) -> list[dict]:
+        """実装前の説明のページと、回答が届いたか(grill-visual の /api/state には出ないので、ファイルから)。"""
+        return briefs.scan(self.diagrams_dir)
+
     def inputs(self) -> dict:
         projects, conf = self.projects()
         return {
@@ -193,5 +202,6 @@ class Collector:
             "sessions": self.sessions(),
             "usage": read_json_files(self.root / "usage"),
             "worktrees": self.worktrees(projects),
+            "briefs": self.briefs(),
             "config_error": conf.get("error"),
         }

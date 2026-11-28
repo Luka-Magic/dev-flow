@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import time
 
+import briefs
 import detail
 import hub
 import records
@@ -69,6 +70,12 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         if where and where[1]:
             project, key, n = where
             get(project, key, n).sessions.append(sessions.session_view(s, now))
+    grill_base = data.get("grill_base", "/grill/")
+    sheet_list = grill.get("topics", []) if isinstance(grill, dict) else []
+    for b in data.get("briefs", []):
+        found = briefs.owner(b, data.get("worktrees", {}), sheet_list)
+        if found and (found[0], str(found[1])) in topics:  # ページだけでは行を作らない(古い説明で行を戻さない)
+            get(found[0], str(found[1]), found[1]).briefs.append({**b, "url": f"{grill_base}{b['file']}"})
     return topics
 
 
@@ -95,7 +102,7 @@ def status_of(stage: str) -> str:
 
 
 def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/") -> dict:
-    stage = rows.record_stage(t) or rows.fallback_stage(t)
+    stage, estimated = rows.stage_of(t)
     title = rows.title_of(t)
     return {
         "id": f"{t.project or '_other'}/{t.key}",
@@ -106,10 +113,12 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "stage": stage,
         "stage_label": stages.LABELS[stage],
         "stage_index": stages.ORDER[stage],
+        "stage_estimated": estimated,  # 記録が無く、質問票・ページ・動いている子から推し量った段階
         "status": status_of(stage),
         "mismatch": rows.mismatch(t),
-        "my_turn": rows.my_turn(t),
+        "waiting": detail.waiting(t, grill_base),
         "session": t.sessions[0] if t.sessions else None,
+        "can_send": bool(t.sessions) and bool(t.project),  # 送る相手(動いているセッション)がいる行だけ
         "context": usage.context_of(usage_by_sid.get(t.sessions[0]["session_id"]), now) if t.sessions else None,
         "started": rows.started_at(t),
         "latest": detail.latest_report(t.records),
@@ -150,7 +159,6 @@ def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> d
         "label": project or OTHER_LABEL,
         "rows": ordered,
         "first_active": first_active,
-        "my_turn": sum(1 for r in ordered if r["my_turn"]),
         "counts": counts,
         "notes": notes or [],
         "hub": None,  # 設定のあるプロジェクトだけ、compose が中心の 1 行を入れる
@@ -206,7 +214,8 @@ def compose(data: dict) -> dict:
     for (project, _), t in topics.items():
         row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"))
         row["child_start"] = hub.child_button(row, configured.get(project), data.get("worktrees", {}).get(project, []),
-                                              hub.is_starting(data, project, now, row["issue"]))
+                                              hub.is_starting(data, project, now, row["issue"]),
+                                              hub.guess_fix(t.gh_issue))
         by_project.setdefault(project, []).append(row)
         shown.update(s["session_id"] for s in t.sessions[:1])
     names = sorted(p for p, rs in by_project.items()
@@ -226,6 +235,5 @@ def compose(data: dict) -> dict:
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)),
         "limits": usage.limits(usage_docs, now),
         "other_sessions": other_sessions(data, shown, usage_by_sid),
-        "my_turn": sum(t["my_turn"] for t in tabs),
         "tabs": tabs,
     }
