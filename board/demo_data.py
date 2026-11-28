@@ -238,7 +238,7 @@ def sessions_and_usage(root: Path) -> None:
 
 
 def settings(root: Path) -> None:
-    """sample_app は board で同時 6(空きがあり、見張りが中心へ空きを知らせる)。notes_site は未設定(ラッパーの既定)。"""
+    """sample_app は board で同時 6(空きがあり、見張りが中心へ空きを知らせる)。notes_site は未設定(見本のラッパーは無いので、効く数は 3)。"""
     write_json(root / "devflow" / "settings" / "sample_app.json", {"max_children": 6})
 
 

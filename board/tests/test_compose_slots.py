@@ -20,11 +20,21 @@ def _hub(**over) -> dict:
 def test_hub_line_shows_running_children_and_the_count():
     slots = _hub(slots={"demo": 3})["slots"]
 
-    assert slots == {"max": 3, "running": 2, "limit": 6, "label": "子 2 / 3", "busy_topics": ["5", "6"], "last_told": None, "changed_at": None}
+    assert slots == {"max": 3, "effective": 3, "running": 2, "limit": 6, "label": "子 2 / 3",
+                     "busy_topics": ["5", "6"], "last_told": None, "changed_at": None}
 
 
-def test_without_a_board_setting_the_wrapper_decides():
-    assert _hub()["slots"]["label"] == "子 2 / ラッパーの既定"
+def test_without_a_board_setting_the_count_that_works_is_shown_as_a_number():
+    # 決めた数 → ラッパーの値(--max) → 設定の slots_default → 3
+    assert _hub(slots_default={"demo": 4})["slots"]["label"] == "子 2 / 4"
+    assert _hub(conf={"slots_default": 5})["slots"]["label"] == "子 2 / 5"
+    unset = _hub()["slots"]
+    assert (unset["max"], unset["effective"], unset["label"]) == (None, 3, "子 2 / 3")
+    assert _hub(slots={"demo": 1}, slots_default={"demo": 4})["slots"]["label"] == "子 2 / 1"
+
+
+def test_the_limit_reaches_a_larger_count_from_the_wrapper():
+    assert _hub(slots_default={"demo": 8})["slots"]["limit"] == 8
 
 
 def test_limit_comes_from_config_and_projects_without_a_wrapper_have_no_slots():
@@ -32,11 +42,12 @@ def test_limit_comes_from_config_and_projects_without_a_wrapper_have_no_slots():
     assert _hub(conf={"wrapper": None})["slots"] is None
 
 
-def _free(hub_minutes=10, hub_status="idle", count=3, extra_records=None, issues=(5, 6, 7)):
+def _free(hub_minutes=10, hub_status="idle", count=3, extra_records=None, issues=(5, 6, 7), slots_default=None):
     import redeliver
     from samples import NOW
 
-    data = inputs(projects={"demo": CONF}, slots={"demo": count},
+    data = inputs(projects={"demo": CONF}, slots={} if count is None else {"demo": count},
+                  slots_default=slots_default or {},
                   gh={"demo": {"issues": [issue(n) for n in issues], "prs": []}},
                   records=extra_records or {},
                   sessions=[session("demo-5", "/work/demo/.claude/worktrees/5-a"),
@@ -52,6 +63,12 @@ def test_free_slot_with_an_open_issue_and_an_idle_hub_is_told_to_the_hub_once():
                               "(選んだ理由は flow report で 1 行)")
     told = {("demo", "_hub"): [{"ts": "2026-09-01T00:00:00", "kind": "sent", "redeliver": action["key"], "to": "hub"}]}
     assert _free(extra_records=told) == []
+
+
+def test_no_slot_notice_while_the_count_is_not_decided_on_the_board():
+    # 画面で数を決めるまでは、効く数(ラッパーの値や 3)に空きがあっても、子を自動で始めさせない
+    assert _free(count=None) == []
+    assert _free(count=None, slots_default={"demo": 5}) == []
 
 
 def test_no_slot_notice_when_full_zero_working_hub_just_stopped_or_nothing_to_start():

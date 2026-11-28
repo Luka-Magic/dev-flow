@@ -7,13 +7,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import subprocess
 import tempfile
 from pathlib import Path
+from typing import Callable
 
 import records
 
 LIMIT = 6  # 画面で選べる上限の既定(設定の slots_limit で変えられる)
+DEFAULT = 3  # 数が決まっておらず、ラッパーからも読めないときに効く数(parallel.sh の PARALLEL_MAX の既定と同じ)
 FIELD = "max_children"
+WRAPPER_TIMEOUT = 5.0
 
 
 def settings_path(root: Path, project: str) -> Path:
@@ -52,3 +57,30 @@ def write(root: Path, project: str, value: int) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+class WrapperDefaults:
+    """数が決まっていないときにラッパーで効く数(`<ラッパー> --max` の先頭の整数)。
+    --max は読むだけで何も起動しない。結果はラッパーのファイル(パスと更新時刻)ごとに覚え、毎回は呼ばない。"""
+
+    def __init__(self, root: Path, run: Callable[..., subprocess.CompletedProcess] = subprocess.run):
+        self.root, self.run = root, run
+        self.cache: dict[tuple[str, float], int | None] = {}
+
+    def get(self, wrapper: str) -> int | None:
+        try:
+            key = (wrapper, os.stat(wrapper).st_mtime)
+        except OSError:
+            return None
+        if key not in self.cache:
+            self.cache[key] = self._ask(wrapper)
+        return self.cache[key]
+
+    def _ask(self, wrapper: str) -> int | None:
+        try:
+            res = self.run([wrapper, "--max"], capture_output=True, text=True, timeout=WRAPPER_TIMEOUT,
+                           env={**os.environ, "BOARD_ROOT": str(self.root)}, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        m = re.match(r"\s*(\d+)", res.stdout or "") if res.returncode == 0 else None
+        return int(m.group(1)) if m else None

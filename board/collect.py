@@ -137,8 +137,9 @@ class Collector:
 
     def __init__(self, root: Path, grill_url: str, sessions_dir: Path | None = None,
                  pane_reader: Callable[[str], str] | None = None, gh: GhCache | None = None,
-                 diagrams_dir: Path | None = None):
+                 diagrams_dir: Path | None = None, slot_defaults: slots.WrapperDefaults | None = None):
         self.root, self.grill_url = root, grill_url
+        self.slot_defaults = slot_defaults or slots.WrapperDefaults(root)
         self.sessions_dir = sessions_dir or Path(os.environ.get("BOARD_SESSIONS_DIR") or DEFAULT_SESSIONS_DIR)
         self.diagrams_dir = diagrams_dir or Path(os.environ.get("BOARD_DIAGRAMS_DIR") or DEFAULT_DIAGRAMS_DIR)
         self.pane_reader = pane_reader
@@ -194,6 +195,7 @@ class Collector:
 
     def inputs(self) -> dict:
         projects, conf = self.projects()
+        counts = {name: n for name in projects if (n := slots.read(self.root, name)) is not None}
         return {
             "now": time.time(),
             "projects": projects,
@@ -206,6 +208,10 @@ class Collector:
             "briefs": self.briefs(),
             "diagrams_dir": str(self.diagrams_dir),
             "answer_files": briefs.answer_files(self.diagrams_dir),
-            "slots": {name: n for name in projects if (n := slots.read(self.root, name)) is not None},
+            "slots": counts,
+            # 数が決まっていないプロジェクトだけ、ラッパーで効く数を読む(覚えておくので毎回は呼ばない)
+            "slots_default": {name: n for name, c in projects.items()
+                              if name not in counts and c.get("wrapper")
+                              and (n := self.slot_defaults.get(str(c["wrapper"]))) is not None},
             "config_error": conf.get("error"),
         }

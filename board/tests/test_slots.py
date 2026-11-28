@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -37,3 +38,37 @@ def test_broken_settings_file_reads_as_unset(board_root: Path):
     (board_root / "settings" / "demo.json").write_text("{broken")
 
     assert slots.read(board_root, "demo") is None
+
+
+def _wrapper(tmp_path: Path, out: str = "4（PARALLEL_MAX）\n", code: int = 0) -> tuple:
+    path = tmp_path / "demo-parallel.sh"
+    path.write_text("#!/bin/sh\n")
+    calls: list = []
+
+    def run(argv, **kw):
+        calls.append((argv, kw["env"]["BOARD_ROOT"]))
+        return subprocess.CompletedProcess(argv, code, stdout=out, stderr="")
+    return str(path), calls, run
+
+
+def test_wrapper_default_is_read_with_max_once_and_remembered(board_root: Path, tmp_path: Path):
+    path, calls, run = _wrapper(tmp_path)
+    defaults = slots.WrapperDefaults(board_root, run=run)
+
+    assert defaults.get(path) == 4
+    assert defaults.get(path) == 4
+    assert calls == [([path, "--max"], str(board_root))]
+
+
+@pytest.mark.parametrize("out,code", [("", 0), ("知らない\n", 0), ("4\n", 1)])
+def test_unreadable_wrapper_default_is_none(board_root: Path, tmp_path: Path, out: str, code: int):
+    path, _, run = _wrapper(tmp_path, out, code)
+
+    assert slots.WrapperDefaults(board_root, run=run).get(path) is None
+
+
+def test_missing_wrapper_is_not_run(board_root: Path, tmp_path: Path):
+    _, calls, run = _wrapper(tmp_path)
+
+    assert slots.WrapperDefaults(board_root, run=run).get(str(tmp_path / "none.sh")) is None
+    assert calls == []

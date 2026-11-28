@@ -274,7 +274,8 @@ class Handler(BaseHTTPRequestHandler):
         doc = self._read_json()
         project = records.check_key(doc.get("project"), "プロジェクト名")
         data = self._inputs()
-        view = hub.slots_view(data.get("projects", {}).get(project) or {}, None, 0)
+        view = hub.slots_view(data.get("projects", {}).get(project) or {}, None, 0,
+                              data.get("slots_default", {}).get(project))
         if view is None:
             raise HttpError(409, "並列運用の設定(ラッパー)が無いプロジェクト")
         count = slots.check(doc.get("max"), view["limit"])

@@ -258,7 +258,8 @@ def compose(data: dict) -> dict:
                                   ) if conf is not None else None
         if tab["hub"] is not None:
             running = sum(1 for r in tab["rows"] if r["session"])
-            view = hub.slots_view(conf, data.get("slots", {}).get(tab["project"]), running)
+            view = hub.slots_view(conf, data.get("slots", {}).get(tab["project"]), running,
+                                  data.get("slots_default", {}).get(tab["project"]))
             if view is not None:  # 見張りの「空きの知らせ」に使う: 動いている子の題材と、知らせ済みの空きの状態
                 hub_lines = data.get("records", {}).get((tab["project"], hub.HUB_KEY), [])
                 told = [str(x["redeliver"]) for x in hub_lines

@@ -30,3 +30,7 @@ def test_without_a_setting_the_wrapper_default_is_used(tmp_path: Path):
     assert _max(tmp_path, "3", None) == "3（PARALLEL_MAX）"
     assert _max(tmp_path, None, '{"note": 1}') == "3（PARALLEL_MAX）"
     assert _max(tmp_path, "2", "{broken") == "2（PARALLEL_MAX）"
+
+
+def test_wrapper_default_without_parallel_max_is_three(tmp_path: Path):
+    assert _max(tmp_path, None, None) == "3（PARALLEL_MAX）"
