@@ -63,3 +63,17 @@ class DemoNamer:
         time.sleep(DEMO_NAME_SECONDS)
         slug = DEMO_SLUGS.get(issue)
         return (slug, "claude") if slug else (naming.fallback_slug(issue), "fallback")
+
+
+class DemoCourier:
+    """見本(demo.sh)用の配達の偽物。実物のセッションへは送らず、見本の置き場所のファイルに書いて「届いた」と返す。"""
+
+    def __init__(self, root: Path):
+        self.log = root / "demo-delivered.jsonl"
+
+    def send(self, target: str, text: str):
+        from deliver import Result
+
+        with self.log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": time.time(), "to": target, "text": text}, ensure_ascii=False) + "\n")
+        return Result(True, "courier", None)

@@ -31,10 +31,11 @@ def write_json(path: Path, doc: object) -> None:
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def write_records(root: Path, project: str, topic: str, lines: list[dict]) -> None:
+def write_records(root: Path, project: str, topic: str, lines: list[dict], append: bool = False) -> None:
     path = root / "devflow" / "records" / project / f"{topic}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines), encoding="utf-8")
+    with path.open("a" if append else "w", encoding="utf-8") as f:
+        f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines))
 
 
 def step(stage: str, ago: float, **kw) -> dict:
@@ -79,6 +80,17 @@ def records(root: Path) -> None:
         report("実装前の説明を出した", 45, issue=8, links={"実装前の説明": "http://127.0.0.1:8787/demo-brief-tags.html"})])
     write_records(root, "notes_site", "12", [step("plan", 20, issue=12, title="検索を速くする")])
     write_records(root, "old_tool", "3", [step("spec", 60, issue=3, title="設定の読み込みを直す")])
+    # 中心が聞いている全体の確認 2 件と、子の題材への確認 1 件(flow ask の記録)
+    hub_sid, cwd = "demo-sample_app_hub", f"{WORK}/sample_app"
+    write_records(root, "sample_app", "_hub", [
+        {"ts": ts(14), "kind": "ask", "ask_id": "a1c0ffee", "text": "次の版は #53 と #54 のどちらから始めるか",
+         "options": ["#53 列幅", "#54 書き出しの形式"], "recommend": 1, "session_id": hub_sid, "cwd": cwd},
+        {"ts": ts(12), "kind": "ask", "ask_id": "b2c0ffee", "text": "版の名前の付け方を決めたい。案はあるか",
+         "options": [], "recommend": None, "session_id": hub_sid, "cwd": cwd}])
+    write_records(root, "sample_app", "35", [
+        {"ts": ts(20), "kind": "ask", "ask_id": "c3c0ffee", "text": "空のセルを保存するとき、0 にするか空のままにするか",
+         "options": ["0 にする", "空のまま"], "recommend": 2, "session_id": "demo-sample-35",
+         "cwd": f"{WORK}/sample_app/.claude/worktrees/35-cell-edit", "issue": 35}], append=True)
     write_records(root, "notes_site", "dark-theme", [
         step("implement", 90, title="暗い配色を足す"), {"ts": ts(12), "kind": "stuck", "text": "配色のトークンが 2 か所にある"}])
 
@@ -123,6 +135,10 @@ def grill(root: Path) -> None:
         ("35-cell-edit-rules", "#35 セルの編集 — テストレビュー", "test-review", "sample_app", 35, "waiting"),
         ("49-export-plan", "#49 1 冊のブックにまとめる — 計画", "計画", "sample_app", 49, "done"),
         ("sample-app-56-sticky-header", "#56 表の見出しを固定する — 計画", "計画", "sample_app", 56, "done"),
+        # 届いていない回答(見張りが届け直す): #8 は子へ、#53 は子がいないので中心へ、#12 は子も中心もいない
+        ("8-tags-rules", "#8 タグで絞り込む — テストレビュー", "test-review", "notes_site", 8, "answered"),
+        ("53-column-width-plan", "#53 列幅をそろえる — 計画", "計画", "sample_app", 53, "answered"),
+        ("12-faster-search-plan", "#12 検索を速くする — 計画", "計画", "notes_site", 12, "answered"),
         ("52-print-margin-plan", "#52 印刷の余白 — 計画", "計画", "sample_app", 52, "answered"),
         ("sample-next-version", "次の版で何を作るかの相談", "計画", "sample_app", None, "waiting"),
         ("naming-ideas", "名前の候補", None, None, None, "waiting"),
@@ -136,10 +152,19 @@ def grill(root: Path) -> None:
         fig.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="60"><rect width="240" height="60" '
                        'rx="6" fill="#24221e" stroke="#e27a52"/><text x="16" y="36" fill="#ebe6dc" font-size="14">'
                        'fig</text></svg>', encoding="utf-8")
+        # 回答の時刻: 子が手を止めたあと(notes_site #8 は 44 分前に止まり、5 分前に回答が届いた)
         state.append({"topic": topic, "title": title, "kind": kind, "project": project, "issue": issue, "state": st,
-                      "open_round": None if st == "done" else 1, "updated_at": ts(30), "version": "1",
+                      "open_round": None if st == "done" else 1, "round_count": 1,
+                      "updated_at": ts({"8-tags-rules": 5, "53-column-width-plan": 8, "12-faster-search-plan": 10,
+                                        "sample-app-56-sticky-header": 1000}.get(topic, 30)), "version": "1",
                       "html_exists": True, "archived": False, "error": None})
     write_json(g / "state.json", {"generated_at": ts(0), "topics": state})
+    # 回答済みの質問票の回答ファイル(見張りは、このファイルの時刻を回答の時刻として見る)
+    import os
+    for topic, ago in (("8-tags-rules", 5), ("53-column-width-plan", 8), ("12-faster-search-plan", 10)):
+        answer = g / "answers" / f"{topic}-round-1.json"
+        write_json(answer, {"topic": topic, "round": 1, "answers": {}, "received_at": ts(ago)})
+        os.utime(answer, (NOW - ago * 60, NOW - ago * 60))
     brief = sheet_html("plan-tags", "実装前の説明: タグで絞り込む").replace(
         '<img src="assets/plan-tags/fig.svg" alt="見本の図">', "")
     (g / "demo-brief-tags.html").write_text(brief, encoding="utf-8")
@@ -165,7 +190,7 @@ def sessions_and_usage(root: Path) -> None:
         sess("sample-49", f"{wt}/49-export-book", "idle", 3),
         sess("sample-52", f"{wt}/52-print-margin", "busy", 0),
         sess("sample-56", f"{wt}/56-sticky-header", "idle", 960),  # 記録が無く、実装前の説明の回答待ち
-        sess("sample-fix-readme", f"{wt}/fix-readme", "waiting", 8, waitingFor="permission prompt: Bash(git push)"),
+        sess("sample-fix-readme", f"{wt}/fix-readme", "idle", 8),
         sess("sample_app_hub", f"{WORK}/sample_app", "idle", 2),
         sess("notes-8", f"{WORK}/notes_site/.claude/worktrees/8-tags", "idle", 44),
         sess("scratch", f"{WORK}/scratch", "busy", 0),
