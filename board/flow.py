@@ -13,7 +13,7 @@
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
   プロジェクト … BOARD_PROJECT → git の共通ディレクトリ(worktree でも本体)の親フォルダ名
   題材         … BOARD_TOPIC → ブランチ名の #N → worktree のフォルダ名の先頭の番号 → ブランチ名
-                 (ask だけは、本体のフォルダ(中心)で --topic が無ければ中心の行 _hub)
+                 (本体のフォルダ(中心)で --topic が無ければ中心の行 _hub。ブランチ名の main を題材にしない)
 置き場所は BOARD_ROOT(既定 ~/.agent/devflow)。
 """
 from __future__ import annotations
@@ -212,7 +212,7 @@ def main(argv: list[str] | None = None, cwd: Path | None = None, env: dict[str, 
         if args.cmd == "answers":
             return print_answers(root, records.check_key(project, "プロジェクト名"), env)
         given = args.topic
-        if args.cmd == "ask" and not given and not env.get("BOARD_TOPIC") and in_main_folder(cwd):
+        if args.cmd != "answers" and not given and not env.get("BOARD_TOPIC") and in_main_folder(cwd):
             given = HUB_TOPIC
         topic, issue = (given, None) if given else detect_topic(cwd, env)
         if given and given.isdigit():

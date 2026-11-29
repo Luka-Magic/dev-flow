@@ -78,3 +78,16 @@ def test_stuck_gets_an_id_and_its_reply_is_read_with_answers(board_root: Path, t
 
     assert entry["stuck_id"].startswith("stuck-") and entry["session_id"] == SID
     assert f"{entry['stuck_id']} 詰まった: DB に入れない → docker を起こして" in capsys.readouterr().out
+
+
+def test_report_from_the_main_folder_without_topic_goes_to_the_hub_row_not_a_main_row(board_root: Path, tmp_path: Path):
+    repo = tmp_path / "sample_app"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
+
+    code = flow.main(["report", "#8 完了"], cwd=repo, env={"BOARD_ROOT": str(board_root)})
+
+    assert code == 0
+    assert [e["kind"] for e in records.read(board_root, "sample_app", "_hub")] == ["report"]
+    assert records.read(board_root, "sample_app", "main") == []
