@@ -70,3 +70,15 @@ def test_pr_url_recorded_by_the_hub_shows_in_the_row_links():
     links = find_row(compose.compose(data), "demo", "7")["links"]
 
     assert {"label": "PR", "url": "https://example.invalid/demo/pull/70", "ci": None} in links
+
+
+def test_closed_issue_with_an_open_question_is_listed_as_active_until_answered():
+    lines = [step("done", issue=7), ask("a1", "描き直すか", ["描き直す", "このまま"], 0)]
+    gh = {"demo": {"issues": [issue(7, state="CLOSED")], "prs": []}}
+
+    waiting = find_row(compose.compose(inputs(records={("demo", "7"): lines}, gh=gh)), "demo", "7")
+    answered = find_row(compose.compose(inputs(records={("demo", "7"): lines + [
+        {"ts": "2026-09-01T12:00:00", "kind": "answer", "ask_id": "a1", "answer": "このまま"}]}, gh=gh)), "demo", "7")
+
+    assert (waiting["stage"], waiting["status"]) == ("done", "active")  # 段階は完了のまま、絞り込みは進行中
+    assert (answered["stage"], answered["status"]) == ("done", "done")

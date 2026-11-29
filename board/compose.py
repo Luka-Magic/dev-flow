@@ -97,10 +97,13 @@ def alive_sessions(data: dict) -> list[dict]:
     return sorted(live, key=lambda s: -(s.get("statusUpdatedAt") or s.get("updatedAt") or 0))
 
 
-def status_of(stage: str) -> str:
-    """絞り込みの札の分類: 完了 / 未着手 / 進行中。"""
+REOPENING = ("ask", "stuck", *rows.DRAFT_KINDS)  # 完了の行を進行中へ戻す確認ごと(古い質問票やページでは戻さない)
+
+
+def status_of(stage: str, open_confirms: bool = False) -> str:
+    """絞り込みの札の分類: 完了 / 未着手 / 進行中。完了でも、答えを待つ確認ごとがあれば進行中(返事待ちが完了に埋もれない)。"""
     if stage == stages.DONE:
-        return "done"
+        return "active" if open_confirms else "done"
     return "todo" if stage == stages.TODO else "active"
 
 
@@ -126,7 +129,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "stage_label": stages.LABELS[stage],
         "stage_index": stages.ORDER[stage],
         "stage_estimated": estimated,  # 記録が無く、質問票・ページ・動いている子から推し量った段階
-        "status": status_of(stage),
+        "status": status_of(stage, any(c["kind"] in REOPENING for c in confirms.pending(found))),
         "mismatch": rows.mismatch(t),
         "waiting": waiting,
         "session": session,
