@@ -180,7 +180,8 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .lab { font-size: var(--fs-s); font-weight: 600; color: var(--sub); margin-bottom: 8px; }
 #focus { display: flex; flex-direction: column; }
 #focus[hidden] { display: none; }
-.sh-left.has-page > #focus { flex: 1 0 auto; min-height: max(420px, calc(100dvh - 200px)); }
+/* 今見るものは、下の欄が使わない高さを全部取る。下の欄は見出しの右の山形で閉じられ、閉じたぶんだけ広がる */
+.sh-left.has-page > #focus { flex: 1 1 auto; min-height: 320px; }
 #frame { flex: 1 1 auto; width: 100%; border: 0; background: var(--bg); }
 #frame[hidden], #focus-text[hidden] { display: none; }
 #focus-text { padding: 16px; }
@@ -217,6 +218,13 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 #talk-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 #talk-box[hidden], #talk-old[hidden], #outbox[hidden] { display: none; }
 #talk-box .lab { margin-bottom: 0; }
+.fold-head { display: flex; align-items: center; gap: 8px; }
+.fold-head .lab { flex: 1 1 auto; }
+.fold-btn { min-height: 28px; padding: 2px 8px; }
+.fold-btn .ic { margin: 0; }
+.folded .fold-btn .ic { transform: rotate(180deg); }
+.folded > :not(.fold-head) { display: none !important; }
+#asks-box.folded { padding-bottom: 12px; }
 #talk-old summary { cursor: pointer; font-size: var(--fs-s); color: var(--sub); }
 #talk-list { list-style: none; padding: 8px 0 0; display: flex; flex-direction: column; gap: 12px; }
 .talk-item { display: flex; flex-direction: column; gap: 4px; }
@@ -1227,6 +1235,28 @@ td.c-latest span.said { color: var(--mute); }
     setSide(closed);
   })();
   $("side-toggle").addEventListener("click", function () { setSide(!$("sheet").classList.contains("side-closed")); });
+  // 下の欄(確認に答える・セッションの発言)を見出しの右の山形で閉じる。閉じたかはこのブラウザにだけ覚える
+  var CHEVRON = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
+  ["asks-box", "talk-box"].forEach(function (id) {
+    var box = $(id), lab = box.querySelector(".lab"), key = "board.fold." + id;
+    var head = document.createElement("div");
+    head.className = "fold-head";
+    box.insertBefore(head, lab);
+    head.appendChild(lab);
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn fold-btn"; btn.innerHTML = CHEVRON;  // 固定の SVG だけ(外のデータは入れない)
+    head.appendChild(btn);
+    function set(folded) {
+      box.classList.toggle("folded", folded);
+      btn.setAttribute("aria-expanded", String(!folded));
+      btn.setAttribute("aria-label", (folded ? "開く: " : "閉じる: ") + lab.textContent);
+      try { localStorage.setItem(key, folded ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
+    }
+    var start = false;
+    try { start = localStorage.getItem(key) === "1"; } catch (e) { start = false; }
+    set(start);
+    btn.addEventListener("click", function () { set(!box.classList.contains("folded")); });
+  });
   $("close").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);
   $("send").addEventListener("click", function () { var r = rowOf(openId); if (r) send(r, $("msg").value); });
