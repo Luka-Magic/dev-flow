@@ -141,11 +141,10 @@ def points_to_page(c: dict) -> bool:
 def items(t: Topic, grill_base: str = "/grill/", answer_files: dict | None = None) -> list[dict]:
     """確認ごとの一覧: ページ(質問票 → 実装前の説明)→ 記録の順(古い順)。
 
-    ページが答えを待っている間、そのページに答えるよう促すだけの確認は出さない(同じものが 2 回並ぶので)。
+    行にページがあれば、そのページに答えるよう促すだけの確認は出さない(答える前は二重、答えたあとは残り続けるので)。
     """
     pages = _pages(t, grill_base, answer_files or {})
-    open_page = any(c["answer"] is None and not c["closed"] for c in pages)
-    recs = [{**c, "closed": True} if open_page and c["answer"] is None and points_to_page(c) else c
+    recs = [{**c, "closed": True} if pages and c["answer"] is None and points_to_page(c) else c
             for c in _from_records(t)]
     return [*pages, *recs]
 

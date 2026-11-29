@@ -96,3 +96,6 @@ def test_ask_that_only_points_to_the_open_questionnaire_is_not_shown_twice():
 
     assert [a["ask_id"] for a in open_sheet["asks"]] == ["a2"]  # 質問票はページとして出ているので、促しだけの確認は出さない
     assert [a["ask_id"] for a in no_sheet["asks"]] == ["a1", "a2"]  # ページが無ければ、促しも答えられるように出す
+    answered = find_row(compose.compose(inputs(records={("demo", "7"): lines}, gh=gh, grill={
+        "topics": [grill_topic("demo-7-export", issue=7, state="answered")]})), "demo", "7")
+    assert [a["ask_id"] for a in answered["asks"]] == ["a2"]  # 質問票に答えたあとも、促しは戻ってこない
