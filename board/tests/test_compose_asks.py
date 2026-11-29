@@ -1,7 +1,7 @@
 """確認ごと(flow ask): 行の返事待ちに「確認 n 件」、枠で 1 件ずつ答える。答えたものは履歴へ。"""
 from __future__ import annotations
 
-from samples import find_row, inputs, issue, session, step
+from samples import find_row, grill_topic, inputs, issue, session, step
 
 import compose
 
@@ -82,3 +82,17 @@ def test_closed_issue_with_an_open_question_is_listed_as_active_until_answered()
 
     assert (waiting["stage"], waiting["status"]) == ("done", "active")  # 段階は完了のまま、絞り込みは進行中
     assert (answered["stage"], answered["status"]) == ("done", "done")
+
+
+def test_ask_that_only_points_to_the_open_questionnaire_is_not_shown_twice():
+    nudge = ask("a1", "計画の質問票(3 問)に答えてください", ["質問票で答える"])
+    real = ask("a2", "色は", ["赤", "青"])
+    lines = [step("plan", issue=7), nudge, real]
+    gh = {"demo": {"issues": [issue(7)], "prs": []}}
+
+    open_sheet = find_row(compose.compose(inputs(records={("demo", "7"): lines}, gh=gh,
+                                                 grill={"topics": [grill_topic("demo-7-export", issue=7)]})), "demo", "7")
+    no_sheet = find_row(compose.compose(inputs(records={("demo", "7"): lines}, gh=gh)), "demo", "7")
+
+    assert [a["ask_id"] for a in open_sheet["asks"]] == ["a2"]  # 質問票はページとして出ているので、促しだけの確認は出さない
+    assert [a["ask_id"] for a in no_sheet["asks"]] == ["a1", "a2"]  # ページが無ければ、促しも答えられるように出す

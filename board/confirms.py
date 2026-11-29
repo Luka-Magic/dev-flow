@@ -21,6 +21,7 @@ from rows import DRAFT_KINDS, Topic, briefing_link
 PAGE_PATH_RE = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9._-]*\.html)$")
 SHEET_WHAT = {"plan": "計画の質問票", "spec": "仕様の質問票", "review": "レビューの質問票"}
 STUCK_WHAT = "詰まった"
+PAGE_WORDS = ("質問票", "実装前の説明")
 MOVED_ON = ("step", "report", "pr_draft", "issue_draft")  # 詰まったのあとにこれがあれば、子は先へ進んだ
 
 
@@ -132,9 +133,21 @@ def _draft(x: dict, lines: list[dict], replaced: bool, topic: str) -> dict:
                  issue=x.get("issue"))
 
 
+def points_to_page(c: dict) -> bool:
+    """「質問票に答えて」と言うだけの確認(選択肢が 1 つ以下で、質問票か説明のページを指す)。"""
+    return c["kind"] == "ask" and len(c.get("options") or []) <= 1 and any(w in c["text"] for w in PAGE_WORDS)
+
+
 def items(t: Topic, grill_base: str = "/grill/", answer_files: dict | None = None) -> list[dict]:
-    """確認ごとの一覧: ページ(質問票 → 実装前の説明)→ 記録の順(古い順)。"""
-    return [*_pages(t, grill_base, answer_files or {}), *_from_records(t)]
+    """確認ごとの一覧: ページ(質問票 → 実装前の説明)→ 記録の順(古い順)。
+
+    ページが答えを待っている間、そのページに答えるよう促すだけの確認は出さない(同じものが 2 回並ぶので)。
+    """
+    pages = _pages(t, grill_base, answer_files or {})
+    open_page = any(c["answer"] is None and not c["closed"] for c in pages)
+    recs = [{**c, "closed": True} if open_page and c["answer"] is None and points_to_page(c) else c
+            for c in _from_records(t)]
+    return [*pages, *recs]
 
 
 def pending(found: list[dict]) -> list[dict]:
