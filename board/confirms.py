@@ -134,8 +134,8 @@ def _draft(x: dict, lines: list[dict], replaced: bool, topic: str) -> dict:
 
 
 def points_to_page(c: dict) -> bool:
-    """「質問票に答えて」と言うだけの確認(選択肢が 1 つ以下で、質問票か説明のページを指す)。"""
-    return c["kind"] == "ask" and len(c.get("options") or []) <= 1 and any(w in c["text"] for w in PAGE_WORDS)
+    """「質問票に答えて」と言うだけの確認(質問票か説明のページを指す。選択肢がページの回答欄と同じでも当てはまる)。"""
+    return c["kind"] == "ask" and any(w in c["text"] for w in PAGE_WORDS)
 
 
 def items(t: Topic, grill_base: str = "/grill/", answer_files: dict | None = None) -> list[dict]:
