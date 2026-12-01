@@ -167,12 +167,14 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .btn.primary:active:not(:disabled) { background: var(--accent-press); border-color: var(--accent-press); }
 .btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
 .btn:disabled, .btn.primary:disabled { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; }
-#close { margin-left: 8px; }
-#side-toggle { margin-left: auto; min-height: 32px; }
+#close { margin-left: auto; }
+/* 右の欄(報告の履歴・成果物)は、見出しの右の山形で閉じる。閉じても細い帯が残り、山形で開け直せる */
+.side-body { display: flex; flex-direction: column; gap: 16px; }
+.side-head .lab { margin-bottom: 0; }
 #sheet.side-closed #side-toggle .ic { transform: rotate(180deg); }
-#sheet.side-closed .sh-body { grid-template-columns: minmax(0, 1fr); }
-#sheet.side-closed .sh-right { display: none; }
-#sheet.side-closed .sh-left { border-right: 0; }
+#sheet.side-closed .sh-body { grid-template-columns: minmax(0, 1fr) 48px; }
+#sheet.side-closed .sh-right { min-width: 0; padding: 12px 8px; }
+#sheet.side-closed .side-body, #sheet.side-closed .side-head .lab { display: none; }
 .sh-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--right-min), 340px); }
 /* 左の列は 1 つのスクロール。今見るものがページ(iframe)のときだけ、iframe が残りの高さを取る */
 .sh-left { display: flex; flex-direction: column; min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
@@ -348,7 +350,6 @@ td.c-latest span.said { color: var(--mute); }
     <span id="sh-proj"></span>
     <h2 id="sh-title"></h2>
     <dl class="pairs" id="sh-meta"></dl>
-    <button type="button" class="btn fold-btn" id="side-toggle" aria-controls="sh-right" aria-expanded="true" aria-label="履歴を隠す" title="履歴を隠す"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
     <button type="button" class="btn" id="close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>閉じる</button>
   </div>
   <div class="sh-body">
@@ -388,8 +389,13 @@ td.c-latest span.said { color: var(--mute); }
       </div>
     </div>
     <div class="sh-right" id="sh-right">
-      <section aria-labelledby="h-history"><h3 class="lab" id="h-history">報告の履歴</h3><ol id="history"></ol></section>
-      <section aria-labelledby="h-art"><h3 class="lab" id="h-art">成果物</h3><ul id="artifacts"></ul></section>
+      <div class="fold-head side-head"><h3 class="lab" id="h-history">報告の履歴</h3>
+        <button type="button" class="btn fold-btn" id="side-toggle" aria-controls="side-body" aria-expanded="true" aria-label="履歴を隠す" title="履歴を隠す"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
+      </div>
+      <div class="side-body" id="side-body">
+        <section aria-labelledby="h-history"><ol id="history"></ol></section>
+        <section aria-labelledby="h-art"><h3 class="lab" id="h-art">成果物</h3><ul id="artifacts"></ul></section>
+      </div>
     </div>
   </div>
 </section>
