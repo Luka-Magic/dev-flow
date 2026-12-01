@@ -85,7 +85,49 @@ def run_gh(args: list[str], cwd: str | None) -> list[dict]:
     return doc
 
 
-def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] = run_gh) -> dict:
+PARENTS_QUERY = ("query($o:String!,$n:String!){repository(owner:$o,name:$n){issues(first:100,orderBy:{field:CREATED_AT,"
+                 "direction:DESC}){nodes{number parent{number}}}}}")
+
+
+def run_gh_object(args: list[str], cwd: str | None) -> dict:
+    """gh を 1 回動かして JSON のオブジェクトを返す(親子の問い合わせ用)。失敗は RuntimeError。"""
+    try:
+        res = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=cwd, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"gh を動かせない: {type(exc).__name__}") from exc
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or "gh が失敗した").strip().splitlines()[-1][:200])
+    doc = json.loads(res.stdout or "{}")
+    if not isinstance(doc, dict):
+        raise RuntimeError("gh の出力がオブジェクトでない")
+    return doc
+
+
+def gh_parents(conf: dict, runner: Callable[[list[str], str | None], dict] = run_gh_object) -> dict[int, int]:
+    """issue 番号 → 親 issue の番号(GitHub の sub-issue)。取れなければ空(親子は飾りなので、表は止めない)。"""
+    repo = ["-R", conf["repo"]] if conf.get("repo") else []
+    cwd = None if repo else conf.get("path")
+    try:
+        name = conf.get("repo") or runner(["repo", "view", "--json", "nameWithOwner"], cwd).get("nameWithOwner", "")
+        owner, _, repo_name = str(name).partition("/")
+        if not owner or not repo_name:
+            return {}
+        doc = runner(["api", "graphql", "-f", f"query={PARENTS_QUERY}", "-F", f"o={owner}", "-F", f"n={repo_name}"], cwd)
+    except (RuntimeError, ValueError):
+        return {}
+    nodes = (((doc.get("data") or {}).get("repository") or {}).get("issues") or {}).get("nodes") or []
+    return {x["number"]: x["parent"]["number"] for x in nodes
+            if isinstance(x, dict) and isinstance(x.get("number"), int)
+            and isinstance(x.get("parent"), dict) and isinstance(x["parent"].get("number"), int)}
+
+
+def with_parents(issues: list[dict], parents: dict[int, int]) -> list[dict]:
+    """issue に親の番号を足した新しい一覧(元は書き換えない)。"""
+    return [{**it, "parent": parents[it["number"]]} if it.get("number") in parents else it for it in issues]
+
+
+def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] = run_gh,
+             parents: Callable[[dict], dict[int, int]] | None = None) -> dict:
     repo = ["-R", conf["repo"]] if conf.get("repo") else []
     cwd = None if repo else conf.get("path")
     if not repo and not (cwd and Path(cwd).is_dir()):
@@ -95,7 +137,10 @@ def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] =
         prs = runner(["pr", "list", *repo, "--state", "all", "--limit", "100", "--json", PR_FIELDS], cwd)
     except (RuntimeError, ValueError) as exc:
         return {"error": str(exc)}
-    return {"issues": issues, "prs": prs}
+    # 親子は本物の gh のときだけ問い合わせる(テストの偽の runner では、渡された parents だけを使う)
+    pick = parents if parents is not None else (gh_parents if runner is run_gh else (lambda c: {}))
+    found = pick(conf)
+    return {"issues": with_parents(issues, found), "prs": prs}
 
 
 class GhCache:

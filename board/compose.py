@@ -124,6 +124,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "project": t.project or None,
         "topic": t.key,
         "issue": t.issue,
+        "parent": (t.gh_issue or {}).get("parent") if isinstance((t.gh_issue or {}).get("parent"), int) else None,
         "title": title,
         "stage": stage,
         "stage_label": stages.LABELS[stage],
@@ -169,8 +170,28 @@ def tab_notes(project: str, data: dict) -> list[str]:
     return []
 
 
+def nest(ordered: list[dict]) -> list[dict]:
+    """GitHub の親子(sub-issue)に合わせて並べ直す: 子は親の直後に番号順で置き、depth 1 を付ける。
+    親には子の数と完了の数(kids)を付ける。親が表に無い子は、そのままの位置に置く。"""
+    by_issue = {r["issue"]: r for r in ordered if r["issue"] is not None}
+    kids: dict[int, list[dict]] = {}
+    for r in ordered:
+        if r.get("parent") in by_issue and r.get("parent") != r["issue"]:
+            kids.setdefault(r["parent"], []).append(r)
+    out: list[dict] = []
+    for r in ordered:
+        if r.get("parent") in kids and r in kids[r["parent"]]:
+            continue  # 親の直後に置く
+        mine = sorted(kids.get(r["issue"], []), key=lambda k: k["issue"])
+        if mine:
+            r = {**r, "kids": {"total": len(mine), "done": sum(1 for k in mine if k["status"] == "done")}}
+        out.append(r)
+        out.extend({**k, "depth": 1} for k in mine)
+    return out
+
+
 def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> dict:
-    ordered = sorted(rs, key=sort_key)
+    ordered = nest(sorted(rs, key=sort_key))
     first_active = next((i for i, r in enumerate(ordered) if r["status"] != "done"), None)
     counts = {k: sum(1 for r in ordered if r["status"] == k) for k in ("active", "todo", "done")}
     return {

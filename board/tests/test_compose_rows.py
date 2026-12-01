@@ -88,3 +88,19 @@ def test_r4_pr_without_issue_joins_the_record_of_its_branch():
 
     assert (row["topic"], row["title"], row["issue"]) == ("fix-readme", "README の誤字を直す", None)
     assert {"label": "PR", "url": "https://example.invalid/demo/pull/61", "ci": None} in row["links"]
+
+
+def test_sub_issues_follow_their_parent_with_a_count_of_done_children():
+    from samples import issue
+    parent = issue(1, "仕様")
+    kids = [{**issue(3), "parent": 1, "state": "CLOSED"}, {**issue(2), "parent": 1}, issue(4)]
+    data = inputs(gh={"demo": {"issues": [kids[0], parent, kids[1], kids[2]], "prs": []}})
+
+    tab = [t for t in compose.compose(data)["tabs"] if t["project"] == "demo"][0]
+    numbered = [(r["issue"], r.get("depth", 0)) for r in tab["rows"] if r["issue"] is not None and r["status"] != "done"]
+    every = [(r["issue"], r.get("depth", 0)) for r in tab["rows"]]
+
+    assert every.index((1, 0)) + 1 == every.index((2, 1))  # 子は親の直後、番号順
+    assert every.index((2, 1)) + 1 == every.index((3, 1))  # 完了した子も、親の下に並ぶ
+    assert (4, 0) in numbered  # 親の無い issue はそのまま
+    assert [r for r in tab["rows"] if r["issue"] == 1][0]["kids"] == {"total": 2, "done": 1}

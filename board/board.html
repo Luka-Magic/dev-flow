@@ -116,6 +116,11 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #rows tr.done { color: var(--sub); }
 #rows tr[aria-current="true"] { background: var(--sel-bg); }
 #rows td { padding: 8px; vertical-align: middle; }
+/* GitHub の親子: 子(sub-issue)は親の直後に、番号と題を字下げして、左に細い線を引く */
+#rows tr.kid .c-num { padding-left: 24px; }
+#rows tr.kid .c-title { padding-left: 24px; box-shadow: inset 2px 0 0 var(--line); }
+#rows tr.parent .t { font-weight: 600; }
+.tag.kids { margin-left: 8px; }
 td.c-num { width: 48px; color: var(--mute); }
 td.c-title { min-width: 240px; max-width: 440px; }
 td.c-title .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -668,9 +673,13 @@ td.c-latest span.said { color: var(--mute); }
   function renderRows(tab) {
     var body = $("rows");
     body.textContent = "";
-    var visible = tab.rows.filter(function (r) { return show[r.status] !== false; });
+    // 親(sub-issue を持つ issue)は、自分か子のどれかが見えていれば出す
+    var shown = function (r) { return show[r.status] !== false; };
+    var kidShown = {};
+    tab.rows.forEach(function (r) { if (r.depth && r.parent != null && shown(r)) kidShown[r.parent] = true; });
+    var visible = tab.rows.filter(function (r) { return shown(r) || (r.kids && kidShown[r.issue]); });
     visible.forEach(function (r) {
-      var tr = el("tr", r.status);
+      var tr = el("tr", r.status + (r.depth ? " kid" : "") + (r.kids ? " parent" : ""));
       tr.tabIndex = 0;
       tr.dataset.id = r.id;
       if (r.id === openId) tr.setAttribute("aria-current", "true");
@@ -679,6 +688,7 @@ td.c-latest span.said { color: var(--mute); }
         ["c-ses", null], ["c-ctx num", null], ["c-latest", null], ["c-links", null]
       ].map(function (c) { var td = el("td", c[0], c[1]); tr.appendChild(td); return td; });
       cells[1].appendChild(el("span", "t", r.title));
+      if (r.kids) { var k = el("span", "tag kids", "子 " + r.kids.done + " / " + r.kids.total + " 完了"); k.title = "GitHub の sub-issue のうち、完了した数"; cells[1].appendChild(k); }
       var waits = waitCell(r);
       if (waits) cells[1].appendChild(waits);
       cells[2].appendChild(stageCell(r));
