@@ -111,6 +111,10 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #scroller thead th { background: var(--bg); text-align: left; font-weight: 500; font-size: var(--fs-s); color: var(--mute); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 #rows tr { border-bottom: 1px solid var(--line2); cursor: pointer; }
 #rows tr:hover { background: var(--hover); }
+/* いま手を付けている issue(子のセッションがいる行)は、淡い青で塗り、左端に青い帯を立てる */
+#rows tr.live { background: color-mix(in srgb, var(--s-review) 13%, transparent); }
+#rows tr.live > td:first-child { box-shadow: inset 3px 0 0 var(--s-review); }
+#rows tr.live:hover { background: color-mix(in srgb, var(--s-review) 19%, transparent); }
 #rows tr:active { background: var(--active); }
 #rows tr:focus-visible { outline-offset: -2px; }
 #rows tr.done { color: var(--sub); }
@@ -679,7 +683,7 @@ td.c-latest span.said { color: var(--mute); }
     tab.rows.forEach(function (r) { if (r.depth && r.parent != null && shown(r)) kidShown[r.parent] = true; });
     var visible = tab.rows.filter(function (r) { return shown(r) || (r.kids && kidShown[r.issue]); });
     visible.forEach(function (r) {
-      var tr = el("tr", r.status + (r.depth ? " kid" : "") + (r.kids ? " parent" : ""));
+      var tr = el("tr", r.status + (r.depth ? " kid" : "") + (r.kids ? " parent" : "") + (r.session ? " live" : ""));
       tr.tabIndex = 0;
       tr.dataset.id = r.id;
       if (r.id === openId) tr.setAttribute("aria-current", "true");
