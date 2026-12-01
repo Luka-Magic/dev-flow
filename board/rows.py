@@ -169,10 +169,13 @@ def mismatch(t: Topic) -> str | None:
 
 
 def stage_of(t: Topic) -> tuple[str, bool]:
-    """段階と、それが推定か。記録の step があればそれ(推定でない)。
+    """段階と、それが推定か。記録の step があればそれ(推定でない)。ただし質問票の回答や PR が記録より先なら、そちら(推定)。
     無ければ issue の開閉・PR・質問票・実装前の説明・動いている子から推し量る。動いている子のいる行は未着手にしない。"""
     recorded = last_step(t.records)
     if recorded:
+        derived = evidence_stage(t)
+        if derived and stages.ORDER[derived[0]] > stages.ORDER[recorded]:
+            return derived[0], True  # 記録より先へ進んだ証拠がある(回答・PR など)。注意書きは出さず、先の段階を推定で出す
         return recorded, False
     if t.gh_issue is not None and str(t.gh_issue.get("state", "")).upper() == "CLOSED":
         return stages.DONE, False

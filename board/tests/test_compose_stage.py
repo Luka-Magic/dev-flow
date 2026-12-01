@@ -30,7 +30,7 @@ def test_r1_without_record_open_issue_is_todo_and_closed_issue_is_done():
     assert find_row(board, "demo", "4")["status"] == "done"
 
 
-def test_r6_record_behind_evidence_gets_mismatch_mark():
+def test_r6_record_behind_evidence_shows_the_later_stage_as_estimated_without_a_warning():
     from samples import grill_topic, pr
 
     behind = inputs(
@@ -44,6 +44,7 @@ def test_r6_record_behind_evidence_gets_mismatch_mark():
     )
 
     row = find_row(compose.compose(behind), "demo", "8")
-    assert row["stage"] == "plan"
-    assert row["mismatch"] == "記録は「計画」だが、PR からは「レビュー」まで進んでいる"
-    assert find_row(compose.compose(in_step), "demo", "8")["mismatch"] is None
+    assert (row["stage"], row["stage_estimated"]) == ("review", True)
+    assert "mismatch" not in row
+    kept = find_row(compose.compose(in_step), "demo", "8")
+    assert (kept["stage"], kept["stage_estimated"]) == ("test_review", False)

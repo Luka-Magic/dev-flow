@@ -188,8 +188,6 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 #focus-text > p { color: var(--sub); }
 .draft-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #focus-text h3 { font-size: var(--fs-l); font-weight: 600; line-height: 1.4; margin: 8px 0 16px; text-wrap: balance; }
-#mismatch { margin: 0 16px; padding: 8px 12px; border: 1px solid var(--err); border-radius: 6px; color: var(--err); font-size: var(--fs-s); }
-#mismatch[hidden] { display: none; }
 .cmd { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 .cmd .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 /* 入力欄は 1 行(40px)から始めて伸びる。隣のボタンと同じ高さ */
@@ -356,7 +354,6 @@ td.c-latest span.said { color: var(--mute); }
         <iframe id="frame" title="今見るもの" hidden></iframe>
         <div id="focus-text"></div>
       </div>
-      <p id="mismatch" role="note" hidden></p>
       <section id="asks-box" aria-labelledby="h-asks" hidden><h3 class="lab" id="h-asks">確認に答える</h3><div id="asks"></div></section>
       <section id="talk-box" aria-labelledby="h-talk" hidden>
         <h3 class="lab" id="h-talk">セッションの発言</h3>
@@ -621,12 +618,8 @@ td.c-latest span.said { color: var(--mute); }
     wrap.appendChild(segs);
     wrap.appendChild(el("span", "name", r.stage_label));
     if (r.stage_estimated) {  // 記録が無く、質問票・ページ・動いている子から推し量った段階
-      var est = el("span", "est", "推定"); est.title = "記録が無いので、質問票・ページ・動いている子から推し量った段階";
+      var est = el("span", "est", "推定"); est.title = "記録より先へ進んだ証拠(質問票の回答・PR など)や、動いている子から推し量った段階";
       wrap.appendChild(est);
-    }
-    if (r.mismatch) {
-      var w = el("span", "warn"); w.title = r.mismatch; w.appendChild(icon("alert"));
-      w.appendChild(el("span", "sr", r.mismatch)); wrap.appendChild(w);
     }
     return wrap;
   }
@@ -638,17 +631,13 @@ td.c-latest span.said { color: var(--mute); }
     span.appendChild(el("span", "", s.label));
     return span;
   }
-  // 返事待ちのもの: ページがあればそのリンク(押すとページが開く。行を押したときの枠とはぶつけない)
+  // 返事待ちのもの: 印だけ。押すと行と同じく枠が開き、そこでページに答える(別のタブは開かない)
   function waitCell(r) {
     var list = r.waiting || [];
     if (!list.length) return null;
     var box = el("span", "waits");
-    var w = list[0], url = safeUrl(w.url), a;
-    if (url) {
-      a = el("a", "wait"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
-      if (w.title) a.title = w.title;
-      a.addEventListener("click", function (e) { e.stopPropagation(); });
-    } else { a = el("span", "wait"); }
+    var w = list[0], a = el("span", "wait");
+    if (w.title) a.title = w.title;
     a.appendChild(icon("bell")); a.appendChild(el("span", "", w.label));
     box.appendChild(a);
     if (list.length > 1) { var more = el("span", "tag", "+" + (list.length - 1)); more.title = "ほか " + (list.length - 1) + " 件"; box.appendChild(more); }
@@ -761,8 +750,6 @@ td.c-latest span.said { color: var(--mute); }
     if (!frameUrl || !r.focus || r.focus.url !== frameUrl) {
       if (!($("frame").dataset.manual === "1")) setFocus(r);
     }
-    $("mismatch").hidden = !r.mismatch;
-    $("mismatch").textContent = r.mismatch || "";
     // 送る欄は、相手のいる行(動いている中心・子)にだけ出す。判定は /api/board(can_send)
     var canSend = !!r.can_send;
     $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;

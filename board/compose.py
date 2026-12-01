@@ -130,7 +130,6 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "stage_index": stages.ORDER[stage],
         "stage_estimated": estimated,  # 記録が無く、質問票・ページ・動いている子から推し量った段階
         "status": status_of(stage, any(c["kind"] in REOPENING for c in confirms.pending(found))),
-        "mismatch": rows.mismatch(t),
         "waiting": waiting,
         "session": session,
         "can_send": bool(t.sessions) and bool(t.project),  # 送る相手(動いているセッション)がいる行だけ

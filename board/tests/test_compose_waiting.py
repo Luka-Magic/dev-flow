@@ -59,12 +59,14 @@ def test_row_with_a_running_child_is_not_shown_as_not_started():
     assert (row["stage"], row["stage_estimated"], row["waiting"]) == ("plan", True, [])
 
 
-def test_recorded_stage_wins_over_the_estimate():
-    data = child_without_records(records={("demo", "56"): [step("test_review", issue=56)]})
+def test_recorded_stage_wins_unless_a_page_shows_the_child_is_further_on():
+    ahead = child_without_records(records={("demo", "56"): [step("test_review", issue=56)]})
+    level = child_without_records(records={("demo", "56"): [step("briefing", issue=56)]})
 
-    row = find_row(compose.compose(data), "demo", "56")
+    row = find_row(compose.compose(ahead), "demo", "56")
 
-    assert (row["stage"], row["stage_estimated"]) == ("test_review", False)
+    assert (row["stage"], row["stage_estimated"]) == ("briefing", True)  # 実装前の説明が出ているので、記録より先
+    assert find_row(compose.compose(level), "demo", "56")["stage_estimated"] is False
     assert row["waiting"][0]["url"] == BRIEF_URL  # 返事待ちのページは記録の段階と関係なく出す
 
 
