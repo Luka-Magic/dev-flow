@@ -219,6 +219,10 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 #talk-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 #talk-box[hidden], #talk-old[hidden], #outbox[hidden] { display: none; }
 #talk-box .lab { margin-bottom: 0; }
+/* セッションが動いている(Working)間は、発言の欄のいちばん下に回るしるしと Writing... を出す */
+#talk-working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--s-review); }
+#talk-working[hidden] { display: none; }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--s-review); flex: none; }
 #send-to[hidden] { display: none; }
 .to-opt[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--accent); }
 .sh-left.chat > #talk-box { flex: 1 1 auto; }
@@ -228,7 +232,7 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .fold-btn { min-height: 28px; padding: 2px 8px; }
 .fold-btn .ic { margin: 0; }
 .folded .fold-btn .ic { transform: rotate(180deg); }
-.folded > :not(.fold-head) { display: none !important; }
+.folded > :not(.fold-head):not(#talk-working) { display: none !important; }
 #asks-box.folded { padding-bottom: 12px; }
 #talk-old summary { cursor: pointer; font-size: var(--fs-s); color: var(--sub); }
 #talk-list { list-style: none; padding: 8px 0 0; display: flex; flex-direction: column; gap: 12px; }
@@ -306,6 +310,8 @@ td.c-latest span.said { color: var(--mute); }
 @media (prefers-reduced-motion: no-preference) {
   .meter .fill { transition: transform 0.3s ease-out; }
   #sheet:not([hidden]) { animation: rise 0.16s ease-out; }
+  .spin { animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -365,6 +371,7 @@ td.c-latest span.said { color: var(--mute); }
         <h3 class="lab" id="h-talk">セッションの発言</h3>
         <details id="talk-old" hidden><summary></summary><ol id="talk-list"></ol></details>
         <div id="talk-last"></div>
+        <p id="talk-working" role="status" hidden><span class="spin" aria-hidden="true"></span>Writing...</p>
       </section>
       <div class="cmd" id="cmd">
         <label class="lab" for="msg" id="send-lab">この題材のセッションに送る</label>
@@ -872,11 +879,14 @@ td.c-latest span.said { color: var(--mute); }
   }
   function renderTalk(r) {
     var talk = (r.talk || []).map(function (t) { return { who: t.who, text: t.text, ts: localTs(t.at) }; });
+    var working = !!(r.session && r.session.state === "working");
+    $("talk-working").hidden = !working;
     var key = r.id + "|" + JSON.stringify(talk) + "|" + chatMode;
+    if (!talk.length && working) $("talk-box").hidden = false;  // 発言がまだ無くても、書いている最中は欄を出す
     if (key === talkKey) return;  // 取り直しのたびに描き直すと、読んでいる位置と開いた畳みが戻る
     var wasOpen = $("talk-old").open && talkKey.split("|")[0] === r.id;
     talkKey = key;
-    $("talk-box").hidden = !talk.length;
+    $("talk-box").hidden = !talk.length && !working;
     var last = $("talk-last"), list = $("talk-list");
     last.textContent = ""; list.textContent = "";
     if (!talk.length) return;
