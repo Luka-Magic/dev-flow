@@ -230,6 +230,8 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 #talk-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 #talk-box[hidden], #talk-old[hidden], #outbox[hidden] { display: none; }
 #talk-box .lab { margin-bottom: 0; }
+.new-talk { color: var(--s-review); }
+.new-talk[hidden] { display: none; }
 /* セッションが動いている(Working)間は、発言の欄のいちばん下に回るしるしと Writing... を出す */
 #talk-working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--s-review); }
 #talk-working[hidden] { display: none; }
@@ -917,10 +919,20 @@ td.c-latest span.said { color: var(--mute); }
     li.appendChild(renderMarkdown(t.text));
     return li;
   }
+  // 発言の欄を閉じているあいだにセッションが新しく発言したら、見出しの横に「New reply」を出す
+  var talkSeen = {};
+  function markNewTalk(r) {
+    var raw = r.talk || [], lastMsg = raw[raw.length - 1];
+    var lastAt = lastMsg ? lastMsg.at : 0, folded = $("talk-box").classList.contains("folded");
+    if (!folded || !(r.id in talkSeen)) talkSeen[r.id] = Math.max(talkSeen[r.id] || 0, folded ? lastAt : lastAt);
+    var badge = $("talk-new");
+    if (badge) badge.hidden = !(folded && lastMsg && lastMsg.who === "session" && lastAt > talkSeen[r.id]);
+  }
   function renderTalk(r) {
     var talk = (r.talk || []).map(function (t) { return { who: t.who, text: t.text, ts: localTs(t.at) }; });
     var working = !!(r.session && r.session.state === "working");
     $("talk-working").hidden = !working;
+    markNewTalk(r);
     var key = r.id + "|" + JSON.stringify(talk) + "|" + chatMode;
     if (!talk.length && working) $("talk-box").hidden = false;  // 発言がまだ無くても、書いている最中は欄を出す
     if (key === talkKey) return;  // 取り直しのたびに描き直すと、読んでいる位置と開いた畳みが戻る
@@ -1351,7 +1363,8 @@ td.c-latest span.said { color: var(--mute); }
     var start = false;
     try { start = localStorage.getItem(key) === "1"; } catch (e) { start = false; }
     set(start);
-    btn.addEventListener("click", function () { set(!box.classList.contains("folded")); });
+    btn.addEventListener("click", function () { set(!box.classList.contains("folded")); var r = rowOf(openId); if (r && id === "talk-box") markNewTalk(r); });
+    if (id === "talk-box") { var nb = el("span", "tag new-talk", "New reply"); nb.id = "talk-new"; nb.hidden = true; head.insertBefore(nb, btn); }
   });
   $("close").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);
