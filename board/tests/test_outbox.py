@@ -40,7 +40,9 @@ def sent(key, delivered=True, at=NOW - 3, to="session") -> dict:
 
 
 def test_an_instruction_goes_to_the_rows_session_once_even_while_it_works():
-    assert _due(_data([instruct()], child_status="busy")) == [("instruction", "demo-7", "テストを先に直して")]
+    [(kind, to, text)] = _due(_data([instruct()], child_status="busy"))
+    assert (kind, to) == ("instruction", "demo-7")
+    assert text.startswith("board: ユーザーからの指示: テストを先に直して") and "flow report" in text
     assert _due(_data([instruct(), sent("i-1")])) == []
 
 

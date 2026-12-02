@@ -1,6 +1,8 @@
 """server.py の結合テスト: 一時フォルダと見本を相手に、空きポートで起動して HTTP で叩く。"""
 from __future__ import annotations
 
+import outbox
+from deliver import clean_text
 import http.client
 import json
 from pathlib import Path
@@ -92,7 +94,7 @@ def test_send_is_written_to_the_record_and_the_courier_delivers_it(base: int, ap
     assert (entry["kind"], entry["text"], entry["deliver_id"]) == ("instruct", "CI を見て", doc["queued"])
     deliver_now(app)
     deliver_now(app)
-    assert app.courier.sent == [("demo-5", "CI を見て")]  # 届いたものは二度と送らない
+    assert app.courier.sent == [("demo-5", clean_text(outbox.instruction_message("CI を見て")))]  # 届いたものは二度と送らない
     last = records.read(board_root, "demo", "5")[-1]
     assert (last["kind"], last["for"], last["delivered"]) == ("sent", doc["queued"], True)
 

@@ -1,6 +1,8 @@
 """POST /api/start: 中心を始める(起動の部品は偽物)。子を始めるのは中心だけ(board からは始めない)。"""
 from __future__ import annotations
 
+import outbox
+from deliver import clean_text
 import json
 import threading
 from pathlib import Path
@@ -118,5 +120,5 @@ def test_send_to_hub_row_goes_to_the_hub(make, board_root: Path):
     courier.tick(app)
 
     assert status == 200
-    assert app.courier.sent == [("demo_hub", "main を取り込んで")]
+    assert app.courier.sent == [("demo_hub", clean_text(outbox.instruction_message("main を取り込んで")))]
     assert records.read(board_root, "demo", "_hub")[-1]["kind"] == "sent"

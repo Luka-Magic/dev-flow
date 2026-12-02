@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import outbox
+from deliver import clean_text
 import pytest
 from fakes import FakeCourier, FakeTmux
 from test_server import deliver_now
@@ -35,9 +37,9 @@ def test_r8_courier_failure_falls_back_to_tmux_and_send_is_recorded(app, board_r
     result = _send(app, board_root, "テストを先に直して", courier, tmux)
 
     assert result == {"delivered": True, "via": "tmux", "error": None}
-    assert tmux.sent == [(_pane(app), "テストを先に直して")]
+    assert tmux.sent == [(_pane(app), clean_text(outbox.instruction_message("テストを先に直して")))]
     entry = records.read(board_root, "demo", "5")[-1]
-    assert (entry["kind"], entry["text"], entry["via"]) == ("sent", "テストを先に直して", "tmux")
+    assert (entry["kind"], entry["text"], entry["via"]) == ("sent", clean_text(outbox.instruction_message("テストを先に直して")), "tmux")
 
 
 @pytest.mark.integration
@@ -61,7 +63,7 @@ def test_r8_courier_success_is_used_first(app, board_root: Path):
     result = _send(app, board_root, "README も直して", courier, tmux)
 
     assert result == {"delivered": True, "via": "courier", "error": None}
-    assert courier.sent == [("demo-5", "README も直して")]
+    assert courier.sent == [("demo-5", clean_text(outbox.instruction_message("README も直して")))]
     assert tmux.sent == []
 
 

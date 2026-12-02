@@ -47,6 +47,12 @@ def approval_message(project: str, topic: str, draft: dict, merge: bool = False)
             f"(draft {draft['draft_id']})。記録の全文で GitHub に作ってください{tail}")
 
 
+def instruction_message(text: str) -> str:
+    """画面から送った指示。board から来たことと、返事の要点を記録に残すことを添える(画面の報告の履歴に出すため)。"""
+    return (f"board: ユーザーからの指示: {text}\n"
+            f"(返事はいつもどおり書いたうえで、要点を flow report \"<1 行>\" で記録してください。board の報告の履歴に出ます)")
+
+
 def slots_message(project: str, count: int) -> str:
     return (f"board: {project} の同時に動かす子の数が {count} になった。空きがあれば、次の issue を選んで"
             f"子を始めて(選んだ理由は flow report で 1 行)。減った分は、いまの子が終わるのを待つ")
@@ -77,7 +83,10 @@ def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], 
     key, kind, at = x["deliver_id"], x.get("kind"), confirms.record_epoch(x)
     draft = drafts.get(x["draft_id"]) if isinstance(x.get("draft_id"), str) else None
     if kind == "instruct":
-        return _item(key, "instruction", "session", str(x.get("text", "")), at)
+        body = str(x.get("text", ""))
+        if not body.strip():
+            return None  # 空の指示は送らない
+        return _item(key, "instruction", "session", instruction_message(body), at)
     if kind == "answer" and str(x.get("ask_id")) in found:
         c = found[str(x["ask_id"])]
         if c["kind"] == "stuck":

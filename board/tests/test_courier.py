@@ -1,6 +1,8 @@
 """配達係: 書いた直後に起こされる。自動の送りを切っても、ユーザーの操作は届ける。dry-run は種類ごとに出す。"""
 from __future__ import annotations
 
+import outbox
+from deliver import clean_text
 import io
 import threading
 from pathlib import Path
@@ -27,7 +29,7 @@ def test_switching_automatic_sends_off_still_delivers_what_the_user_did(app, boa
 
     deliver_now(app)
 
-    assert app.courier.sent == [("demo-5", "CI を見て")]
+    assert app.courier.sent == [("demo-5", clean_text(outbox.instruction_message("CI を見て")))]
     app.auto_send = True
     deliver_now(app)
     assert app.courier.sent[1] == ("demo_hub", "board: demo #5 の PR 案が出た。確かめて")
@@ -77,4 +79,4 @@ def test_a_send_whose_record_failed_is_not_sent_again(app, board_root: Path):
     finally:
         records.append = real
 
-    assert [t for _, t in app.courier.sent] == ["CI を見て", "README も"]  # 記録に失敗しても二度送らず、残りも送る
+    assert [t for _, t in app.courier.sent] == [clean_text(outbox.instruction_message("CI を見て")), clean_text(outbox.instruction_message("README も"))]  # 記録に失敗しても二度送らず、残りも送る
