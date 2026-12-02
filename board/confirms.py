@@ -63,6 +63,10 @@ def _item(kind: str, id_: str, topic: str, what: str, text: str, at: float | Non
             "answer": answer, "closed": closed, **extra}
 
 
+def _count(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
 def _pages(t: Topic, grill_base: str, answer_files: dict) -> list[dict]:
     out = []
     for s in t.sheets:
@@ -76,7 +80,8 @@ def _pages(t: Topic, grill_base: str, answer_files: dict) -> list[dict]:
         out.append(_item("sheet", f"sheet:{s.get('topic')}:{rnd or 1}", str(s.get("topic")), sheet_what(s),
                          str(s.get("title") or ""), None,
                          sheet_url(s, grill_base), answer=answer,
-                         round=rnd if isinstance(rnd, int) and not isinstance(rnd, bool) else 1))
+                         round=rnd if isinstance(rnd, int) and not isinstance(rnd, bool) else 1,
+                         questions=_count(s.get("question_count"))))
     for b in t.briefs:
         answer = {"text": None, "at": b.get("answered_at")} if b.get("answered") else None
         out.append(_item("brief", f"brief:{b['topic']}:{int(b.get('round') or 1)}", str(b["topic"]), "実装前の説明",

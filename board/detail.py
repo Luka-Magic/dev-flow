@@ -171,7 +171,8 @@ def waiting(t: Topic, grill_base: str, found: list[dict] | None = None) -> list[
     """返事待ちのもの(人が答える・承認するもの)。確認ごと(confirms)の答えの無いものから。
     ページと案は 1 件ずつ、確認はまとめて「確認 n 件」、詰まったは 1 件ずつ。"""
     open_ = confirms.pending(found if found is not None else confirms.items(t, grill_base))
-    out = [_wait(c["what"], c["url"], c["text"]) for c in open_ if c["kind"] in ("sheet", "brief")]
+    out = [_wait(c["what"] + (f"({c['questions']} 問)" if c.get("questions") else ""), c["url"], c["text"])
+           for c in open_ if c["kind"] in ("sheet", "brief")]
     out += [_wait(c["what"], None, c["text"]) for c in confirms.open_drafts(open_)]
     asks = [c for c in open_ if c["kind"] == "ask"]
     if asks:

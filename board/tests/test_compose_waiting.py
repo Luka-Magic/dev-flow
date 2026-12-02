@@ -106,3 +106,12 @@ def test_brief_alone_does_not_bring_back_a_row():
     board = compose.compose(data)
 
     assert board["tabs"][0]["rows"] == []
+
+
+def test_waiting_sheet_says_how_many_questions_are_open():
+    sheet = {**grill_topic("demo-5-export", issue=5, kind="計画"), "question_count": 4}
+    data = inputs(gh={"demo": {"issues": [issue(5)], "prs": []}}, grill={"topics": [sheet]})
+
+    row = find_row(compose.compose(data), "demo", "5")
+
+    assert [w["label"] for w in row["waiting"]] == ["返事待ち: 計画の質問票(4 問)"]
