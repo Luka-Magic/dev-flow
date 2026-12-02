@@ -592,7 +592,7 @@ td.c-latest span.said { color: var(--mute); }
     var m = $(id);
     m.querySelector(".fill").style.transform = "scaleX(" + (part ? Math.min(part.pct, 100) / 100 : 0) + ")";
     m.querySelector(".pct").textContent = part ? part.pct + "%" : "未取得";
-    m.querySelector(".when").textContent = part && part.resets_text ? "resets " + part.resets_text : "";
+    m.querySelector(".when").textContent = part && part.resets_text ? resetsLabel(part) : "";
   }
   function renderOthers() {
     var o = board.other_sessions;  // 出すかどうか・並び・まとめ方は /api/board が決める
@@ -1283,6 +1283,15 @@ td.c-latest span.said { color: var(--mute); }
     });
   }
   // 「更新」は毎回同じ語なのでアイコンにし、時刻だけを文字で出す
+  // 利用枠が戻るまでの残り: "resets in 4d 17h 26m (Sun 12:00)"。残りが分からなければ時刻だけ
+  function resetsLabel(part) {
+    var at = typeof part.resets_at === "number" ? part.resets_at * 1000 : Date.parse(part.resets_at);
+    var left = Math.round((at - Date.now()) / 60000);
+    if (!isFinite(left) || left < 0) return "resets " + part.resets_text;
+    var d = Math.floor(left / 1440), h = Math.floor((left % 1440) / 60), mi = left % 60;
+    var span = d ? d + "d " + h + "h " + mi + "m" : h ? h + "h " + mi + "m" : mi + "m";
+    return "resets in " + span + " (" + part.resets_text + ")";
+  }
   function setUpdated(isErr, text) {
     var u = $("updated");
     if (u.dataset.text === text) return;
