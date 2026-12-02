@@ -249,7 +249,6 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 #talk-working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--s-review); }
 #talk-working[hidden] { display: none; }
 .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--s-review); flex: none; }
-#send-to[hidden] { display: none; }
 .to-opt[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--accent); }
 .sh-left.chat > #talk-box { flex: 1 1 auto; }
 .sh-left.chat #talk-old > summary { display: none; }
@@ -418,10 +417,6 @@ td.c-latest span.said { color: var(--mute); }
       </section>
       <div class="cmd" id="cmd">
         <label class="lab" for="msg" id="send-lab">この題材のセッションに送る</label>
-        <div class="row" id="send-to" role="group" aria-label="送る先" hidden>
-          <button type="button" class="btn to-opt" data-to="child" aria-pressed="true">この題材の子</button>
-          <button type="button" class="btn to-opt" data-to="hub" aria-pressed="false">中心</button>
-        </div>
         <div class="row" id="send-row">
           <textarea id="msg" rows="1" placeholder="例: テストを先に直してから push して"></textarea>
           <button type="button" class="btn big" id="send"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>送る</button>
@@ -858,20 +853,10 @@ td.c-latest span.said { color: var(--mute); }
       if (!($("frame").dataset.manual === "1")) setFocus(r);
     }
     // 送る欄は、相手のいる行(動いている中心・子)にだけ出す。判定は /api/board(can_send)
-    // 子の行では、送る先を「この題材の子」と「中心」から選べる(中心が動いていれば)。中心へは題材を添えて送る
-    var isHub = r.topic === "_hub", hub = hubRowOf(r.project);
-    var childOk = !!r.can_send, hubOk = !isHub && !!(hub && hub.can_send);
-    if (sendTo === "child" && !childOk && hubOk) sendTo = "hub";
-    if (sendTo === "hub" && !hubOk) sendTo = "child";
-    var canSend = isHub ? childOk : (childOk || hubOk);
-    $("send-to").hidden = isHub || !hubOk;
-    Array.prototype.forEach.call(document.querySelectorAll("#send-to .to-opt"), function (b) {
-      var to = b.dataset.to;
-      b.setAttribute("aria-pressed", String(to === sendTo));
-      b.disabled = to === "child" ? !childOk : !hubOk;
-    });
+    // 送る先はその行のセッションだけ(子の行なら子、中心の行なら中心)
+    var isHub = r.topic === "_hub", canSend = !!r.can_send;
     $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;
-    $("send-lab").textContent = isHub ? "中心に送る" : (hubOk ? "送る" : "この題材のセッションに送る");
+    $("send-lab").textContent = isHub ? "中心に送る" : "この題材の子に送る";
     $("send").disabled = !canSend; $("msg").disabled = !canSend;
     var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
     $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
@@ -1063,7 +1048,7 @@ td.c-latest span.said { color: var(--mute); }
   }
   function openSheet(id) {
     if (openId !== id) { flushSlots(); focusKey = ""; }
-    if (openId !== id) { sendTo = "child"; $("msg").value = ""; $("result").textContent = ""; $("frame").dataset.manual = ""; frameUrl = ""; $("draft-actions").dataset.key = "-"; }
+    if (openId !== id) { $("msg").value = ""; $("result").textContent = ""; $("frame").dataset.manual = ""; frameUrl = ""; $("draft-actions").dataset.key = "-"; }
     openId = id;
     closeOthers();
     $("sheet").hidden = false; $("scrim").hidden = false;
@@ -1140,21 +1125,14 @@ td.c-latest span.said { color: var(--mute); }
       });
   }
   function showResult(text, isErr) { var p = $("result"); p.textContent = text; p.classList.toggle("err", !!isErr); }
-  var sendTo = "child";  // 子の行で選んだ送る先(child / hub)
-  function hubRowOf(project) {
-    var t = (board.tabs || []).filter(function (x) { return x.project === project; })[0];
-    return t && t.hub ? t.hub.row : null;
-  }
   function send(r, text) {
     if (busy) return;
     if (!text.trim()) { showResult("送る文を書いてください", true); $("msg").focus(); return; }
     busy = true; $("send").disabled = true;
-    var toHub = r.topic !== "_hub" && sendTo === "hub";
-    var about = (r.issue ? "#" + r.issue + " " : "") + "「" + r.title + "」について: ";
-    var body = toHub ? { project: r.project, topic: "_hub", text: about + text } : { project: r.project, topic: r.topic, text: text };
+    var body = { project: r.project, topic: r.topic, text: text };
     post("/api/send", body).then(function (x) {
       var d = x.doc;
-      if (x.status === 200 && d.ok) { showResult(toHub ? "記録した。配達係が中心へ届ける(返事は中心の行に出る)" : "記録した。配達係が届ける"); $("msg").value = ""; }
+      if (x.status === 200 && d.ok) { showResult("記録した。配達係が届ける"); $("msg").value = ""; }
       else showResult("送れなかった: " + (d.error || x.status), true);
       fetchBoard();
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
@@ -1449,9 +1427,6 @@ td.c-latest span.said { color: var(--mute); }
   $("close").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);
   $("send").addEventListener("click", function () { var r = rowOf(openId); if (r) send(r, $("msg").value); });
-  Array.prototype.forEach.call(document.querySelectorAll("#send-to .to-opt"), function (b) {
-    b.addEventListener("click", function () { sendTo = b.dataset.to; var r = rowOf(openId); if (r) renderSheet(r); });
-  });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !$("others-list").hidden) { closeOthers(); $("others-more").focus(); return; }
     trapTab(e);
