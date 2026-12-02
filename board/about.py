@@ -1,0 +1,60 @@
+"""プロジェクトの概要(2 行ほどの説明と、開発で使うリンク)。画面から書き、タブの上に出す。
+
+置き場所: <BOARD_ROOT>/settings/<プロジェクト>.json の "about"({"text": str, "links": [{"name", "url"}]})。
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import slots
+
+FIELD = "about"
+MAX_TEXT = 300
+MAX_LINKS = 8
+MAX_NAME = 40
+
+
+def _url_ok(url: str) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme in ("http", "https") and bool(parts.netloc)
+
+
+def check(doc: object) -> dict:
+    """画面から来た概要を確かめて、きれいにしたものを返す。合わなければ ValueError(理由つき)。"""
+    if not isinstance(doc, dict):
+        raise ValueError("概要の形が違う")
+    text = doc.get("text", "")
+    if not isinstance(text, str):
+        raise ValueError("説明は文字列")
+    text = "\n".join(line.rstrip() for line in text.strip().splitlines())
+    if len(text) > MAX_TEXT:
+        raise ValueError(f"説明は {MAX_TEXT} 字まで")
+    links = doc.get("links", [])
+    if not isinstance(links, list) or len(links) > MAX_LINKS:
+        raise ValueError(f"リンクは {MAX_LINKS} 個まで")
+    clean = []
+    for x in links:
+        name = str((x or {}).get("name", "")).strip() if isinstance(x, dict) else ""
+        url = str((x or {}).get("url", "")).strip() if isinstance(x, dict) else ""
+        if not url:
+            continue
+        if not _url_ok(url):
+            raise ValueError(f"リンクは http:// か https:// で始まる URL: {url[:60]}")
+        clean.append({"name": (name or urlsplit(url).netloc)[:MAX_NAME], "url": url[:500]})
+    return {"text": text, "links": clean}
+
+
+def read(root: Path, project: str) -> dict | None:
+    """書いてあれば概要、無ければ None。壊れた中身は None として扱う(画面は止めない)。"""
+    try:
+        doc = check(slots.read_field(root, project, FIELD))
+    except ValueError:
+        return None
+    return doc if doc["text"] or doc["links"] else None
+
+
+def write(root: Path, project: str, doc: dict) -> dict:
+    clean = check(doc)
+    slots.write_field(root, project, FIELD, clean)
+    return clean

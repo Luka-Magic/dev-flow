@@ -121,3 +121,14 @@ def test_approve_over_http_is_idempotent(base: int, app, board_root: Path):
 
 def first_text(root: Path) -> str:
     return next(e["text"] for e in records.read(root, "demo", "5") if e["kind"] == "sent" and e.get("to") == "hub")
+
+
+def test_about_is_saved_and_bad_links_are_refused(base: int, board_root: Path):
+    import about
+    status, _, body = request(base, "POST", "/api/about", {"project": "demo", "text": "見本のアプリ",
+                                                           "links": [{"name": "開発中", "url": "http://localhost:5390/"}]})
+    bad, _, _ = request(base, "POST", "/api/about", {"project": "demo", "text": "x", "links": [{"url": "file:///etc"}]})
+
+    assert status == 200 and json.loads(body)["ok"] is True
+    assert about.read(board_root, "demo")["links"] == [{"name": "開発中", "url": "http://localhost:5390/"}]
+    assert bad == 400

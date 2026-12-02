@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import about
 import actions
 import compose
 import courier
@@ -171,7 +172,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve,
                         "/api/revise": self._post_revise, "/api/start": self._post_start,
-                        "/api/answer": self._post_answer, "/api/slots": self._post_slots})
+                        "/api/answer": self._post_answer, "/api/slots": self._post_slots,
+                        "/api/about": self._post_about})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -257,6 +259,16 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(409, "並列運用の設定(ラッパー)が無いプロジェクト")
         count = slots.check(doc.get("max"), view["limit"])
         self._written(actions.set_slots(self.app.root, project, count, hub.HUB_KEY))
+
+    def _post_about(self) -> None:
+        """プロジェクトの概要(説明とリンク)を設定ファイルに書く。セッションには何も送らない。"""
+        doc = self._read_json()
+        project = records.check_key(doc.get("project"), "プロジェクト名")
+        try:
+            saved = about.write(self.app.root, project, {"text": doc.get("text", ""), "links": doc.get("links", [])})
+        except ValueError as exc:
+            raise HttpError(400, str(exc)) from exc
+        self._json({"ok": True, "about": saved})
 
     def _post_start(self) -> None:
         """中心を始める(起動係)。子を始めるのは中心だけなので、ここでは受けない。"""

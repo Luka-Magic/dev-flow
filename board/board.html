@@ -90,6 +90,19 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 .note { font-size: var(--fs-s); color: var(--err); }
 
 /* ---- 中心の 1 行(項目の間は細い縦線) ---- */
+/* プロジェクトの概要: タブの下に説明とリンクを 1 帯で出し、その場で書き換える */
+#about { padding: 8px 16px; border-bottom: 1px solid var(--line); flex: none; }
+.btn.small { min-height: 28px; padding: 2px 10px; font-size: var(--fs-s); }
+#about[hidden], #about-view[hidden], #about-form[hidden] { display: none; }
+#about-view { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#about-text { margin: 0; color: var(--sub); white-space: pre-line; max-width: 80ch; }
+#about-text:empty { display: none; }
+#about-links { display: inline-flex; gap: 12px; flex-wrap: wrap; }
+#about-links a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+#about-form { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
+#about-form textarea { background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); line-height: 1.5; resize: vertical; }
+#about-form .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#about-why.err { color: var(--err); }
 #hubline { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
 #hubline[hidden], #hub-start[hidden] { display: none; }
 #hub-open { display: inline-flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; text-align: left; min-width: 0; max-width: 100%; }
@@ -343,6 +356,16 @@ td.c-latest span.said { color: var(--mute); }
   <span class="right"><span id="updated" class="num"></span></span>
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
+<section id="about" aria-label="プロジェクトの概要" hidden>
+  <div id="about-view"><p id="about-text"></p><span id="about-links"></span><button type="button" class="btn small" id="about-edit">概要を書く</button></div>
+  <form id="about-form" hidden>
+    <label class="lab" for="about-in">説明(2 行ほど)</label>
+    <textarea id="about-in" rows="2" maxlength="300"></textarea>
+    <label class="lab" for="about-links-in">リンク(1 行に「名前 URL」。名前は省いてよい)</label>
+    <textarea id="about-links-in" rows="3" placeholder="開発中 http://localhost:5390/"></textarea>
+    <div class="row"><button type="submit" class="btn primary">保存</button><button type="button" class="btn" id="about-cancel">やめる</button><span class="why" id="about-why" aria-live="polite"></span></div>
+  </form>
+</section>
 <div id="hubline" hidden>
   <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="wt"></span><span class="slots num"></span><span class="ctx num"></span></button>
   <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>中心を始める</span></button>
@@ -1238,12 +1261,49 @@ td.c-latest span.said { color: var(--mute); }
     renderTabs();
     var tab = currentTab === null ? null : tabOf(currentTab);
     if (!tab) { $("rows").textContent = ""; $("empty").hidden = false; $("empty-text").textContent = "このタブには行がありません"; $("empty-reset").hidden = true; return; }
+    renderAbout(tab);
     renderHub(tab);
     renderRows(tab);
     scrollToFirstActive(tab);
   }
   // ---------------------------------------------------------------- 中心の 1 行(状態・ボタン・押せない理由は /api/board が決める)
   var hubBusy = {};
+  // ---------------------------------------------------------------- プロジェクトの概要
+  var aboutEditing = false, aboutTab = null;
+  function renderAbout(tab) {
+    var box = $("about");
+    box.hidden = !tab.project;
+    if (aboutEditing && aboutTab !== tabKey(tab)) { aboutEditing = false; $("about-view").hidden = false; $("about-form").hidden = true; }  // 別のタブへ移ったら書きかけをやめる
+    aboutTab = tabKey(tab);
+    if (!tab.project || aboutEditing) return;
+    var a = tab.about || { text: "", links: [] };
+    $("about-text").textContent = a.text || "";
+    var links = $("about-links"); links.textContent = "";
+    (a.links || []).forEach(function (l) {
+      var url = /^https?:\/\//.test(l.url) ? l.url : null;  // 外から来た URL は http/https だけ
+      if (!url) return;
+      var x = el("a", "", l.name); x.href = url; x.target = "_blank"; x.rel = "noopener noreferrer"; x.title = url;
+      links.appendChild(x);
+    });
+    $("about-edit").textContent = a.text || (a.links || []).length ? "概要を直す" : "概要を書く";
+  }
+  function aboutOpen(open) {
+    aboutEditing = open;
+    $("about-view").hidden = open; $("about-form").hidden = !open; $("about-why").textContent = "";
+    var tab = tabOf(currentTab);
+    if (open && tab) {
+      var a = tab.about || { text: "", links: [] };
+      $("about-in").value = a.text || "";
+      $("about-links-in").value = (a.links || []).map(function (l) { return l.name + " " + l.url; }).join("\n");
+      $("about-in").focus();
+    } else if (tab) renderAbout(tab);
+  }
+  function parseLinks(text) {
+    return text.split("\n").map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
+      var m = line.match(/^(.*?)\s*(https?:\/\/\S+)$/);
+      return m ? { name: m[1].trim(), url: m[2] } : { name: "", url: line };
+    });
+  }
   function renderHub(tab) {
     var h = tab.hub;
     $("hubline").hidden = !h;
@@ -1365,6 +1425,18 @@ td.c-latest span.said { color: var(--mute); }
     set(start);
     btn.addEventListener("click", function () { set(!box.classList.contains("folded")); var r = rowOf(openId); if (r && id === "talk-box") markNewTalk(r); });
     if (id === "talk-box") { var nb = el("span", "tag new-talk", "New reply"); nb.id = "talk-new"; nb.hidden = true; head.insertBefore(nb, btn); }
+  });
+  $("about-edit").addEventListener("click", function () { aboutOpen(true); });
+  $("about-cancel").addEventListener("click", function () { aboutOpen(false); });
+  $("about-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var tab = tabOf(currentTab); if (!tab) return;
+    var body = { project: tab.project, text: $("about-in").value, links: parseLinks($("about-links-in").value) };
+    $("about-why").classList.remove("err"); $("about-why").textContent = "保存しています";
+    post("/api/about", body).then(function (x) {
+      if (x.status === 200 && x.doc.ok) { tab.about = x.doc.about; aboutOpen(false); fetchBoard(); }
+      else { $("about-why").classList.add("err"); $("about-why").textContent = "保存できなかった: " + (x.doc.error || x.status); }
+    }).catch(function () { $("about-why").classList.add("err"); $("about-why").textContent = "保存できなかった(サーバーにつながらない)"; });
   });
   $("close").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);

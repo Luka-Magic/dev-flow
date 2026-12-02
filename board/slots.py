@@ -45,10 +45,19 @@ def check(value: object, limit: int = LIMIT) -> int:
 
 
 def write(root: Path, project: str, value: int) -> None:
-    """ほかの設定は残して数だけ書き換える。途中で読まれても壊れないように、別名で書いてから置き換える。"""
+    """ほかの設定は残して数だけ書き換える。"""
+    write_field(root, project, FIELD, value)
+
+
+def read_field(root: Path, project: str, field: str) -> object:
+    return _load(settings_path(root, project)).get(field)
+
+
+def write_field(root: Path, project: str, field: str, value: object) -> None:
+    """設定ファイルの 1 項目だけ書き換える。途中で読まれても壊れないように、別名で書いてから置き換える。"""
     path = settings_path(root, project)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    doc = {**_load(path), FIELD: value}
+    doc = {**_load(path), field: value}
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

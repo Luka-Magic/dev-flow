@@ -18,6 +18,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+import about
 import briefs
 import chats
 import config
@@ -268,6 +269,7 @@ class Collector:
             "answer_files": briefs.answer_files(self.diagrams_dir),
             "chats": chats.read_all(self.diagrams_dir, time.time()),
             "slots": counts,
+            "about": {name: doc for name in projects if (doc := about.read(self.root, name)) is not None},
             # 数が決まっていないプロジェクトだけ、ラッパーで効く数を読む(覚えておくので毎回は呼ばない)
             "slots_default": {name: n for name, c in projects.items()
                               if name not in counts and c.get("wrapper")
