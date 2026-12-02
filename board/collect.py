@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import briefs
+import chats
 import config
 import records
 import sessions
@@ -265,6 +266,7 @@ class Collector:
             "briefs": self.briefs(),
             "diagrams_dir": str(self.diagrams_dir),
             "answer_files": briefs.answer_files(self.diagrams_dir),
+            "chats": chats.read_all(self.diagrams_dir, time.time()),
             "slots": counts,
             # 数が決まっていないプロジェクトだけ、ラッパーで効く数を読む(覚えておくので毎回は呼ばない)
             "slots_default": {name: n for name, c in projects.items()

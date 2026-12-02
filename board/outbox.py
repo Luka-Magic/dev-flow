@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import chats
 import confirms
 from deliver import clean_text
 from rows import DRAFT_KINDS
@@ -24,7 +25,8 @@ RETRY_MAX = 600.0
 MAX_TRIES = 8         # これだけ送って届かなければ諦める(画面に出す)
 QUESTION_IN_MESSAGE = 200
 KIND_LABELS = {"instruction": "指示", "answer": "確認への回答", "stuck_reply": "詰まったへの返事", "approve": "承認",
-               "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ"}
+               "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ",
+               "chat_notice": "質問票のチャットの知らせ"}
 STATE_NOTES = {"no_target": "宛先のセッションがいない。動いたら届ける", "retry": "届かなかった。少し待って送り直す",
                "due": "届けている", "busy": "相手が動いている。手を止めたら届ける", "expired": "古くなったので送らない",
                "gave_up": "何度送っても届かなかった"}
@@ -109,13 +111,26 @@ def _notices(found: list[dict], project: str, topic: str, issue: object) -> list
     return out
 
 
+def _chat_notices(chat_logs: dict[str, list[dict]] | None, now: float | None) -> list[dict]:
+    """質問票のチャットで、返事の無いユーザーの質問(自動の知らせ)。その行のセッション、いなければ中心へ。"""
+    if not chat_logs or now is None:
+        return []
+    out = []
+    for sheet_topic, msgs in sorted(chat_logs.items()):
+        for q in chats.unanswered(msgs, now):
+            out.append(_item(f"chat:{sheet_topic}:{q['q']}:{q['id']}", "chat_notice", "session_or_hub",
+                             chats.notice_text(sheet_topic, q), q["at"], auto=True))
+    return out
+
+
 def items(lines: list[dict], found: list[dict], project: str | None, topic: str, issue: object,
-          is_hub: bool = False) -> list[dict]:
+          is_hub: bool = False, chat_logs: dict[str, list[dict]] | None = None, now: float | None = None) -> list[dict]:
     """その題材の配達するもの(宛先はまだ決めない)。送った記録(sent)の結果を添える。"""
     if not project:
         return []
     by_id = {c["id"]: c for c in found}
-    out = _user_items(lines, by_id, project, topic) + ([] if is_hub else _notices(found, project, topic, issue))
+    out = (_user_items(lines, by_id, project, topic) + ([] if is_hub else _notices(found, project, topic, issue))
+           + _chat_notices(chat_logs, now))
     for it in out:
         tries = [x for x in lines if x.get("kind") == "sent" and x.get("for") == it["key"]]
         it["delivered"] = any(x.get("delivered") for x in tries)
@@ -143,7 +158,8 @@ def resolve(pending: list[dict], session: dict | None, hub: dict | None, live: l
     """宛先と、いまの状態(due: 送る / no_target / retry / busy / expired)を決める。"""
     out = []
     for it in pending:
-        s = {"session": session, "hub": hub}.get(it["to"]) if it["to"] != "asker" else _asker(it, live)
+        s = ({"session": session, "hub": hub, "session_or_hub": session or hub}.get(it["to"]) if it["to"] != "asker"
+             else _asker(it, live))
         target = _target(s)
         wait = min(RETRY_BASE * 2 ** max(it["tries"] - 1, 0), RETRY_MAX)
         if it["at"] is None or now - it["at"] > HORIZON:
