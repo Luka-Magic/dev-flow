@@ -265,7 +265,10 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .talk-item { display: flex; flex-direction: column; gap: 4px; }
 .talk-item + .talk-item { border-top: 1px solid var(--line2); padding-top: 12px; }
 .talk-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--mute); }
-.talk-item.you .md { color: var(--sub); }
+/* 自分が送った指示は色つきの面にして、セッションの返事と見分ける */
+.talk-item.you { background: color-mix(in srgb, var(--accent) 12%, transparent); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 12px; }
+.talk-item.you + .talk-item, .talk-item + .talk-item.you { border-top: none; }
+.talk-item.you .talk-head .tag { color: var(--accent); }
 #outbox { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-s); color: var(--sub); }
 #outbox li.retry, #outbox li.gave_up { color: var(--err); }
 td.c-latest span.said { color: var(--mute); }
@@ -277,6 +280,10 @@ td.c-latest span.said { color: var(--mute); }
 #history li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 #history time { color: var(--mute); }
 #history li.none { display: block; }
+/* 送った指示(自分)と、その返事(セッション)を色で見分ける */
+#history li.sent { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 var(--accent); border-radius: 4px; padding: 2px 6px 2px 0; }
+#history li.reply { background: color-mix(in srgb, var(--s-review) 10%, transparent); box-shadow: inset 3px 0 var(--s-review); border-radius: 4px; padding: 2px 6px 2px 0; }
+#history li.sent time, #history li.reply time { padding-left: 8px; }
 #artifacts li .st { color: var(--mute); }
 #artifacts li .items { display: flex; flex-direction: column; gap: 2px; }
 .artifact { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--text); text-decoration: underline; text-decoration-color: var(--mute); text-underline-offset: 3px; }
@@ -904,7 +911,7 @@ td.c-latest span.said { color: var(--mute); }
     var hist = $("history");
     hist.textContent = "";
     (r.history || []).forEach(function (h) {
-      var li = el("li");
+      var li = el("li", h.kind === "sent" || h.kind === "reply" ? h.kind : "");
       var t = el("time", "num", (h.ts || "").slice(11, 16)); t.dateTime = h.ts || ""; t.title = h.ts || "";
       var tx = el("span"); mdInline(tx, h.text || "");
       li.appendChild(t); li.appendChild(tx);
@@ -966,6 +973,7 @@ td.c-latest span.said { color: var(--mute); }
     last.textContent = ""; list.textContent = "";
     if (!talk.length) return;
     var lastLi = talkItem(talk[talk.length - 1]);
+    last.className = talk[talk.length - 1].who === "you" ? "talk-item you" : "";
     last.appendChild(lastLi.firstChild); last.appendChild(lastLi.firstChild);
     var older = talk.slice(0, -1);
     $("talk-old").hidden = !older.length;
