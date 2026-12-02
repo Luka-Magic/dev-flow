@@ -100,3 +100,15 @@ def test_ask_that_only_points_to_the_open_questionnaire_is_not_shown_twice():
     answered = find_row(compose.compose(inputs(records={("demo", "7"): lines}, gh=gh, grill={
         "topics": [grill_topic("demo-7-export", issue=7, state="answered")]})), "demo", "7")
     assert [a["ask_id"] for a in answered["asks"]] == ["a2"]  # 質問票に答えたあとも、促しは戻ってこない
+
+
+def test_open_pr_without_an_issue_is_not_a_row_but_listed_under_the_tab():
+    data = inputs()
+    data["gh"] = {"demo": {"issues": [], "prs": [{"number": 34, "title": "chore: 記録に移す", "state": "OPEN",
+                                                   "url": "https://github.com/o/r/pull/34", "headRefName": "chore/x"}]}}
+
+    board = compose.compose(data)
+
+    tab = next(t for t in board["tabs"] if t["project"] == "demo")
+    assert all(not r["topic"].startswith("pr-") for r in tab["rows"])
+    assert [(p["number"], p["title"]) for p in tab["loose_prs"]] == [(34, "chore: 記録に移す")]

@@ -192,6 +192,11 @@ def nest(ordered: list[dict]) -> list[dict]:
     return out
 
 
+def loose_pr(p: dict) -> dict:
+    return {"number": p.get("number"), "title": str(p.get("title") or ""), "url": str(p.get("url") or ""),
+            "ci": detail.ci_state(p)}
+
+
 def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> dict:
     ordered = nest(sorted(rs, key=sort_key))
     first_active = next((i for i, r in enumerate(ordered) if r["status"] != "done"), None)
@@ -282,7 +287,11 @@ def compose(data: dict) -> dict:
     shown: set[str] = set()
     configured = data.get("projects", {})
     alive_names = {s.get("name") for s in alive_sessions(data)}
-    for (project, _), t in topics.items():
+    loose: dict[str, list[dict]] = {}  # issue に紐付かない開いた PR(表の行にせず、表の下に 1 行で出す)
+    for (project, key), t in topics.items():
+        if key.startswith("pr-") and t.issue is None and not (t.records or t.sessions or t.sheets):
+            loose.setdefault(project, []).extend(loose_pr(p) for p in t.prs)
+            continue
         row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"), diagrams_of(data),
                         answer_files=data.get("answer_files"), said=data.get("transcripts"),
                         chat_logs=data.get("chats"))
@@ -291,7 +300,8 @@ def compose(data: dict) -> dict:
         shown.update(s["session_id"] for s in t.sessions[:1])
     names = sorted(p for p, rs in by_project.items()
                    if p != OTHER and (p in configured or any(r["status"] != "done" for r in rs)))
-    tabs = [{**build_tab(p, by_project[p], tab_notes(p, data)), "about": data.get("about", {}).get(p)} for p in names]
+    tabs = [{**build_tab(p, by_project[p], tab_notes(p, data)), "about": data.get("about", {}).get(p),
+             "loose_prs": sorted(loose.get(p, []), key=lambda x: x["number"])} for p in names]
     alive = alive_sessions(data)
     grill_base = data.get("grill_base", "/grill/")
     for tab in tabs:

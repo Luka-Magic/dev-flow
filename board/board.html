@@ -88,6 +88,10 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 .chip[aria-pressed="false"] { color: var(--mute); border-color: var(--line2); }
 .chip[aria-pressed="false"] .tag { background: var(--line2); color: var(--mute); }
 .note { font-size: var(--fs-s); color: var(--err); }
+/* issue に紐付かない開いた PR は、表の行にせず、絞り込みの横に 1 行で出す */
+#loose-prs { display: inline-flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: var(--fs-s); color: var(--mute); }
+#loose-prs[hidden] { display: none; }
+#loose-prs a { color: var(--sub); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- 中心の 1 行(項目の間は細い縦線) ---- */
 /* プロジェクトの概要: タブの下に説明とリンクを 1 帯で出し、その場で書き換える */
@@ -381,6 +385,7 @@ td.c-latest span.said { color: var(--mute); }
   <button type="button" class="chip" data-status="active" aria-pressed="true">進行中 <span class="tag" data-count="active">0</span></button>
   <button type="button" class="chip" data-status="todo" aria-pressed="true">未着手 <span class="tag" data-count="todo">0</span></button>
   <button type="button" class="chip" data-status="done" aria-pressed="true">完了 <span class="tag" data-count="done">0</span></button>
+  <span id="loose-prs" hidden></span>
   <span class="note" id="notes"></span>
 </div>
 <main id="scroller">
@@ -769,6 +774,17 @@ td.c-latest span.said { color: var(--mute); }
     $("empty-reset").hidden = !filtered;
     Object.keys(show).forEach(function (k) { document.querySelector('[data-count="' + k + '"]').textContent = String(tab.counts[k] || 0); });
     $("notes").textContent = (tab.notes || []).join(" ");
+    var lp = $("loose-prs"), loose = tab.loose_prs || [];
+    lp.textContent = ""; lp.hidden = !loose.length;
+    if (loose.length) {
+      lp.appendChild(el("span", "", "Other PRs"));
+      loose.forEach(function (x) {
+        var url = /^https:\/\//.test(x.url) ? x.url : null;
+        var a = el(url ? "a" : "span", "", "#" + x.number + " " + x.title + (x.ci ? " (" + (CI_WORDS[x.ci] || x.ci) + ")" : ""));
+        if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+        lp.appendChild(a);
+      });
+    }
   }
   function scrollToFirstActive(tab) {
     if (scrolledTab === currentTab) return;  // タブを開いた最初の 1 回だけ。あとは利用者のスクロールを保つ
