@@ -502,18 +502,27 @@ td.c-latest span.said { color: var(--mute); }
   // ---------------------------------------------------------------- Markdown(PR 案・issue 案の本文、確認の文)
   // 本文は子が書いた信頼できない入力。innerHTML は使わず、要素を組んで textContent で入れる。リンクにするのは https:// だけ
   // 各部分の長さに上限を付ける(長い 1 行で、探す時間が 2 乗に伸びないように)
-  var MD_INLINE = "`([^`\\n]{1,500})`|\\*\\*([^*\\n]{1,500})\\*\\*|\\[([^\\]\\n]{1,200})\\]\\(([^)\\s]{1,500})\\)";
+  // 4 つ目は文の中にそのまま書いた URL(http / https)。末尾の句読点や閉じかっこは URL に含めない
+  var MD_INLINE = "`([^`\\n]{1,500})`|\\*\\*([^*\\n]{1,500})\\*\\*|\\[([^\\]\\n]{1,200})\\]\\(([^)\\s]{1,500})\\)|(https?://[^\\s<>`\"'）」』、。]{1,500}[^\\s<>`\"'）」』、。.,;:!?)\\]])";
+  var WEB_URL = /^https?:\/\/[^\s]+$/;
+  function urlLink(text, url) {
+    var a = el("a", "", text); a.href = url; a.title = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }
   function mdInline(parent, text) {
     text = text == null ? "" : String(text);
     var re = new RegExp(MD_INLINE, "g"), last = 0, m;
     while ((m = re.exec(text))) {
       if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
-      if (m[1] != null) parent.appendChild(el("code", "", m[1]));
+      if (m[1] != null) {  // `URL` だけのコードは、押せるリンクにする(見た目はコードのまま)
+        var code = el("code", "", m[1]);
+        if (WEB_URL.test(m[1])) { var ca = urlLink("", m[1]); ca.appendChild(code); parent.appendChild(ca); }
+        else parent.appendChild(code);
+      }
+      else if (m[5] != null) parent.appendChild(urlLink(m[5], m[5]));
       else if (m[2] != null) { var b = el("strong"); mdInline(b, m[2]); parent.appendChild(b); }
-      else if (/^https:\/\//.test(m[4])) {
-        var a = el("a", "", m[3]); a.href = m[4]; a.title = m[4]; a.target = "_blank"; a.rel = "noopener noreferrer";
-        parent.appendChild(a);
-      } else parent.appendChild(document.createTextNode(m[0]));  // https 以外のリンクは文字のまま
+      else if (WEB_URL.test(m[4])) parent.appendChild(urlLink(m[3], m[4]));
+      else parent.appendChild(document.createTextNode(m[0]));  // http / https 以外のリンクは文字のまま
       last = re.lastIndex;
     }
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
