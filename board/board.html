@@ -331,13 +331,13 @@ td.c-latest span.said { color: var(--mute); }
 </style>
 </head>
 <body>
-<header id="band" aria-label="利用枠とほかのセッション">
+<header id="band" aria-label="Usage and other sessions">
   <b>dev-flow</b>
-  <span class="meter" id="m5"><span>5 時間枠</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
-  <span class="meter" id="m7"><span>週</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
+  <span class="meter" id="m5"><span>5h</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
+  <span class="meter" id="m7"><span>Week</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
   <span id="limits-none" hidden>利用枠: 未取得</span>
-  <span id="others" hidden><span>ほかのセッション</span><span class="tag count"></span><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list">一覧</button></span>
-  <ul id="others-list" aria-label="ほかのセッションの一覧" hidden></ul>
+  <span id="others" hidden><span>Other sessions</span><span class="tag count"></span><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list">List</button></span>
+  <ul id="others-list" aria-label="Other sessions" hidden></ul>
   <span class="right"><span id="updated" class="num"></span></span>
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
@@ -592,7 +592,7 @@ td.c-latest span.said { color: var(--mute); }
     var m = $(id);
     m.querySelector(".fill").style.transform = "scaleX(" + (part ? Math.min(part.pct, 100) / 100 : 0) + ")";
     m.querySelector(".pct").textContent = part ? part.pct + "%" : "未取得";
-    m.querySelector(".when").textContent = part && part.resets_text ? part.resets_text + " に戻る" : "";
+    m.querySelector(".when").textContent = part && part.resets_text ? "resets " + part.resets_text : "";
   }
   function renderOthers() {
     var o = board.other_sessions;  // 出すかどうか・並び・まとめ方は /api/board が決める
@@ -1291,7 +1291,7 @@ td.c-latest span.said { color: var(--mute); }
     u.textContent = "";
     u.classList.toggle("err", isErr);
     u.appendChild(icon(isErr ? "alert" : "refresh"));
-    if (!isErr) u.appendChild(el("span", "sr", "更新"));
+    if (!isErr) u.appendChild(el("span", "sr", "Updated"));
     u.appendChild(el("span", "", text));
   }
 
