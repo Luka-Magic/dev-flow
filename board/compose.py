@@ -140,7 +140,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "said": None if latest else detail.first_line(utter),  # 報告が無い行は、最新の発言の 1 行目を淡く出す
         "talk": detail.talk(t.records, utter),
         "links": detail.links(t, grill_base),
-        "history": detail.history(t.records),
+        "history": detail.history(t.records, utter),
         "artifacts": detail.artifacts(t, grill_base),
         "focus": detail.focus(t, grill_base, found),
         "asks": [confirms.ask_view(c) for c in confirms.pending(found) if c["kind"] in ("ask", "stuck")],

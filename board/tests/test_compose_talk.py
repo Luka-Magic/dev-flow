@@ -61,3 +61,17 @@ def test_pr_link_shows_the_ci_state():
         assert next(lk for lk in row["links"] if lk["label"] == "PR")["ci"] == want
     plain = find_row(compose.compose(_data(prs=[pr(70, "7-export", body="Closes #7")])), "demo", "7")
     assert next(lk for lk in plain["links"] if lk["label"] == "PR")["ci"] is None
+
+
+def test_reply_to_a_sent_instruction_is_in_the_report_history():
+    import detail
+    import time as _t
+    sent_at = _t.mktime(_t.strptime("2026-09-01T11:00:00", "%Y-%m-%dT%H:%M:%S"))
+    lines = [{"ts": "2026-09-01T11:00:00", "kind": "instruct", "deliver_id": "i-1", "text": "素材の場所は?"}]
+    said = [{"at": sent_at - 60, "text": "前の話"}, {"at": sent_at + 60, "text": "## 場所\n- out/ の下です"},
+            {"at": sent_at + 3600, "text": "30 分より後の話"}]
+
+    history = detail.history(lines, said)
+
+    assert [h["text"] for h in history if h["kind"] == "reply"] == ["返事: 場所"]
+    assert history[0]["kind"] == "reply"  # 新しい順(返事は指示より後)

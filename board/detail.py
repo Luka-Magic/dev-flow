@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 
 import confirms
 import stages
@@ -62,8 +63,28 @@ def start_text(line: dict) -> str:
     return f"{what}を始めた{arg}" + (f"({who})" if who else "")
 
 
-def history(lines: list[dict]) -> list[dict]:
-    """報告の履歴。新しい順、1 行ずつ。"""
+REPLY_WINDOW = 1800.0  # 指示への返事として拾う範囲(秒)
+
+
+def replies(lines: list[dict], said: list[dict] | None) -> list[dict]:
+    """画面から送った指示ごとに、そのあとのセッションの最初の発言(返事)を、履歴の 1 行にする。"""
+    sent = sorted(t for t in (record_epoch(x) for x in lines if x.get("kind") == "instruct") if t is not None)
+    spoken = sorted((u for u in said or [] if isinstance(u.get("at"), (int, float))), key=lambda u: u["at"])
+    out = []
+    for i, at in enumerate(sent):
+        until = min(sent[i + 1] if i + 1 < len(sent) else float("inf"), at + REPLY_WINDOW)
+        # 返事は、次の指示か 30 分までのうち最後の発言(途中の短い独り言ではなく、ひと区切りの答え)
+        window = [u for u in spoken if at <= u["at"] < until]
+        first = window[-1] if window else None
+        text = first_line([first]) if first else None
+        if text:
+            out.append({"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(first["at"])), "kind": "reply",
+                        "text": f"返事: {text}"})
+    return out
+
+
+def history(lines: list[dict], said: list[dict] | None = None) -> list[dict]:
+    """報告の履歴。新しい順、1 行ずつ。画面から送った指示への返事(セッションの発言の 1 行目)も入れる。"""
     out = []
     questions = {x.get("ask_id"): x.get("text") for x in lines if x.get("kind") == "ask"}
     questions.update({confirms.stuck_id(x): f"詰まった: {x.get('text', '')}" for x in lines if x.get("kind") == "stuck"})
@@ -71,6 +92,8 @@ def history(lines: list[dict]) -> list[dict]:
         text = history_text(line, questions)
         if text:
             out.append({"ts": str(line.get("ts", "")), "kind": str(line.get("kind")), "text": " ".join(text.split())})
+    if said:
+        out = sorted(out + replies(lines, said), key=lambda x: x["ts"], reverse=True)
     return out
 
 
