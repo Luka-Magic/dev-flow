@@ -74,6 +74,8 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #updated.err { color: var(--err); }
 
 /* ---- タブ(grill-visual の .tab-btn と同じ下線式)と絞り込みの札 ---- */
+.tab.quiet { opacity: 0.7; }
+.tab.more { color: var(--sub); font-weight: 400; }
 #tabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
 .tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 4px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--mute); font-weight: 500; white-space: nowrap; }
 .tab:hover { color: var(--text); }
@@ -622,17 +624,41 @@ td.c-latest span.said { color: var(--mute); }
   }
 
   // ---------------------------------------------------------------- タブ
+  // 進んでいるタブ: 中心か子のセッションがいるプロジェクト。ほかは「ほか n」に畳む
+  // (返事待ちだけでは数えない。昔の答えていない質問票が残っていると、止まったプロジェクトまで出てしまうため)
+  var showQuietTabs = false;
+  try { showQuietTabs = localStorage.getItem("board.quietTabs") === "1"; } catch (e) { showQuietTabs = false; }
+  function moving(t) {
+    var hubRow = t.hub ? t.hub.row : null;
+    if (hubRow && hubRow.session) return true;
+    return (t.rows || []).some(function (r) { return !!r.session; });
+  }
   function renderTabs() {
     var nav = $("tabs");
     nav.textContent = "";
-    (board.tabs || []).forEach(function (t) {
+    var all = board.tabs || [];
+    var quiet = all.filter(function (t) { return !moving(t) && tabKey(t) !== currentTab; });
+    var list = showQuietTabs ? all : all.filter(function (t) { return quiet.indexOf(t) < 0; });
+    list.forEach(function (t) {
       var b = el("button", "tab");
       b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tabKey(t) === currentTab));
       b.appendChild(el("span", "", t.label));
+      if (quiet.indexOf(t) >= 0) b.classList.add("quiet");
       b.addEventListener("click", function () { currentTab = tabKey(t); scrolledTab = null; render(); });
       nav.appendChild(b);
     });
+    if (quiet.length) {
+      var more = el("button", "tab more", showQuietTabs ? "止まっているものを隠す" : "ほか " + quiet.length);
+      more.type = "button";
+      more.title = "中心も子のセッションもいないプロジェクト";
+      more.addEventListener("click", function () {
+        showQuietTabs = !showQuietTabs;
+        try { localStorage.setItem("board.quietTabs", showQuietTabs ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
+        renderTabs();
+      });
+      nav.appendChild(more);
+    }
   }
 
   // ---------------------------------------------------------------- 表
@@ -1194,7 +1220,7 @@ td.c-latest span.said { color: var(--mute); }
     if (!board) return;
     renderBand();
     if (currentTab === null || !tabOf(currentTab)) {
-      var first = (board.tabs || [])[0];
+      var first = (board.tabs || []).filter(moving)[0] || (board.tabs || [])[0];  // 最初は進んでいるタブから
       currentTab = first ? tabKey(first) : null;
     }
     renderTabs();
