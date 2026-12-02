@@ -14,7 +14,7 @@ topic 名は `tr-<チケットslug>`、JSON に `"kind": "test-review"` を書�
 
 ```json
 {"id": "Q1", "type": "rules", "title": "API・ログイン(5 ルール・13 例)",
- "body": "seam: HTTP の入口。高リスク 2 件は例を開いて確認してください。",
+ "body": "高リスク 2 件は例を開いて確認してください。",
  "rules": [
    {"id": "R1", "text": "ログインなしでは API を使えない", "risk": "high",
     "ears": "When クッキーなしで API を呼ぶと、システムは 401 を返す",

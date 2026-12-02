@@ -33,8 +33,8 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
 
 1. **計画**。grill-visual で問い詰める。質問票の JSON に `"kind": "計画"` を書く。ラウンド 1 の先頭 2 問で深さを選び、深さに関係なく聞ける問いを同じラウンドに続けて並べる(往復を減らすため)。画面の構造が論点になり、UI の深さが `full` なら、議論を続けずに粗いモックを質問票に埋め込む([references/mock-in-plan.md](references/mock-in-plan.md))。CONTEXT.md や ADR が要る題材は domain-modeling スキルの規律に従う。
    終わり: 深さが決まり、決めることが尽きた。
-2. **仕様化**。会話を spec に合成する(mattpocock の to-spec 準拠)。seam を人と合意する。seam は既存のものを優先し、できるだけ高い位置に置き、数は最少(理想は 1)にする。モックで決まった画面一覧・遷移・必須項目は言葉で spec に書き、モックはリンクで添える。
-   終わり: spec と seam に人の OK がある。
+2. **仕様化**。会話を spec に合成する(mattpocock の to-spec 準拠)。seam は AI が決めて spec に書く(人には確認しない。人が分かりにくい用語のため。人から指定があれば従う)。seam は既存のものを優先し、できるだけ高い位置に置き、数は最少(理想は 1)にする。モックで決まった画面一覧・遷移・必須項目は言葉で spec に書き、モックはリンクで添える。
+   終わり: spec に人の OK がある(seam は spec に書いてあればよく、OK は要らない)。
 3. **チケット分割**。tracer bullet の縦切りで分ける(to-tickets 準拠)。切りすぎない。「終わったら何を見せられるか」の答えが 1 つになる単位でまとめ、分けるのは [references/ticket-size.md](references/ticket-size.md) の条件に当たるときだけにする。題材全体が 1 つのチケットで足りるなら、分割せず 1 つで進める。案を見せて、粒度(まとめるもの、分けるもの)をユーザーに確認する。git リポジトリなら issue にする。複数の issue を同時に走らせるなら [parallel/README.md](parallel/README.md) の運用に従う。git でない playground などは `<app>/docs/tickets/NN-<slug>.md` に 1 チケット 1 ファイルで置く。
    終わり: チケットが縦切りで並び、粒度にユーザーの OK があり、順番が決まった。
 4. **テストレビュー**。チケットごとに、実装の前に test-review スキルを実行する。テストの深さが `full` のときのステップで、`light` と `none` の扱いは references/depth.md にある。
