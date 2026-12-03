@@ -53,14 +53,16 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 /* ---- 上の帯 ---- */
 #band { display: flex; align-items: center; gap: 16px; padding: 0 16px; min-height: var(--top-h); background: var(--side); border-bottom: 1px solid var(--line); font-size: var(--fs-s); color: var(--sub); flex: none; overflow: hidden; }
 #band b { color: var(--text); font-size: var(--fs-l); font-weight: 600; white-space: nowrap; flex: none; }
-#band .meter, #limits-none, #others { border-left: 1px solid var(--line); padding-left: 16px; }
+#band { gap: 24px; }
+#band .when { color: var(--mute); }
+#others-more:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .meter { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .meter .bar { width: 72px; height: 6px; border-radius: 3px; background: var(--seg-off); overflow: hidden; }
 .meter .fill { display: block; height: 100%; background: var(--sub); transform-origin: left; }
 .meter .pct { color: var(--text); }
 #others { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; position: relative; }
 #others[hidden], #limits-none[hidden], .meter[hidden] { display: none; }
-#others-more { display: inline-flex; align-items: center; font-size: var(--fs-s); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; min-height: 24px; background: none; color: var(--sub); cursor: pointer; flex: none; position: relative; }
+#others-more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); border: none; border-radius: 6px; padding: 0 6px; min-height: 24px; background: none; color: var(--sub); cursor: pointer; flex: none; position: relative; }
 #others-more::after { content: ""; position: absolute; inset: -8px -4px; }
 #others-more:hover, #others-more[aria-expanded="true"] { color: var(--text); background: var(--hover); }
 #others-more:active { background: var(--active); }
@@ -409,7 +411,7 @@ td.c-latest span.said { color: var(--mute); }
   <span class="meter" id="m5"><span>5h</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
   <span class="meter" id="m7"><span>Week</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
   <span id="limits-none" hidden>利用枠: 未取得</span>
-  <span id="others" hidden><span>Other sessions</span><span class="tag count"></span><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list">List</button></span>
+  <span id="others" hidden><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list" title="表に出ていない、動いているセッションの一覧"><span class="count num"></span> other sessions</button></span>
   <ul id="others-list" aria-label="Other sessions" hidden></ul>
   <span class="right"><span id="updated" class="num"></span></span>
 </header>
@@ -678,7 +680,9 @@ td.c-latest span.said { color: var(--mute); }
     var m = $(id);
     m.querySelector(".fill").style.transform = "scaleX(" + (part ? Math.min(part.pct, 100) / 100 : 0) + ")";
     m.querySelector(".pct").textContent = part ? part.pct + "%" : "未取得";
-    m.querySelector(".when").textContent = part && part.resets_text ? resetsLabel(part) : "";
+    var when = m.querySelector(".when");
+    when.textContent = part && part.resets_text ? resetsLabel(part) : "";
+    m.title = part && part.resets_text ? "resets " + part.resets_text : "";
   }
   function renderOthers() {
     var o = board.other_sessions;  // 出すかどうか・並び・まとめ方は /api/board が決める
@@ -1488,7 +1492,7 @@ td.c-latest span.said { color: var(--mute); }
     if (!isFinite(left) || left < 0) return "resets " + part.resets_text;
     var d = Math.floor(left / 1440), h = Math.floor((left % 1440) / 60), mi = left % 60;
     var span = d ? d + "d " + h + "h " + mi + "m" : h ? h + "h " + mi + "m" : mi + "m";
-    return "resets in " + span + " (" + part.resets_text + ")";
+    return "· " + span;
   }
   function setUpdated(isErr, text) {
     var u = $("updated");
