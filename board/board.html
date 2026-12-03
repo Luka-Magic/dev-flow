@@ -94,7 +94,11 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 .note { font-size: var(--fs-s); color: var(--err); }
 /* issue に紐付かない開いた PR は、表の行にせず、絞り込みの横に 1 行で出す */
 #loose-prs { display: inline-flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: var(--fs-s); color: var(--mute); }
-#loose-prs[hidden] { display: none; }
+#loose-prs[hidden], #plans[hidden] { display: none; }
+#plans { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--fs-s); color: var(--mute); }
+#plans .plan { all: unset; cursor: pointer; color: var(--sub); text-decoration: underline; text-underline-offset: 3px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#plans .plan.live { color: var(--text); }
+#plans .plan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 #loose-prs a { color: var(--sub); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- 中心の 1 行(項目の間は細い縦線) ---- */
@@ -424,6 +428,7 @@ td.c-latest span.said { color: var(--mute); }
   <button type="button" class="chip" data-status="active" aria-pressed="true">進行中 <span class="tag" data-count="active">0</span></button>
   <button type="button" class="chip" data-status="todo" aria-pressed="true">未着手 <span class="tag" data-count="todo">0</span></button>
   <button type="button" class="chip" data-status="done" aria-pressed="true">完了 <span class="tag" data-count="done">0</span></button>
+  <span id="plans" hidden></span>
   <span id="loose-prs" hidden></span>
   <span class="note" id="notes"></span>
 </div>
@@ -773,9 +778,25 @@ td.c-latest span.said { color: var(--mute); }
     if (list.length > 1) { var more = el("span", "tag", "+" + (list.length - 1)); more.title = "ほか " + (list.length - 1) + " 件"; box.appendChild(more); }
     return box;
   }
+  // 表は issue だけ。issue でない題材(中心が進めている計画など)は、絞り込みの横に「Plans」として題だけ並べる
+  function issueRows(tab) { return tab.rows.filter(function (r) { return r.issue != null; }); }
+  function renderPlans(tab) {
+    var box = $("plans"), plans = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done"; });
+    box.textContent = ""; box.hidden = !plans.length;
+    if (!plans.length) return;
+    box.appendChild(el("span", "", "Plans"));
+    plans.forEach(function (r) {
+      var b = el("button", "plan" + (r.session ? " live" : ""), r.title);
+      b.type = "button"; b.title = "開く(" + r.stage_label + ")";
+      b.addEventListener("click", function () { openSheet(r.id); });
+      box.appendChild(b);
+    });
+  }
   function renderRows(tab) {
     var body = $("rows");
     body.textContent = "";
+    renderPlans(tab);
+    tab = Object.assign({}, tab, { rows: issueRows(tab) });
     // 親(sub-issue を持つ issue)は、自分か子のどれかが見えていれば出す
     var shown = function (r) { return show[r.status] !== false; };
     var kidShown = {};
@@ -813,7 +834,9 @@ td.c-latest span.said { color: var(--mute); }
     $("empty").hidden = visible.length > 0;
     $("empty-text").textContent = filtered ? "絞り込みで全部隠れています" : "このタブには行がありません";
     $("empty-reset").hidden = !filtered;
-    Object.keys(show).forEach(function (k) { document.querySelector('[data-count="' + k + '"]').textContent = String(tab.counts[k] || 0); });
+    Object.keys(show).forEach(function (k) {  // 数えるのも表に出す issue だけ
+      document.querySelector('[data-count="' + k + '"]').textContent = String(tab.rows.filter(function (r) { return r.status === k; }).length);
+    });
     $("notes").textContent = (tab.notes || []).join(" ");
     var lp = $("loose-prs"), loose = tab.loose_prs || [];
     lp.textContent = ""; lp.hidden = !loose.length;
@@ -830,7 +853,7 @@ td.c-latest span.said { color: var(--mute); }
   function scrollToFirstActive(tab) {
     if (scrolledTab === currentTab) return;  // タブを開いた最初の 1 回だけ。あとは利用者のスクロールを保つ
     scrolledTab = currentTab;
-    var first = tab.first_active == null ? null : tab.rows[tab.first_active];
+    var first = issueRows(tab).filter(function (r) { return r.status !== "done"; })[0] || null;
     var tr = first ? document.querySelector('#rows tr[data-id="' + CSS.escape(first.id) + '"]') : null;
     var head = document.querySelector("#scroller thead").offsetHeight;
     $("scroller").scrollTop = tr ? tr.offsetTop - head : 0;
