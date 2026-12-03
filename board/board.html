@@ -74,7 +74,8 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #updated.err { color: var(--err); }
 
 /* ---- タブ(grill-visual の .tab-btn と同じ下線式)と絞り込みの札 ---- */
-.tab.quiet { opacity: 0.7; }
+.tab.quiet { opacity: 0.45; }  /* 非表示にしたタブ(開いているときも薄く) */
+.tab.more[aria-pressed="true"] { color: var(--text); }
 .tab.more { color: var(--sub); font-weight: 400; }
 #tabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
 .tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 4px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--mute); font-weight: 500; white-space: nowrap; }
@@ -701,16 +702,18 @@ td.c-latest span.said { color: var(--mute); }
       b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tabKey(t) === currentTab));
       b.appendChild(el("span", "", t.label));
-      if (quiet.indexOf(t) >= 0) b.classList.add("quiet");
+      if (t.visibility === "hide") b.classList.add("quiet");
       b.addEventListener("click", function () { currentTab = tabKey(t); scrolledTab = null; render(); });
       b.addEventListener("contextmenu", function (e) { e.preventDefault(); openTabMenu(t, e.clientX, e.clientY); });
       b.title = "右クリックで、タブの表示と中心の開始・停止";
       nav.appendChild(b);
     });
     if (quiet.length) {
-      var more = el("button", "tab more", showQuietTabs ? "Hide したものをしまう" : "ほか " + quiet.length);
+      // 「非表示 n」: 押すたびに、Hide にしたタブを薄い色で並べる・畳むを切り替える(しまうボタンは別に置かない)
+      var more = el("button", "tab more", "非表示 " + quiet.length);
       more.type = "button";
-      more.title = "Hide にしたプロジェクト(タブを右クリックで切り替え)";
+      more.setAttribute("aria-pressed", String(showQuietTabs));
+      more.title = showQuietTabs ? "非表示のタブを畳む" : "非表示にしたタブを出す(タブを右クリックで Show / Hide)";
       more.addEventListener("click", function () {
         showQuietTabs = !showQuietTabs;
         try { localStorage.setItem("board.quietTabs", showQuietTabs ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
