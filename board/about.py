@@ -11,7 +11,7 @@ import records
 import slots
 
 FIELD = "about"
-MAX_TEXT = 300
+MAX_TEXT = 1000  # URL を文の中に書くので、少し長めに
 MAX_LINKS = 8
 MAX_NAME = 40
 

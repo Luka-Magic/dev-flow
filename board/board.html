@@ -103,7 +103,8 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 .btn.small { min-height: 28px; padding: 2px 10px; font-size: var(--fs-s); }
 #about[hidden], #about-view[hidden], #about-form[hidden] { display: none; }
 #about-view { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-#about-text { margin: 0; color: var(--sub); white-space: pre-line; max-width: 80ch; }
+#about-text { margin: 0; color: var(--sub); white-space: pre-line; max-width: 80ch; overflow-wrap: anywhere; }
+#about-text a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 #about-text:empty { display: none; }
 #about-links { display: inline-flex; gap: 12px; flex-wrap: wrap; }
 #about-links a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
@@ -405,10 +406,8 @@ td.c-latest span.said { color: var(--mute); }
       <span class="why" id="slots-why" aria-live="polite"></span>
     </span></div>
   <form id="about-form" hidden>
-    <label class="lab" for="about-in">説明(2 行ほど)</label>
-    <textarea id="about-in" rows="2" maxlength="300"></textarea>
-    <label class="lab" for="about-links-in">リンク(1 行に「名前 URL」。名前は省いてよい)</label>
-    <textarea id="about-links-in" rows="3" placeholder="開発中 http://localhost:5390/"></textarea>
+    <label class="sr-only" for="about-in">プロジェクトの概要</label>
+    <textarea id="about-in" rows="3" maxlength="1000" placeholder="例: 動画を AI と編集するツール。開発中 http://localhost:5390/"></textarea>
     <div class="row"><button type="submit" class="btn primary">保存</button><button type="button" class="btn" id="about-cancel">やめる</button><span class="why" id="about-why" aria-live="polite"></span></div>
   </form>
 </section>
@@ -1325,7 +1324,8 @@ td.c-latest span.said { color: var(--mute); }
     renderSlots(tab);
     if (!tab.project || aboutEditing) return;
     var a = tab.about || { text: "", links: [] };
-    $("about-text").textContent = a.text || "";
+    var tx = $("about-text"); tx.textContent = "";
+    mdInline(tx, a.text || "");  // 文の中の URL は押せるリンクになる
     var links = $("about-links"); links.textContent = "";
     (a.links || []).forEach(function (l) {
       var url = /^https?:\/\//.test(l.url) ? l.url : null;  // 外から来た URL は http/https だけ
@@ -1341,16 +1341,11 @@ td.c-latest span.said { color: var(--mute); }
     var tab = tabOf(currentTab);
     if (open && tab) {
       var a = tab.about || { text: "", links: [] };
-      $("about-in").value = a.text || "";
-      $("about-links-in").value = (a.links || []).map(function (l) { return l.name + " " + l.url; }).join("\n");
+      // 前の版で別に書いたリンクは、説明の続きに入れて 1 つの欄で直す
+      var old = (a.links || []).map(function (l) { return (l.name && l.url.indexOf(l.name) < 0 ? l.name + " " : "") + l.url; /* 名前が URL の一部(自動で付けた名前)なら省く */ });
+      $("about-in").value = [a.text || ""].concat(old).filter(Boolean).join("\n");
       $("about-in").focus();
     } else if (tab) renderAbout(tab);
-  }
-  function parseLinks(text) {
-    return text.split("\n").map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
-      var m = line.match(/^(.*?)\s*(https?:\/\/\S+)$/);
-      return m ? { name: m[1].trim(), url: m[2] } : { name: "", url: line };
-    });
   }
   function renderHub(tab) {
     var h = tab.hub;
@@ -1538,7 +1533,7 @@ td.c-latest span.said { color: var(--mute); }
   $("about-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var tab = tabOf(currentTab); if (!tab) return;
-    var body = { project: tab.project, text: $("about-in").value, links: parseLinks($("about-links-in").value) };
+    var body = { project: tab.project, text: $("about-in").value, links: [] };
     $("about-why").classList.remove("err"); $("about-why").textContent = "保存しています";
     post("/api/about", body).then(function (x) {
       if (x.status === 200 && x.doc.ok) { tab.about = x.doc.about; aboutOpen(false); fetchBoard(); }
