@@ -127,7 +127,7 @@ def send_all(planned: list[dict], now: float, send: Callable[[dict, str], dict],
         if act["key"] in skip:
             continue
         try:
-            result = send(act["target"], act["text"])
+            result = send(act["target"], act["text"], **({"tmux_only": True} if act.get("tmux_only") else {}))
         except Exception as exc:  # 送れなかったことも 1 回分として残す
             result = {"delivered": False, "via": None, "error": f"送れなかった: {type(exc).__name__}"}
         if result.get("error") == BUSY_ERROR:

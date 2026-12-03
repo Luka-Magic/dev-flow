@@ -196,7 +196,10 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .btn.primary:active:not(:disabled) { background: var(--accent-press); border-color: var(--accent-press); }
 .btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
 .btn:disabled, .btn.primary:disabled { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; }
+#compact { margin-left: auto; }
+#compact[hidden] { display: none; }
 #close { margin-left: auto; }
+#compact:not([hidden]) + #close { margin-left: 0; }
 /* 右の欄(報告の履歴・成果物)は、見出しの右の山形で閉じる。閉じても細い帯が残り、山形で開け直せる */
 .side-body { display: flex; flex-direction: column; gap: 16px; }
 .side-head .lab { margin-bottom: 0; }
@@ -406,6 +409,7 @@ td.c-latest span.said { color: var(--mute); }
     <span id="sh-proj"></span>
     <h2 id="sh-title"></h2>
     <dl class="pairs" id="sh-meta"></dl>
+    <button type="button" class="btn" id="compact" hidden title="セッションの会話を縮める(/compact)。作業中なら、手が空いてから打つ">Compact</button>
     <button type="button" class="btn" id="close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>閉じる</button>
   </div>
   <div class="sh-body">
@@ -868,6 +872,15 @@ td.c-latest span.said { color: var(--mute); }
     var pairs = r.is_hub ? [] : [["段階", r.stage_label]];
     if (r.session) pairs.push(["セッション", r.session.label]);
     if (r.context) pairs.push(["コンテキスト", r.context.pct + "%", ago(r.context.age_min)]);
+    // Compact: tmux の窓があるセッションだけ。頼んだあとは、打つまで押せない
+    // tmux の窓が無いセッション(tmux の外で動いているもの)には打てないので、押せない形で理由を出す
+    var cb = $("compact"), live = !!(r.can_send && r.session), inTmux = !!(live && r.session.tmux);
+    var compacting = (r.outbox || []).some(function (o) { return o.kind === "compact" && o.state !== "expired" && o.state !== "gave_up"; });
+    cb.hidden = !live;
+    cb.disabled = compacting || !inTmux;
+    cb.textContent = compacting ? "Compact (waiting)" : "Compact";
+    cb.title = !inTmux ? "このセッションは tmux の外で動いているので、board からは縮められない"
+      : "セッションの会話を縮める(/compact)。作業中なら、手が空いてから打つ";
     var dl = $("sh-meta");
     dl.textContent = "";
     pairs.forEach(function (p) {
@@ -1449,6 +1462,16 @@ td.c-latest span.said { color: var(--mute); }
       if (x.status === 200 && x.doc.ok) { tab.about = x.doc.about; aboutOpen(false); fetchBoard(); }
       else { $("about-why").classList.add("err"); $("about-why").textContent = "保存できなかった: " + (x.doc.error || x.status); }
     }).catch(function () { $("about-why").classList.add("err"); $("about-why").textContent = "保存できなかった(サーバーにつながらない)"; });
+  });
+  $("compact").addEventListener("click", function () {
+    var r = openId && rowOf(openId);
+    if (!r || $("compact").disabled) return;
+    $("compact").disabled = true;
+    post("/api/compact", { project: r.project, topic: r.topic }).then(function (x) {
+      if (x.status === 200 && x.doc.ok) showResult("会話を縮めるよう頼みました。手が空いたら縮めます");
+      else { showResult("頼めなかった: " + (x.doc.error || x.status), true); $("compact").disabled = false; }
+      fetchBoard();
+    }).catch(function () { showResult("頼めなかった(サーバーにつながらない)", true); $("compact").disabled = false; });
   });
   $("close").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);

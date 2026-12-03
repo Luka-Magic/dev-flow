@@ -37,6 +37,12 @@ def instruct(root: Path, project: str, topic: str, text: str) -> dict:
     return records.append(root, project, topic, {"kind": "instruct", "deliver_id": new_id("i"), "text": line})
 
 
+def compact(root: Path, project: str, topic: str) -> dict:
+    """セッションの会話を縮める(/compact)頼みを 1 件、記録に足す。届けるのは配達で、手が空いたときに tmux で打つ。"""
+    _check(project, topic)
+    return records.append(root, project, topic, {"kind": "compact", "deliver_id": new_id("c")})
+
+
 def _draft(lines: list[dict], draft_id: str) -> dict:
     draft = next((x for x in reversed(lines) if x.get("kind") in DRAFT_KINDS and x.get("draft_id") == draft_id), None)
     if draft is None:

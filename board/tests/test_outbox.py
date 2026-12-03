@@ -128,3 +128,11 @@ def test_after_many_failures_it_gives_up_and_says_so():
     row = find_row(compose.compose(_data([instruct(at=NOW - 5000), *tries])), "demo", "7")
 
     assert [(o["state"], o["label"]) for o in row["outbox"]] == [("gave_up", "指示: 何度送っても届かなかった(x)")]
+
+
+def test_compact_waits_until_the_session_is_idle_and_goes_by_tmux_only():
+    line = {"ts": _ts(NOW - 5), "kind": "compact", "deliver_id": "c-1"}
+
+    assert _due(_data([line], child_status="busy")) == []  # 作業中は打たない
+    [item] = outbox.due(compose.compose(_data([line])))
+    assert (item["kind"], item["text"], item["tmux_only"]) == ("compact", "/compact", True)

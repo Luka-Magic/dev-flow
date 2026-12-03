@@ -26,7 +26,8 @@ MAX_TRIES = 8         # これだけ送って届かなければ諦める(画面�
 QUESTION_IN_MESSAGE = 200
 KIND_LABELS = {"instruction": "指示", "answer": "確認への回答", "stuck_reply": "詰まったへの返事", "approve": "承認",
                "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ",
-               "chat_notice": "質問票のチャットの知らせ"}
+               "chat_notice": "質問票のチャットの知らせ", "compact": "会話を縮める"}
+COMPACT_TEXT = "/compact"  # セッションの窓に打つ命令(SendMessage では命令にならないので tmux で打つ)
 STATE_NOTES = {"no_target": "宛先のセッションがいない。動いたら届ける", "retry": "届かなかった。少し待って送り直す",
                "due": "届けている", "busy": "相手が動いている。手を止めたら届ける", "expired": "古くなったので送らない",
                "gave_up": "何度送っても届かなかった"}
@@ -94,6 +95,8 @@ def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], 
             return _item(key, "stuck_reply", "session", text, at)
         text = f"board: 確認 {c['id']} への回答: {x.get('answer', '')}。質問: {c['text'][:QUESTION_IN_MESSAGE]}"
         return _item(key, "answer", "asker", text, at, asker=c["who"], cwd=c.get("cwd"))
+    if kind == "compact":
+        return _item(key, "compact", "session", COMPACT_TEXT, at, tmux_only=True)
     if kind == "approve" and draft is not None:
         return _item(key, "approve", "hub", approval_message(project, topic, draft, bool(x.get("merge"))), at)
     if kind == "revise" and draft is not None:
@@ -179,7 +182,7 @@ def resolve(pending: list[dict], session: dict | None, hub: dict | None, live: l
             state = "no_target"
         elif it["tries"] and it["last_try"] is not None and now - it["last_try"] < wait:
             state = "retry"
-        elif it["auto"] and target["state"] == "working":
+        elif (it["auto"] or it.get("tmux_only")) and target["state"] == "working":  # 縮めるのは手が空いてから
             state = "busy"
         else:
             state = "due"

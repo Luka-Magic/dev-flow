@@ -136,3 +136,16 @@ def test_control_characters_are_not_typed_into_a_window():
     from deliver import clean_text
 
     assert clean_text("止めて\x1b[2J\x03 続けて\x00") == "止めて[2J 続けて"
+
+
+
+def test_tmux_only_items_are_sent_without_the_courier():
+    import redeliver
+    calls = []
+    act = {"key": "c-1", "kind": "compact", "to": "session", "text": "/compact", "tmux_only": True,
+           "target": {"name": "demo-5", "tmux": "%59"}, "project": "demo", "topic": "5", "record": {"for": "c-1"}}
+
+    redeliver.send_all([act], 0.0, send=lambda target, text, **kw: calls.append(kw) or {"delivered": True, "via": "tmux", "error": None},
+                       record=lambda *a: None)
+
+    assert calls == [{"tmux_only": True}]
