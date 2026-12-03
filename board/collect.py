@@ -22,6 +22,7 @@ import about
 import briefs
 import chats
 import config
+import hub
 import records
 import sessions
 import slots
@@ -211,6 +212,25 @@ class Collector:
             out.append({**s, "alive": alive, "pane": pane})
         return out
 
+    def hub_panes(self, projects: dict[str, dict]) -> dict[str, str]:
+        """中心の tmux の窓の表示(窓があるときだけ)。起動したのにまだセッションが無い(確認で止まっている)のを見分ける。"""
+        if not self.pane_reader:
+            return {}
+        out = {}
+        for name, conf in projects.items():
+            session = hub.tmux_session(name, conf or {})
+            if not records.KEY_RE.fullmatch(session):
+                continue
+            try:
+                res = subprocess.run(["tmux", "list-panes", "-t", f"{session}:{hub.HUB_WINDOW}", "-F", "#{pane_id}"],
+                                     capture_output=True, text=True, timeout=5, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            pane = res.stdout.split()[0] if res.returncode == 0 and res.stdout.split() else None
+            if pane:
+                out[name] = self.pane_reader(pane) or ""
+        return out
+
     def github(self, projects: dict[str, dict]) -> dict[str, dict]:
         """GitHub の一覧。BOARD_GH_FIXTURE(見本の JSON)があれば gh を動かさずにそれを使う(demo.sh 用)。"""
         fixture = os.environ.get("BOARD_GH_FIXTURE")
@@ -273,6 +293,7 @@ class Collector:
             "about": {name: doc for name in about.projects(self.root) if (doc := about.read(self.root, name)) is not None},
             "tab_visibility": {name: about.read_visibility(self.root, name) for name in about.projects(self.root)},
             "tab_order": about.read_order(self.root),
+            "hub_panes": self.hub_panes(projects),
             # 数が決まっていないプロジェクトだけ、ラッパーで効く数を読む(覚えておくので毎回は呼ばない)
             "slots_default": {name: n for name, c in projects.items()
                               if name not in counts and c.get("wrapper")

@@ -67,19 +67,24 @@ def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row:
     name = conf.get("hub")
     found = find_hub_session(name, alive)
     view = sessions.session_view(found, now) if found else None
-    starting = view is None and is_starting(data, project, now)
+    pane = (data.get("hub_panes") or {}).get(project)  # 中心の窓があるのにセッションがまだ無い = 起動の途中(確認で止まっていることもある)
+    starting = view is None and (is_starting(data, project, now) or pane is not None)
+    waiting_confirm = view is None and pane is not None and sessions.pane_state(pane) == "confirm"
     topic = Topic(project=project, key=HUB_KEY, records=list(data.get("records", {}).get((project, HUB_KEY), [])),
                   sessions=[view] if view else [])
     row = {**build_row(topic), "title": f"中心({name})" if name else "中心", "is_hub": True}
     if row["session"]:
         state, label = row["session"]["state"], row["session"]["label"]
+    elif waiting_confirm:
+        state, label = "starting", "Waiting for you"
     elif starting:
         state, label = "starting", "Starting"
     else:
         state, label = "absent", "Absent"
     session = tmux_session(project, conf)
     return {
-        "note": root_note(project, conf, name, alive, data.get("projects", {})) if view is None else None,
+        "note": (f"中心の窓で確認が出ています(tmux attach -t {session} の窓 {HUB_WINDOW})。答えると始まります" if waiting_confirm
+                 else root_note(project, conf, name, alive, data.get("projects", {})) if view is None else None),
         "name": name,
         "state": state,
         "label": label,

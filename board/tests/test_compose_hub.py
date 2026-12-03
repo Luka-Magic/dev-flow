@@ -77,3 +77,15 @@ def test_other_sessions_in_the_project_root_are_noted_next_to_the_start_button()
 
     assert hub["start"]["enabled"] is True
     assert hub["note"] == "本体のフォルダで別の名前のセッションが動いている: demo-0d"
+
+
+def test_hub_window_without_a_session_is_starting_and_says_when_a_confirm_waits():
+    trust = " Yes, I trust this folder\n ❯ No, exit\n Enter to confirm · Esc to cancel\n"
+    data = inputs(projects={"demo": PROJECT})
+
+    waiting = _hub(compose.compose({**data, "hub_panes": {"demo": trust}}))
+    booting = _hub(compose.compose({**data, "hub_panes": {"demo": "loading\n"}}))
+
+    assert (waiting["label"], waiting["start"]["enabled"]) == ("Waiting for you", False)
+    assert "tmux attach -t demo" in waiting["note"]
+    assert (booting["label"], booting["start"]["enabled"]) == ("Starting", False)

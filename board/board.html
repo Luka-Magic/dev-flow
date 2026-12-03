@@ -1441,7 +1441,7 @@ td.c-latest span.said { color: var(--mute); }
       hp.appendChild(btn);
     });
     var b = $("hub-start");
-    b.hidden = !h.start;
+    b.hidden = !h.start || h.state === "starting";  // 起動の途中はボタンを消し、状態(Starting / Waiting for you)と案内だけ出す
     b.disabled = !h.start || !h.start.enabled || !!hubBusy[tab.project];
     $("hub-why").textContent = [h.start && h.start.reason, h.note].filter(Boolean).join(" / ");
   }
