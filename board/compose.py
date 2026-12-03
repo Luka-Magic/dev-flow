@@ -301,7 +301,8 @@ def compose(data: dict) -> dict:
     names = sorted(p for p, rs in by_project.items()
                    if p != OTHER and (p in configured or any(r["status"] != "done" for r in rs)))
     tabs = [{**build_tab(p, by_project[p], tab_notes(p, data)), "about": data.get("about", {}).get(p),
-             "loose_prs": sorted(loose.get(p, []), key=lambda x: x["number"])} for p in names]
+             "loose_prs": sorted(loose.get(p, []), key=lambda x: x["number"]),
+             "visibility": data.get("tab_visibility", {}).get(p, "auto")} for p in names]
     alive = alive_sessions(data)
     grill_base = data.get("grill_base", "/grill/")
     for tab in tabs:

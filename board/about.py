@@ -54,6 +54,22 @@ def read(root: Path, project: str) -> dict | None:
     return doc if doc["text"] or doc["links"] else None
 
 
+VISIBILITY_FIELD = "tab"
+VISIBILITY = ("auto", "show", "hide")  # auto: 動いているときだけタブに出す / show: いつも出す / hide: 「ほか」に入れる
+
+
+def read_visibility(root: Path, project: str) -> str:
+    value = slots.read_field(root, project, VISIBILITY_FIELD)
+    return value if value in VISIBILITY else "auto"
+
+
+def write_visibility(root: Path, project: str, value: object) -> str:
+    if value not in VISIBILITY:
+        raise ValueError("表示は auto / show / hide のどれか")
+    slots.write_field(root, project, VISIBILITY_FIELD, value)
+    return str(value)
+
+
 def write(root: Path, project: str, doc: dict) -> dict:
     clean = check(doc)
     slots.write_field(root, project, FIELD, clean)

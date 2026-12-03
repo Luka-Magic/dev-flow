@@ -173,7 +173,8 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve,
                         "/api/revise": self._post_revise, "/api/start": self._post_start,
                         "/api/answer": self._post_answer, "/api/slots": self._post_slots,
-                        "/api/about": self._post_about, "/api/compact": self._post_compact})
+                        "/api/about": self._post_about, "/api/compact": self._post_compact,
+                        "/api/tab": self._post_tab})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -215,6 +216,16 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(409, "この題材のセッションが動いていない")
         entry = actions.instruct(self.app.root, project, topic, text)
         self._written({"ok": True, "queued": entry["deliver_id"]})
+
+    def _post_tab(self) -> None:
+        """タブの表示(auto / show / hide)を設定ファイルに書く。"""
+        doc = self._read_json()
+        project = records.check_key(doc.get("project"), "プロジェクト名")
+        try:
+            value = about.write_visibility(self.app.root, project, doc.get("visibility"))
+        except ValueError as exc:
+            raise HttpError(400, str(exc)) from exc
+        self._json({"ok": True, "visibility": value})
 
     def _post_compact(self) -> None:
         """会話を縮める頼み。記録に書き、セッションの手が空いたら配達が窓に /compact を打つ。"""
