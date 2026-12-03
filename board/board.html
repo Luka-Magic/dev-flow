@@ -134,7 +134,11 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 .ses.absent { color: var(--mute); } .ses.starting { color: var(--s-review); }
 #slots-box[hidden] { display: none; }
 #slots-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#slots-n { min-width: 3em; text-align: center; font-size: var(--fs-l); font-weight: 600; font-variant-numeric: tabular-nums; }
+#slots-n { min-width: 2em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 同時に動かす子の数: 概要の帯の右端 */
+#slots-box { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+#slots-box[hidden] { display: none; }
+.vis-lab { font-size: var(--fs-s); color: var(--mute); }
 .why { font-size: var(--fs-s); color: var(--sub); }
 
 /* ---- 表 ---- */
@@ -390,7 +394,14 @@ td.c-latest span.said { color: var(--mute); }
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
 <div id="tab-menu" role="menu" hidden></div>
 <section id="about" aria-label="プロジェクトの概要" hidden>
-  <div id="about-view"><p id="about-text"></p><span id="about-links"></span><button type="button" class="btn small" id="about-edit">概要を書く</button></div>
+  <div id="about-view"><p id="about-text"></p><span id="about-links"></span><button type="button" class="btn small" id="about-edit">概要を書く</button>
+    <span id="slots-box" role="group" aria-labelledby="slots-lab" hidden>
+      <span class="vis-lab" id="slots-lab">同時に動かす子の数</span>
+      <button type="button" class="btn small" id="slots-dec" aria-label="1 減らす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg></button>
+      <output id="slots-n" aria-live="polite"></output>
+      <button type="button" class="btn small" id="slots-inc" aria-label="1 増やす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></button>
+      <span class="why" id="slots-why" aria-live="polite"></span>
+    </span></div>
   <form id="about-form" hidden>
     <label class="lab" for="about-in">説明(2 行ほど)</label>
     <textarea id="about-in" rows="2" maxlength="300"></textarea>
@@ -453,19 +464,6 @@ td.c-latest span.said { color: var(--mute); }
         <div class="row" id="draft-actions"></div>
         <p id="result" aria-live="polite"></p>
         <ul id="outbox" aria-label="送ったものの様子" hidden></ul>
-      </div>
-      <div class="start-box" id="slots-box" hidden>
-        <span class="lab" id="slots-lab">同時に動かす子の数</span>
-        <div class="row" role="group" aria-labelledby="slots-lab">
-          <button type="button" class="btn big" id="slots-dec" aria-label="1 減らす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg></button>
-          <output id="slots-n" aria-live="polite"></output>
-          <button type="button" class="btn big" id="slots-inc" aria-label="1 増やす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></button>
-          <span class="why" id="slots-why" aria-live="polite"></span>
-        </div>
-      </div>
-      <div class="start-box" id="attach" hidden>
-        <span class="lab">中心の窓を開く</span>
-        <span><code id="attach-cmd"></code> の窓 <code id="attach-win"></code></span>
       </div>
     </div>
     <div class="sh-right" id="sh-right">
@@ -922,7 +920,6 @@ td.c-latest span.said { color: var(--mute); }
     $("send").disabled = !canSend; $("msg").disabled = !canSend;
     var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
     $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
-    renderStartBox(r);
     var acts = $("draft-actions");
     var ap = r.approve || { enabled: false, reason: null };
     var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",") + (canSend ? "|send" : "") + "|" + ap.enabled;
@@ -1046,7 +1043,6 @@ td.c-latest span.said { color: var(--mute); }
     ul.hidden = !items.length;
     items.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
   }
-  // ---------------------------------------------------------------- 枠の中: 中心の窓を開くコマンド
   // 同時に動かす子の数: −と+で変えると、少し待ってから 1 回だけ保存する(続けて押しても中心へ届く文は 1 通)
   var SLOTS_SETTLE_MS = 1500;
   var slotsPending = null, slotsTimer = null, slotsBusy = false;
@@ -1055,12 +1051,12 @@ td.c-latest span.said { color: var(--mute); }
     $("slots-dec").disabled = v <= 0;
     $("slots-inc").disabled = v >= limit;  // 上限は押せなくなることで示す
   }
-  function renderSlots(r, tab) {
-    var s = r.is_hub && tab && tab.hub ? tab.hub.slots : null;
+  function renderSlots(tab) {
+    var s = tab && tab.hub ? tab.hub.slots : null;
     var box = $("slots-box");
     box.hidden = !s;
     if (!s) return;
-    if (box.dataset.key !== r.id) { box.dataset.key = r.id; $("slots-why").textContent = ""; }
+    if (box.dataset.key !== tab.project) { box.dataset.key = tab.project; $("slots-why").textContent = ""; }
     if (!slotsPending && !slotsBusy) showSlots(s.effective, s.limit);  // 変えている途中は、取り直しで数を戻さない
   }
   function stepSlots(d) {
@@ -1100,13 +1096,6 @@ td.c-latest span.said { color: var(--mute); }
   window.addEventListener("pagehide", function () { flushSlots(true); });  // 待つあいだにタブを閉じても保存する
   $("slots-dec").addEventListener("click", function () { stepSlots(-1); });
   $("slots-inc").addEventListener("click", function () { stepSlots(1); });
-  function renderStartBox(r) {
-    var tab = tabOf(currentTab);
-    renderSlots(r, tab);
-    var attach = r.is_hub && tab && tab.hub ? tab.hub.attach : null;
-    $("attach").hidden = !attach;
-    if (attach) { $("attach-cmd").textContent = attach.command; $("attach-win").textContent = attach.window; }
-  }
   $("hub-open").addEventListener("click", function () { if (this.dataset.id) openSheet(this.dataset.id); });
   $("hub-start").addEventListener("click", startHub);
 
@@ -1329,6 +1318,7 @@ td.c-latest span.said { color: var(--mute); }
     box.hidden = !tab.project;
     if (aboutEditing && aboutTab !== tabKey(tab)) { aboutEditing = false; $("about-view").hidden = false; $("about-form").hidden = true; }  // 別のタブへ移ったら書きかけをやめる
     aboutTab = tabKey(tab);
+    renderSlots(tab);
     if (!tab.project || aboutEditing) return;
     var a = tab.about || { text: "", links: [] };
     $("about-text").textContent = a.text || "";
