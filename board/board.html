@@ -696,7 +696,9 @@ td.c-latest span.said { color: var(--mute); }
     var all = board.tabs || [];
     // Hide にしたものだけ「ほか」へ(開いているタブは出したまま)
     var quiet = all.filter(function (t) { return tabKey(t) !== currentTab && t.visibility === "hide"; });
-    var list = showQuietTabs ? all : all.filter(function (t) { return quiet.indexOf(t) < 0; });
+    // 非表示のタブは、出すときも表示中のタブの右(「非表示 n」の手前)にまとめる
+    var shown = all.filter(function (t) { return quiet.indexOf(t) < 0; });
+    var list = showQuietTabs ? shown.concat(quiet) : shown;
     list.forEach(function (t) {
       var b = el("button", "tab");
       b.type = "button"; b.setAttribute("role", "tab");
@@ -1493,8 +1495,7 @@ td.c-latest span.said { color: var(--mute); }
     var menu = $("tab-menu"); menu.textContent = "";
     menu.appendChild(el("div", "head", t.label));
     var hidden = t.visibility === "hide";  // 非表示にする / 表示する の 1 項目だけ
-    menuItem(menu, hidden ? "表示する" : "非表示にする", "", !!t.project, function () { setVisibility(t, hidden ? "show" : "hide"); },
-      t.project ? "" : "「その他」は非表示にできない");
+    menuItem(menu, hidden ? "表示する" : "非表示にする", "", !!(t.project || t.setting_key), function () { setVisibility(t, hidden ? "show" : "hide"); });
     var h = t.hub;
     if (h) {
       menu.appendChild(el("div", "sep"));
@@ -1517,7 +1518,7 @@ td.c-latest span.said { color: var(--mute); }
     var first = menu.querySelector("button:not([disabled])"); if (first) first.focus();
   }
   function setVisibility(t, value) {
-    post("/api/tab", { project: t.project, visibility: value }).then(function (x) {
+    post("/api/tab", { project: t.project || t.setting_key, visibility: value }).then(function (x) {
       if (x.status === 200 && x.doc.ok) { t.visibility = x.doc.visibility; renderTabs(); }
       else $("hub-why").textContent = "タブの表示を変えられなかった: " + (x.doc.error || x.status);
     }).catch(function () { $("hub-why").textContent = "タブの表示を変えられなかった(サーバーにつながらない)"; });

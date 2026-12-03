@@ -212,6 +212,7 @@ def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> d
     }
 
 
+OTHER_KEY = "_other"  # 「その他」のタブの設定の名前(設定ファイルの名前に使う)
 OTHERS_TOP = 3  # 上の帯に名前を出す数
 
 
@@ -333,7 +334,9 @@ def compose(data: dict) -> dict:
     live = [sessions.session_view(s, now) for s in alive]
     tabs = [_resolve_outbox(tab, live, now) for tab in tabs]
     if by_project.get(OTHER):
-        tabs.append(build_tab(OTHER, by_project[OTHER]))
+        # 「その他」(プロジェクトの無い質問票)は、既定で非表示。設定の名前は OTHER_KEY
+        tabs.append({**build_tab(OTHER, by_project[OTHER]), "setting_key": OTHER_KEY,
+                     "visibility": data.get("tab_visibility", {}).get(OTHER_KEY, "hide")})
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)),
         "limits": usage.limits(usage_docs, now),

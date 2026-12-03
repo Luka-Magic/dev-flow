@@ -112,3 +112,13 @@ def test_open_pr_without_an_issue_is_not_a_row_but_listed_under_the_tab():
     tab = next(t for t in board["tabs"] if t["project"] == "demo")
     assert all(not r["topic"].startswith("pr-") for r in tab["rows"])
     assert [(p["number"], p["title"]) for p in tab["loose_prs"]] == [(34, "chore: 記録に移す")]
+
+
+def test_other_tab_is_hidden_unless_shown():
+    data = inputs(grill={"topics": [grill_topic("loose-sheet", project=None)]})
+
+    hidden = next(t for t in compose.compose(data)["tabs"] if t["project"] is None)
+    shown = next(t for t in compose.compose({**data, "tab_visibility": {"_other": "show"}})["tabs"] if t["project"] is None)
+
+    assert (hidden["visibility"], hidden["setting_key"]) == ("hide", "_other")
+    assert shown["visibility"] == "show"
