@@ -55,17 +55,17 @@ def read(root: Path, project: str) -> dict | None:
 
 
 VISIBILITY_FIELD = "tab"
-VISIBILITY = ("auto", "show", "hide")  # auto: 動いているときだけタブに出す / show: いつも出す / hide: 「ほか」に入れる
+VISIBILITY = ("show", "hide")  # show: タブに出す(既定) / hide: 「ほか」に入れる
 
 
 def read_visibility(root: Path, project: str) -> str:
     value = slots.read_field(root, project, VISIBILITY_FIELD)
-    return value if value in VISIBILITY else "auto"
+    return value if value in VISIBILITY else "show"  # 前の版の auto も show として扱う
 
 
 def write_visibility(root: Path, project: str, value: object) -> str:
     if value not in VISIBILITY:
-        raise ValueError("表示は auto / show / hide のどれか")
+        raise ValueError("表示は show か hide")
     slots.write_field(root, project, VISIBILITY_FIELD, value)
     return str(value)
 

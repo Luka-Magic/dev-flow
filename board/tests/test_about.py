@@ -28,9 +28,9 @@ def test_missing_about_is_none(tmp_path: Path):
     assert about.read(tmp_path, "demo") is None
 
 
-def test_tab_visibility_defaults_to_auto_and_only_takes_known_values(tmp_path: Path):
-    assert about.read_visibility(tmp_path, "demo") == "auto"
+def test_tab_visibility_defaults_to_show_and_only_takes_show_or_hide(tmp_path: Path):
+    assert about.read_visibility(tmp_path, "demo") == "show"
     about.write_visibility(tmp_path, "demo", "hide")
     assert about.read_visibility(tmp_path, "demo") == "hide"
     with pytest.raises(ValueError):
-        about.write_visibility(tmp_path, "demo", "maybe")
+        about.write_visibility(tmp_path, "demo", "auto")  # 動いているかで出し分けるのはやめた

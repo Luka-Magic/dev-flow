@@ -686,24 +686,15 @@ td.c-latest span.said { color: var(--mute); }
   }
 
   // ---------------------------------------------------------------- タブ
-  // 進んでいるタブ: 中心か子のセッションがいるプロジェクト。ほかは「ほか n」に畳む
-  // (返事待ちだけでは数えない。昔の答えていない質問票が残っていると、止まったプロジェクトまで出てしまうため)
+  // タブはすべて出す。右クリックのメニューで Hide にしたものだけ「ほか n」に畳む
   var showQuietTabs = false;
   try { showQuietTabs = localStorage.getItem("board.quietTabs") === "1"; } catch (e) { showQuietTabs = false; }
-  function moving(t) {
-    var hubRow = t.hub ? t.hub.row : null;
-    if (hubRow && hubRow.session) return true;
-    return (t.rows || []).some(function (r) { return !!r.session; });
-  }
   function renderTabs() {
     var nav = $("tabs");
     nav.textContent = "";
     var all = board.tabs || [];
-    // Show はいつも出す、Hide は「ほか」へ、Auto は中心か子が動いているときだけ出す(開いているタブは出したまま)
-    var quiet = all.filter(function (t) {
-      var vis = t.visibility || "auto";
-      return tabKey(t) !== currentTab && vis !== "show" && (vis === "hide" || !moving(t));
-    });
+    // Hide にしたものだけ「ほか」へ(開いているタブは出したまま)
+    var quiet = all.filter(function (t) { return tabKey(t) !== currentTab && t.visibility === "hide"; });
     var list = showQuietTabs ? all : all.filter(function (t) { return quiet.indexOf(t) < 0; });
     list.forEach(function (t) {
       var b = el("button", "tab");
@@ -717,9 +708,9 @@ td.c-latest span.said { color: var(--mute); }
       nav.appendChild(b);
     });
     if (quiet.length) {
-      var more = el("button", "tab more", showQuietTabs ? "止まっているものを隠す" : "ほか " + quiet.length);
+      var more = el("button", "tab more", showQuietTabs ? "Hide したものをしまう" : "ほか " + quiet.length);
       more.type = "button";
-      more.title = "中心も子のセッションもいないプロジェクトと、Hide にしたプロジェクト";
+      more.title = "Hide にしたプロジェクト(タブを右クリックで切り替え)";
       more.addEventListener("click", function () {
         showQuietTabs = !showQuietTabs;
         try { localStorage.setItem("board.quietTabs", showQuietTabs ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
@@ -1308,7 +1299,7 @@ td.c-latest span.said { color: var(--mute); }
     if (!board) return;
     renderBand();
     if (currentTab === null || !tabOf(currentTab)) {
-      var first = (board.tabs || []).filter(moving)[0] || (board.tabs || [])[0];  // 最初は進んでいるタブから
+      var first = (board.tabs || []).filter(function (t) { return t.visibility !== "hide"; })[0] || (board.tabs || [])[0];  // 最初は隠していないタブから
       currentTab = first ? tabKey(first) : null;
     }
     renderTabs();
@@ -1402,9 +1393,13 @@ td.c-latest span.said { color: var(--mute); }
         lastText = text;  // 描き終えてから覚える(途中で失敗したら、次の取得で描き直す)
       }
       setUpdated(false, (board.generated_at || "").slice(11, 19));
-    }).catch(function () {
-      setUpdated(true, "取り直せない(サーバーが止まっている?)");
-      if (!board) $("empty-text").textContent = "取り直せない(サーバーが止まっている?)";
+    }).catch(function (err) {
+      // 描く途中の失敗をサーバーの停止と取り違えないように、原因を分けて出す
+      var drawing = !(err instanceof TypeError && /fetch/i.test(err.message)) && !/^\d+$/.test(err && err.message);
+      if (drawing) console.error("board: 描けなかった", err);
+      var msg = drawing ? "画面を描けなかった(画面の不具合)" : "取り直せない(サーバーが止まっている?)";
+      setUpdated(true, msg);
+      if (!board) $("empty-text").textContent = msg;
     });
   }
   // 「更新」は毎回同じ語なのでアイコンにし、時刻だけを文字で出す
@@ -1481,7 +1476,7 @@ td.c-latest span.said { color: var(--mute); }
   });
   $("about-edit").addEventListener("click", function () { aboutOpen(true); });
   // ---------------------------------------------------------------- タブの右クリックのメニュー
-  var VIS_WORDS = [["auto", "Auto(動いているときだけ出す)"], ["show", "Show(いつも出す)"], ["hide", "Hide(「ほか」に入れる)"]];
+  var VIS_WORDS = [["show", "Show"], ["hide", "Hide(「ほか」に入れる)"]];
   function closeTabMenu() { $("tab-menu").hidden = true; }
   function menuItem(menu, text, mark, enabled, onPick, title) {
     var b = el("button", ""); b.type = "button"; b.setAttribute("role", "menuitem");
@@ -1495,7 +1490,7 @@ td.c-latest span.said { color: var(--mute); }
     var menu = $("tab-menu"); menu.textContent = "";
     menu.appendChild(el("div", "head", t.label));
     VIS_WORDS.forEach(function (v) {
-      menuItem(menu, v[1], (t.visibility || "auto") === v[0] ? "✓" : "", !!t.project, function () { setVisibility(t, v[0]); });
+      menuItem(menu, v[1], (t.visibility === "hide" ? "hide" : "show") === v[0] ? "✓" : "", !!t.project, function () { setVisibility(t, v[0]); });
     });
     var h = t.hub;
     if (h) {
