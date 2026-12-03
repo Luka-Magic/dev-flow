@@ -75,7 +75,9 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 
 /* ---- タブ(grill-visual の .tab-btn と同じ下線式)と絞り込みの札 ---- */
 .tab.quiet { opacity: 0.45; }  /* 非表示にしたタブ(開いているときも薄く) */
-.tab.more[aria-pressed="true"] { color: var(--text); }
+.tab.more { opacity: 0.6; }
+.tab.more:hover, .tab.more:focus-visible { opacity: 1; }
+.tab-sep { align-self: center; width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }  /* 表示中と非表示のタブの境 */
 .tab.more { color: var(--sub); font-weight: 400; }
 #tabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
 .tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 4px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--mute); font-weight: 500; white-space: nowrap; }
@@ -699,7 +701,10 @@ td.c-latest span.said { color: var(--mute); }
     // 非表示のタブは、出すときも表示中のタブの右(「非表示 n」の手前)にまとめる
     var shown = all.filter(function (t) { return quiet.indexOf(t) < 0; });
     var list = showQuietTabs ? shown.concat(quiet) : shown;
-    list.forEach(function (t) {
+    list.forEach(function (t, i) {
+      if (showQuietTabs && i === shown.length && quiet.length) {  // 非表示のタブを出しているときだけ、境に縦線
+        var sep = el("span", "tab-sep"); sep.setAttribute("aria-hidden", "true"); nav.appendChild(sep);
+      }
       var b = el("button", "tab");
       b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tabKey(t) === currentTab));
