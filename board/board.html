@@ -87,6 +87,7 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 .chip:active { background: var(--active); }
 .chip[aria-pressed="false"] { color: var(--mute); border-color: var(--line2); }
 .chip[aria-pressed="false"] .tag { background: var(--line2); color: var(--mute); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .note { font-size: var(--fs-s); color: var(--err); }
 /* issue に紐付かない開いた PR は、表の行にせず、絞り込みの横に 1 行で出す */
 #loose-prs { display: inline-flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: var(--fs-s); color: var(--mute); }
@@ -421,14 +422,14 @@ td.c-latest span.said { color: var(--mute); }
         <p id="talk-working" role="status" hidden><span class="spin" aria-hidden="true"></span>Writing...</p>
       </section>
       <div class="cmd" id="cmd">
-        <label class="lab" for="msg" id="send-lab">この題材のセッションに送る</label>
+        <label class="sr-only" for="msg" id="send-lab">この題材のセッションに送る</label>
         <div class="row" id="send-row">
           <textarea id="msg" rows="1" placeholder="例: テストを先に直してから push して"></textarea>
           <button type="button" class="btn big" id="send"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>送る</button>
         </div>
         <div class="row" id="draft-actions"></div>
         <p id="result" aria-live="polite"></p>
-        <ul id="outbox" aria-label="配達の様子" hidden></ul>
+        <ul id="outbox" aria-label="送ったものの様子" hidden></ul>
       </div>
       <div class="start-box" id="slots-box" hidden>
         <span class="lab" id="slots-lab">同時に動かす子の数</span>
@@ -1045,7 +1046,7 @@ td.c-latest span.said { color: var(--mute); }
     post("/api/slots", { project: p.project, max: p.value }, leaving).then(function (x) {
       var d = x.doc;
       if (x.status !== 200) { slotsSaid("変えられなかった: " + (d.error || x.status), true); return; }
-      slotsSaid("保存した。配達係が中心へ届ける", false);
+      slotsSaid("保存した。中心に伝えます", false);
     }).catch(function () { slotsSaid("変えられなかった(サーバーにつながらない)", true); })
       .then(function () {
         slotsBusy = false;
@@ -1157,7 +1158,7 @@ td.c-latest span.said { color: var(--mute); }
     var body = { project: r.project, topic: r.topic, text: text };
     post("/api/send", body).then(function (x) {
       var d = x.doc;
-      if (x.status === 200 && d.ok) { showResult("記録した。配達係が届ける"); $("msg").value = ""; }
+      if (x.status === 200 && d.ok) { showResult("送りました"); $("msg").value = ""; }
       else showResult("送れなかった: " + (d.error || x.status), true);
       fetchBoard();
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
@@ -1168,7 +1169,7 @@ td.c-latest span.said { color: var(--mute); }
     post("/api/approve", { project: r.project, topic: r.topic, draft_id: d.draft_id, merge: !!merge }).then(function (x) {
       var res = x.doc;
       if (x.status !== 200) { showResult("承認できなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
-      showResult(res.already ? "この案には答えてあります" : (merge ? "承認して、マージまで頼んだ" : "承認した") + "。配達係が中心へ届ける");
+      showResult(res.already ? "この案には答えてあります" : (merge ? "承認して、マージまで頼みました" : "承認しました"));
       fetchBoard();
     }).catch(function () { showResult("承認できなかった(サーバーにつながらない)", true); btn.disabled = false; });
   }
@@ -1178,7 +1179,7 @@ td.c-latest span.said { color: var(--mute); }
     post("/api/revise", { project: r.project, topic: r.topic, draft_id: d.draft_id, text: why }).then(function (x) {
       var res = x.doc;
       if (x.status !== 200) { showResult("返せなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
-      showResult(res.already ? "この案には答えてあります" : "「直して」と返した。配達係が届ける");
+      showResult(res.already ? "この案には答えてあります" : "「直して」と返しました");
       if (!res.already) $("msg").value = "";
       fetchBoard();
     }).catch(function () { showResult("返せなかった(サーバーにつながらない)", true); btn.disabled = false; });
@@ -1254,7 +1255,7 @@ td.c-latest span.said { color: var(--mute); }
     post("/api/answer", body).then(function (x) {
       var d = x.doc;
       if (x.status !== 200) { st.msg = "答えられなかった: " + (d.error || x.status); st.err = true; return; }
-      showResult(d.already ? "この確認には答えてあります" : (a.kind === "stuck" ? "返事をした" : "確認に答えた") + "。配達係が届ける");
+      showResult(d.already ? "この確認には答えてあります" : (a.kind === "stuck" ? "返事をしました" : "確認に答えました"));
       delete askState[a.ask_id];
       fetchBoard();
     }).catch(function () { st.msg = "答えられなかった(サーバーにつながらない)"; st.err = true; })

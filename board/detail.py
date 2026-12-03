@@ -45,7 +45,7 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
         question = (questions or {}).get(line.get("ask_id")) or line.get("ask_id", "")
         return f"答えた: {question} → {line.get('answer', '')}"
     if kind == "sent":
-        how = {"courier": "配達係で届いた", "tmux": "tmux で届いた"}.get(str(line.get("via")))
+        how = {"courier": "届いた", "tmux": "届いた"}.get(str(line.get("via")))
         tail = how or f"届かなかった: {line.get('error', '')}"
         return f"送った: {line.get('text', '')}({tail})"
     return None
