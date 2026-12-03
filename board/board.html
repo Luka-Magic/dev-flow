@@ -140,6 +140,14 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #hub-open .wt:empty, #hub-open .slots:empty, #hub-open .ctx:empty { display: none; }
 #hub-open .ctx, #hub-open .slots { color: var(--sub); }
 #hub-open .wt { font-weight: 600; color: var(--accent); }
+/* 中心が進めている計画の質問票: 中心の行の横に、返事待ちの印として並べる(押すとその計画の枠が開く) */
+#hub-plans { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+#hub-plans:empty { display: none; }
+#hub-plans .wait { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-s); font-weight: 600; color: var(--accent);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; max-width: 48ch; }
+#hub-plans .wait span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hub-plans .wait:hover { background: var(--hover); }
+#hub-plans .wait:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ses.absent { color: var(--mute); } .ses.starting { color: var(--s-review); }
 #slots-box[hidden] { display: none; }
 #slots-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -422,6 +430,7 @@ td.c-latest span.said { color: var(--mute); }
 <div id="hubline" hidden>
   <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="wt"></span><span class="slots num"></span><span class="ctx num"></span></button>
   <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>中心を始める</span></button>
+  <span id="hub-plans"></span>
   <span class="why" id="hub-why"></span>
 </div>
 <div id="bar2">
@@ -781,7 +790,8 @@ td.c-latest span.said { color: var(--mute); }
   // 表は issue だけ。issue でない題材(中心が進めている計画など)は、絞り込みの横に「Plans」として題だけ並べる
   function issueRows(tab) { return tab.rows.filter(function (r) { return r.issue != null; }); }
   function renderPlans(tab) {
-    var box = $("plans"), plans = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done"; });
+    // 中心が進めている計画(送る先が中心)は、中心の行の横に出すので、ここには並べない
+    var box = $("plans"), plans = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done" && r.send_to !== "hub"; });
     box.textContent = ""; box.hidden = !plans.length;
     if (!plans.length) return;
     box.appendChild(el("span", "", "Plans"));
@@ -947,8 +957,7 @@ td.c-latest span.said { color: var(--mute); }
     var isHub = r.topic === "_hub", canSend = !!r.can_send;
     $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;
     $("send-lab").textContent = isHub || r.send_to === "hub" ? "中心に送る" : "この題材の子に送る";
-    $("msg").placeholder = r.send_to === "hub" ? "この題材は中心が進めています。中心に送ります(Enter で送信、Shift+Enter で改行)"
-      : "例: テストを先に直してから push して(Enter で送信、Shift+Enter で改行)";
+    $("msg").placeholder = r.send_to === "hub" ? "この題材は中心が進めています。中心に送ります" : "例: テストを先に直してから push して";
     $("send").disabled = !canSend; $("msg").disabled = !canSend;
     var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
     $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
@@ -1389,6 +1398,14 @@ td.c-latest span.said { color: var(--mute); }
     open.querySelector(".slots").textContent = h.slots ? h.slots.label : "";
     var hw = h.row.waiting || [];  // 中心の確認(flow ask)などの返事待ち。押すと枠で答えられる
     open.querySelector(".wt").textContent = hw.length ? hw.map(function (w) { return w.label; }).join("、") : "";
+    var hp = $("hub-plans"); hp.textContent = "";
+    tab.rows.filter(function (r) { return r.send_to === "hub" && (r.waiting || []).length; }).forEach(function (r) {
+      var w = r.waiting[0], btn = el("button", "wait");
+      btn.type = "button"; btn.title = r.title + "(押すと開く)";
+      btn.appendChild(icon("bell")); btn.appendChild(el("span", "", w.label.replace(/^返事待ち: /, "") + ": " + r.title));
+      btn.addEventListener("click", function () { openSheet(r.id); });
+      hp.appendChild(btn);
+    });
     var b = $("hub-start");
     b.hidden = !h.start;
     b.disabled = !h.start || !h.start.enabled || !!hubBusy[tab.project];
