@@ -41,3 +41,13 @@ def test_projects_lists_every_settings_file_even_without_a_project_definition(tm
     slots.write(tmp_path, "demo", 2)
 
     assert about.projects(tmp_path) == ["billing", "demo"]
+
+
+def test_tab_order_is_saved_apart_from_projects_and_rejects_bad_names(tmp_path: Path):
+    about.write_order(tmp_path, ["birdlog", "ai_movie"])
+    assert about.read_order(tmp_path) == ["birdlog", "ai_movie"]
+    assert "_board" not in about.projects(tmp_path)
+    with pytest.raises(ValueError):
+        about.write_order(tmp_path, ["a", "a"])
+    with pytest.raises(ValueError):
+        about.write_order(tmp_path, ["../x"])

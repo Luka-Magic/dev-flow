@@ -50,7 +50,28 @@ def projects(root: Path) -> list[str]:
     """設定ファイルのあるプロジェクトの名前(プロジェクトの設定に無いものも含む)。"""
     folder = root / "settings"
     names = sorted(p.stem for p in folder.glob("*.json")) if folder.is_dir() else []
-    return [n for n in names if records.KEY_RE.fullmatch(n)]
+    return [n for n in names if records.KEY_RE.fullmatch(n) and n != BOARD_KEY]
+
+
+BOARD_KEY = "_board"  # board 全体の設定(タブの並び)。プロジェクトの名前とは別
+ORDER_FIELD = "tab_order"
+MAX_ORDER = 200
+
+
+def read_order(root: Path) -> list[str]:
+    value = slots.read_field(root, BOARD_KEY, ORDER_FIELD)
+    return [x for x in value if isinstance(x, str)] if isinstance(value, list) else []
+
+
+def write_order(root: Path, order: object) -> list[str]:
+    """タブの並び(プロジェクトの名前の列)を書く。名前の形が違うもの・重複は受けない。"""
+    if not isinstance(order, list) or len(order) > MAX_ORDER:
+        raise ValueError(f"並びは {MAX_ORDER} 個までの名前の列")
+    names = [x for x in order if isinstance(x, str) and records.KEY_RE.fullmatch(x)]
+    if len(names) != len(order) or len(set(names)) != len(names):
+        raise ValueError("並びに、名前の形が違うものか重複がある")
+    slots.write_field(root, BOARD_KEY, ORDER_FIELD, names)
+    return names
 
 
 def read(root: Path, project: str) -> dict | None:

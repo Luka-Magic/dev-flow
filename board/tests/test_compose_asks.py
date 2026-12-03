@@ -122,3 +122,11 @@ def test_other_tab_is_hidden_unless_shown():
 
     assert (hidden["visibility"], hidden["setting_key"]) == ("hide", "_other")
     assert shown["visibility"] == "show"
+
+
+def test_tabs_follow_the_saved_order_then_names():
+    data = inputs(projects={"a": {"hub": "a_hub", "path": "/w/a"}, "b": {"hub": "b_hub", "path": "/w/b"},
+                            "c": {"hub": "c_hub", "path": "/w/c"}})
+    data["tab_order"] = ["c", "a"]
+
+    assert [t["project"] for t in compose.compose(data)["tabs"] if t["project"]] == ["c", "a", "b"]

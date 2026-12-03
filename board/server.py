@@ -174,7 +174,8 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/revise": self._post_revise, "/api/start": self._post_start,
                         "/api/answer": self._post_answer, "/api/slots": self._post_slots,
                         "/api/about": self._post_about, "/api/compact": self._post_compact,
-                        "/api/tab": self._post_tab, "/api/stop": self._post_stop})
+                        "/api/tab": self._post_tab, "/api/stop": self._post_stop,
+                        "/api/tab-order": self._post_tab_order})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -236,6 +237,14 @@ class Handler(BaseHTTPRequestHandler):
         session = (row or {}).get("session") or {}
         if not (row or {}).get("can_send") or not session.get("tmux"):
             raise HttpError(409, f"このセッションは board から{what}られない(動いていないか、tmux の窓が無い)")
+
+    def _post_tab_order(self) -> None:
+        """タブの並び(ドラッグで並べ替えた順)を設定に書く。"""
+        try:
+            order = about.write_order(self.app.root, self._read_json().get("order"))
+        except ValueError as exc:
+            raise HttpError(400, str(exc)) from exc
+        self._json({"ok": True, "order": order})
 
     def _post_compact(self) -> None:
         """会話を縮める頼み。記録に書き、セッションの手が空いたら配達が窓に /compact を打つ。"""

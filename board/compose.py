@@ -304,8 +304,10 @@ def compose(data: dict) -> dict:
         row["approve"] = approve_state(configured.get(project), alive_names)
         by_project.setdefault(project, []).append(row)
         shown.update(s["session_id"] for s in t.sessions[:1])
-    names = sorted(p for p, rs in by_project.items()
-                   if p != OTHER and (p in configured or any(r["status"] != "done" for r in rs)))
+    order = {name: i for i, name in enumerate(data.get("tab_order") or [])}  # 画面で並べ替えた順。無いものは名前の順で後ろへ
+    names = sorted((p for p, rs in by_project.items()
+                    if p != OTHER and (p in configured or any(r["status"] != "done" for r in rs))),
+                   key=lambda p: (order.get(p, len(order)), p))
     tabs = [{**build_tab(p, by_project[p], tab_notes(p, data)), "about": data.get("about", {}).get(p),
              "loose_prs": sorted(loose.get(p, []), key=lambda x: x["number"]),
              "visibility": data.get("tab_visibility", {}).get(p, "show")} for p in names]
