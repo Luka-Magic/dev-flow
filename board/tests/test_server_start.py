@@ -122,3 +122,15 @@ def test_send_to_hub_row_goes_to_the_hub(make, board_root: Path):
     assert status == 200
     assert app.courier.sent == [("demo_hub", clean_text(outbox.instruction_message("main を取り込んで")))]
     assert records.read(board_root, "demo", "_hub")[-1]["kind"] == "sent"
+
+
+def test_topic_the_hub_runs_itself_can_be_messaged_and_goes_to_the_hub(base: int, app, board_root: Path):
+    import json as _json
+    import records as _records
+    _records.append(board_root, "demo", "demo-plan", {"kind": "step", "stage": "plan"})
+
+    status, _, body = request(base, "POST", "/api/send", {"project": "demo", "topic": "demo-plan", "text": "方式を比べて"})
+
+    assert status == 200 and _json.loads(body)["to"] == "hub"
+    last = _records.read(board_root, "demo", "_hub")[-1]
+    assert last["kind"] == "instruct" and "demo-plan" in last["text"] and last["text"].endswith("方式を比べて")

@@ -214,6 +214,10 @@ class Handler(BaseHTTPRequestHandler):
         row = _find_row(compose.compose(self._inputs()), project, topic)
         if not (row or {}).get("can_send"):
             raise HttpError(409, "この題材のセッションが動いていない")
+        if row.get("send_to") == "hub":  # 中心が進めている題材: 中心へ、題材を添えて送る
+            entry = actions.instruct(self.app.root, project, hub.HUB_KEY, f"題材 {topic}「{row.get('title', '')}」について: {text}")
+            self._written({"ok": True, "queued": entry["deliver_id"], "to": "hub"})
+            return
         entry = actions.instruct(self.app.root, project, topic, text)
         self._written({"ok": True, "queued": entry["deliver_id"]})
 

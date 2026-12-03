@@ -192,6 +192,11 @@ def nest(ordered: list[dict]) -> list[dict]:
     return out
 
 
+def hub_runs(r: dict) -> bool:
+    """中心が自分で進めている題材: issue でなく、子がおらず、終わっていない行(計画の質問票など)。"""
+    return r.get("issue") is None and not r.get("session") and r.get("status") != "done" and not r.get("can_send")
+
+
 def loose_pr(p: dict) -> dict:
     return {"number": p.get("number"), "title": str(p.get("title") or ""), "url": str(p.get("url") or ""),
             "ci": detail.ci_state(p)}
@@ -329,6 +334,8 @@ def compose(data: dict) -> dict:
             tab["hub"] = {**tab["hub"], "slots": view}
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])
+            # 中心が自分で進めている題材(issue でなく、子もいない行)は、中心へ送れる
+            tab["rows"] = [{**r, "can_send": True, "send_to": "hub"} if hub_runs(r) else r for r in tab["rows"]]
     wait = float(data.get("redeliver_wait") or redeliver.WAIT)
     tabs = [{**tab, "rows": [redeliver.mark_stranded(r, tab["hub"], now, wait) for r in tab["rows"]]} for tab in tabs]
     live = [sessions.session_view(s, now) for s in alive]

@@ -923,7 +923,9 @@ td.c-latest span.said { color: var(--mute); }
     // 送る先はその行のセッションだけ(子の行なら子、中心の行なら中心)
     var isHub = r.topic === "_hub", canSend = !!r.can_send;
     $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;
-    $("send-lab").textContent = isHub ? "中心に送る" : "この題材の子に送る";
+    $("send-lab").textContent = isHub || r.send_to === "hub" ? "中心に送る" : "この題材の子に送る";
+    $("msg").placeholder = r.send_to === "hub" ? "この題材は中心が進めています。中心に送ります(Enter で送信、Shift+Enter で改行)"
+      : "例: テストを先に直してから push して(Enter で送信、Shift+Enter で改行)";
     $("send").disabled = !canSend; $("msg").disabled = !canSend;
     var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
     $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
@@ -1196,7 +1198,7 @@ td.c-latest span.said { color: var(--mute); }
     var body = { project: r.project, topic: r.topic, text: text };
     post("/api/send", body).then(function (x) {
       var d = x.doc;
-      if (x.status === 200 && d.ok) { showResult("送りました"); $("msg").value = ""; }
+      if (x.status === 200 && d.ok) { showResult(d.to === "hub" ? "中心に送りました(返事は中心の行に出ます)" : "送りました"); $("msg").value = ""; }
       else showResult("送れなかった: " + (d.error || x.status), true);
       fetchBoard();
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
@@ -1556,6 +1558,12 @@ td.c-latest span.said { color: var(--mute); }
   $("close").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);
   $("send").addEventListener("click", function () { var r = rowOf(openId); if (r) send(r, $("msg").value); });
+  // Enter で送信、Shift+Enter で改行(日本語の変換中の Enter は送らない)
+  $("msg").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (!$("send").disabled) $("send").click();
+  });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !$("others-list").hidden) { closeOthers(); $("others-more").focus(); return; }
     trapTab(e);
