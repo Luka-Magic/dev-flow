@@ -385,6 +385,24 @@ td.c-latest span.said { color: var(--mute); }
   .sh-left.has-page > #focus { min-height: 70dvh; }
   .sh-right { overflow: visible; border-top: 1px solid var(--line); min-width: 0; }
   #history-scroll { max-height: 60vh; }
+  /* スマホ: 上を詰め、枠の見出しと送る欄を画面に留める */
+  #band b { font-size: var(--fs-m, 15px); }
+  .meter .bar { width: 48px; }
+  #about { padding: 10px 16px; }
+  #about-view { gap: 4px 12px; }
+  #about-text { font-size: var(--fs-s); }
+  #slots-box { margin-left: 0; }
+  #bar2 { gap: 8px; }
+  .stage .est { display: none; }  /* 推定の札は場所を取るので、スマホでは出さない */
+  .sh-head { position: sticky; top: 0; z-index: 3; background: var(--panel); padding: 8px 12px; gap: 4px 8px; }
+  .sh-head h2 { font-size: var(--fs-m, 15px); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: 1 1 calc(100% - 96px); }
+  #sh-proj { display: none; }
+  .sh-head .pairs { font-size: var(--fs-s); flex: 1 1 0; min-width: 0; }
+  #compact, #close { min-height: 32px; padding: 0 10px; }
+  #close { order: 2; }
+  #compact { order: 4; margin-left: 0; }
+  #sh-sid, #side-toggle { display: none; }
+  #msg { font-size: 16px; }  /* 16px 未満だと iPhone が入力のたびに拡大する */
 }
 @media (prefers-reduced-motion: no-preference) {
   .meter .fill { transition: transform 0.3s ease-out; }
