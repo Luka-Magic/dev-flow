@@ -206,14 +206,15 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 /* 右の欄(報告の履歴・成果物)は、見出しの右の山形で閉じる。閉じても細い帯が残り、山形で開け直せる */
 .side-body { display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; min-height: 0; }
 /* 報告の履歴は古い順(新しいものが下)。枠に収まらなければ履歴の中だけでスクロールし、成果物は下に残す */
-#history-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#history-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+#history li > span { min-width: 0; overflow-wrap: anywhere; }  /* 長い URL も折り返し、横にはみ出さない */
 .side-body > section:not(#history-scroll) { flex: none; max-height: 40%; overflow-y: auto; }
 .side-head .lab { margin-bottom: 0; }
 #sheet.side-closed #side-toggle .ic { transform: rotate(180deg); }
 #sheet.side-closed .sh-body { grid-template-columns: minmax(0, 1fr) 48px; }
 #sheet.side-closed .sh-right { min-width: 0; padding: 12px 8px; }
 #sheet.side-closed .side-body, #sheet.side-closed .side-head .lab { display: none; }
-.sh-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--right-min), 340px); }
+.sh-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--right-min), 440px); }
 /* 左の列は 1 つのスクロール。今見るものがページ(iframe)のときだけ、iframe が残りの高さを取る */
 .sh-left { display: flex; flex-direction: column; min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
 .sh-left > * { flex: none; }
