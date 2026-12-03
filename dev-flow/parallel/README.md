@@ -6,7 +6,7 @@
 
 ## 用語
 
-- **中心セッション**: リポジトリ本体(main)で動く 1 つのセッション。名前は `<repo>_hub`(例: `myapp_hub`)。子の報告先になる。
+- **中心セッション**: リポジトリ本体(main)で動く 1 つのセッション。名前は `<repo>-hub`(例: `myapp-hub`)。子の報告先になる。
 - **子セッション**: issue ごとの worktree で動くセッション。1 つの issue を計画から PR 案まで進める。
 - **worktree**: `<repo>/.claude/worktrees/<番号>-<slug>` に作る作業ツリー。`.gitignore` と `.dockerignore` で除外してある。置き場所は `PARALLEL_WORKTREE_DIR` で変えられる。
 - **PR 案**: 子が中心に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・計画で選んだ深さ。UI の深さが `detail` か `full` なら、ui-check の質問票の URL も含める。
@@ -26,6 +26,7 @@
 
 - 持ち物: 自分の worktree、ブランチ、ポート、作業用ライブラリだけ。
 - 起動: 中心が `~/bin/<repo>-parallel.sh` で起動する。
+- 起動の追加指示(`PARALLEL_EXTRA`)に深さを書かない。深さは子が issue ごとに質問票で聞く
 - モデル: Opus 5 で動かす(`--model opus[1m]`)。
 - 動き方: dev-flow の手順どおりに進める。計画(先頭 2 問で深さ)、spec、test-review(テストの深さどおり)、ui-check(UI の深さが `detail` か `full` なら)、実装前の説明、red → green、reviewer、push、PR 案を中心へ送る。そのあと CI が green になるまで待つ。
 
@@ -37,14 +38,14 @@
 ~/bin/<repo>-hub.sh
 ```
 
-開いたら `/rename <repo>_hub` で名前を付ける。ラッパーの `PARALLEL_HUB` と `.claude/project-init.json` の `parallel.hub` も同じ名前にする。board の配達係が、この名前へ承認や子の知らせを届けるためである。
+開いたら `/rename <repo>-hub` で名前を付ける。ラッパーの `PARALLEL_HUB` と `.claude/project-init.json` の `parallel.hub` も同じ名前にする。board の配達係が、この名前へ承認や子の知らせを届けるためである。
 
 ### 2. 子を起動する
 
 プロジェクト用のラッパーを `~/bin` に 1 つ置く(例: `~/bin/birdlog-parallel.sh`)。
 
 ```bash
-export PARALLEL_ROOT=~/projects/<repo> PARALLEL_SESSION=<repo> PARALLEL_HUB="<repo>_hub"
+export PARALLEL_ROOT=~/projects/<repo> PARALLEL_SESSION=<repo> PARALLEL_HUB="<repo>-hub"
 export PARALLEL_GRILL_URL="http://<host>:8374/"   # 質問票の URL の根(空なら http://localhost:8787/)
 export PARALLEL_STALL=10                          # 入力待ちが何分続いたら停滞★か
 exec ~/.claude/skills/dev-flow/parallel/parallel.sh "$@"
@@ -116,7 +117,7 @@ UI の深さが `detail` か `full` の issue で、PR 案に ui-check の質問
 2. `gh pr checks <N>` を見る。赤いあいだは子を片付けず、子へ「CI が赤い(要点)。直して push して」と送る。
 3. green を確認してから、子の窓と worktree を片付ける(手順 6)。
 4. マージは人が行う。「マージして」と言われたとき(board の「承認して、マージまで頼む」を含む)だけ、CI が green になってから `gh pr merge` する。
-5. マージ後、他の子へ「`git fetch origin && git rebase origin/main` して」と送り、本番を再ビルドする。DB は先にバックアップし、`create_schema` の追加列を確認する。
+5. マージ後、他の子へ「`git fetch origin && git rebase origin/main` して」と送り、本番を再ビルドする。DB は先にバックアップし、`create_schema` の追加列を確認する。ui-comments の作業ツリー(`.claude/worktrees/ui-comments`)があれば、そこでも `git fetch && git merge origin/main` して画面に取り込む(コメントの画面はその作業ツリーから出しているため。ui-comments スキルの「作業場所」)。
 
 終わり: CI が green で、PR がユーザーに渡った。
 

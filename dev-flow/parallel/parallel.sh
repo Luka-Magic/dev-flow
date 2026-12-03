@@ -11,7 +11,7 @@
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
 #   PARALLEL_ROOT       リポジトリ本体（既定: cwd の git toplevel）
 #   PARALLEL_SESSION    tmux セッション名（既定: ROOT のディレクトリ名）
-#   PARALLEL_HUB        中心セッションの名前（SendMessage の宛先。決まりは <repo>_hub。空なら報告の段落を省く）
+#   PARALLEL_HUB        中心セッションの名前（SendMessage の宛先。決まりは <repo>-hub。空なら報告の段落を省く）
 #   PARALLEL_MODEL      子セッションのモデル（既定 opus[1m]。中心が Fable でも子は Opus）
 #   PARALLEL_GRILL_URL  質問票を出す URL の根（例 http://host:8374/。空なら http://localhost:8787/）
 #   PARALLEL_TEST_CMD   テストの実行方法（既定: scripts/test.sh があればそれ）
