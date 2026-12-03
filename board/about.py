@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import records
 import slots
 
 FIELD = "about"
@@ -43,6 +44,13 @@ def check(doc: object) -> dict:
             raise ValueError(f"リンクは http:// か https:// で始まる URL: {url[:60]}")
         clean.append({"name": (name or urlsplit(url).netloc)[:MAX_NAME], "url": url[:500]})
     return {"text": text, "links": clean}
+
+
+def projects(root: Path) -> list[str]:
+    """設定ファイルのあるプロジェクトの名前(プロジェクトの設定に無いものも含む)。"""
+    folder = root / "settings"
+    names = sorted(p.stem for p in folder.glob("*.json")) if folder.is_dir() else []
+    return [n for n in names if records.KEY_RE.fullmatch(n)]
 
 
 def read(root: Path, project: str) -> dict | None:

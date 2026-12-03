@@ -34,3 +34,10 @@ def test_tab_visibility_defaults_to_show_and_only_takes_show_or_hide(tmp_path: P
     assert about.read_visibility(tmp_path, "demo") == "hide"
     with pytest.raises(ValueError):
         about.write_visibility(tmp_path, "demo", "auto")  # 動いているかで出し分けるのはやめた
+
+
+def test_projects_lists_every_settings_file_even_without_a_project_definition(tmp_path: Path):
+    about.write_visibility(tmp_path, "billing", "hide")
+    slots.write(tmp_path, "demo", 2)
+
+    assert about.projects(tmp_path) == ["billing", "demo"]

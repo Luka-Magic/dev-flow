@@ -269,8 +269,9 @@ class Collector:
             "answer_files": briefs.answer_files(self.diagrams_dir),
             "chats": chats.read_all(self.diagrams_dir, time.time()),
             "slots": counts,
-            "about": {name: doc for name in projects if (doc := about.read(self.root, name)) is not None},
-            "tab_visibility": {name: about.read_visibility(self.root, name) for name in projects},
+            # 概要とタブの表示は、設定ファイルのあるすべてのプロジェクトから読む(設定の無いプロジェクトのタブもあるため)
+            "about": {name: doc for name in about.projects(self.root) if (doc := about.read(self.root, name)) is not None},
+            "tab_visibility": {name: about.read_visibility(self.root, name) for name in about.projects(self.root)},
             # 数が決まっていないプロジェクトだけ、ラッパーで効く数を読む(覚えておくので毎回は呼ばない)
             "slots_default": {name: n for name, c in projects.items()
                               if name not in counts and c.get("wrapper")

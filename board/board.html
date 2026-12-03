@@ -713,7 +713,7 @@ td.c-latest span.said { color: var(--mute); }
       var more = el("button", "tab more", "非表示 " + quiet.length);
       more.type = "button";
       more.setAttribute("aria-pressed", String(showQuietTabs));
-      more.title = showQuietTabs ? "非表示のタブを畳む" : "非表示にしたタブを出す(タブを右クリックで Show / Hide)";
+      more.title = showQuietTabs ? "非表示のタブを畳む" : "非表示にしたタブを出す(タブを右クリックで切り替え)";
       more.addEventListener("click", function () {
         showQuietTabs = !showQuietTabs;
         try { localStorage.setItem("board.quietTabs", showQuietTabs ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
@@ -1479,11 +1479,11 @@ td.c-latest span.said { color: var(--mute); }
   });
   $("about-edit").addEventListener("click", function () { aboutOpen(true); });
   // ---------------------------------------------------------------- タブの右クリックのメニュー
-  var VIS_WORDS = [["show", "Show"], ["hide", "Hide(「ほか」に入れる)"]];
   function closeTabMenu() { $("tab-menu").hidden = true; }
   function menuItem(menu, text, mark, enabled, onPick, title) {
     var b = el("button", ""); b.type = "button"; b.setAttribute("role", "menuitem");
-    b.appendChild(el("span", "mark", mark || "")); b.appendChild(el("span", "", text));
+    if (mark) b.appendChild(el("span", "mark", mark));
+    b.appendChild(el("span", "", text));
     if (title) b.title = title;
     b.disabled = !enabled;
     b.addEventListener("click", function () { closeTabMenu(); onPick(); });
@@ -1492,9 +1492,9 @@ td.c-latest span.said { color: var(--mute); }
   function openTabMenu(t, x, y) {
     var menu = $("tab-menu"); menu.textContent = "";
     menu.appendChild(el("div", "head", t.label));
-    VIS_WORDS.forEach(function (v) {
-      menuItem(menu, v[1], (t.visibility === "hide" ? "hide" : "show") === v[0] ? "✓" : "", !!t.project, function () { setVisibility(t, v[0]); });
-    });
+    var hidden = t.visibility === "hide";  // 非表示にする / 表示する の 1 項目だけ
+    menuItem(menu, hidden ? "表示する" : "非表示にする", "", !!t.project, function () { setVisibility(t, hidden ? "show" : "hide"); },
+      t.project ? "" : "「その他」は非表示にできない");
     var h = t.hub;
     if (h) {
       menu.appendChild(el("div", "sep"));
