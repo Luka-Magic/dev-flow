@@ -104,9 +104,16 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #about-text:empty { display: none; }
 #about-links { display: inline-flex; gap: 12px; flex-wrap: wrap; }
 #about-links a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
-#about-view .vis { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
-.vis-lab { font-size: var(--fs-s); color: var(--mute); margin-right: 4px; }
-.vis .btn[aria-pressed="true"] { background: var(--raised, color-mix(in srgb, var(--text) 12%, transparent)); color: var(--text); border-color: var(--text); }
+/* タブの右クリックのメニュー: タブの表示と、中心の開始・停止 */
+#tab-menu { position: fixed; z-index: 50; min-width: 200px; background: var(--panel); border: 1px solid var(--field-line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .35); padding: 4px; display: flex; flex-direction: column; }
+#tab-menu[hidden] { display: none; }
+#tab-menu button { all: unset; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: var(--fs-s); color: var(--text); display: flex; gap: 8px; align-items: center; }
+#tab-menu button:hover, #tab-menu button:focus-visible { background: var(--hover); }
+#tab-menu button[disabled] { color: var(--mute); cursor: default; background: none; }
+#tab-menu .mark { width: 1em; color: var(--accent); }
+#tab-menu .sep { height: 1px; background: var(--line); margin: 4px 0; }
+#tab-menu .head { padding: 6px 12px 2px; font-size: var(--fs-s); color: var(--mute); }
 #about-form { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
 #about-form textarea { background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); line-height: 1.5; resize: vertical; }
 #about-form .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -378,11 +385,9 @@ td.c-latest span.said { color: var(--mute); }
   <span class="right"><span id="updated" class="num"></span></span>
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
+<div id="tab-menu" role="menu" hidden></div>
 <section id="about" aria-label="プロジェクトの概要" hidden>
-  <div id="about-view"><p id="about-text"></p><span id="about-links"></span><button type="button" class="btn small" id="about-edit">概要を書く</button>
-    <span class="vis" role="group" aria-label="タブの表示" title="Auto: 中心か子が動いているときだけタブに出す / Show: いつも出す / Hide: 「ほか」に入れる">
-      <span class="vis-lab">Tab</span><button type="button" class="btn small" data-vis="auto">Auto</button><button type="button" class="btn small" data-vis="show">Show</button><button type="button" class="btn small" data-vis="hide">Hide</button>
-    </span></div>
+  <div id="about-view"><p id="about-text"></p><span id="about-links"></span><button type="button" class="btn small" id="about-edit">概要を書く</button></div>
   <form id="about-form" hidden>
     <label class="lab" for="about-in">説明(2 行ほど)</label>
     <textarea id="about-in" rows="2" maxlength="300"></textarea>
@@ -707,6 +712,8 @@ td.c-latest span.said { color: var(--mute); }
       b.appendChild(el("span", "", t.label));
       if (quiet.indexOf(t) >= 0) b.classList.add("quiet");
       b.addEventListener("click", function () { currentTab = tabKey(t); scrolledTab = null; render(); });
+      b.addEventListener("contextmenu", function (e) { e.preventDefault(); openTabMenu(t, e.clientX, e.clientY); });
+      b.title = "右クリックで、タブの表示と中心の開始・停止";
       nav.appendChild(b);
     });
     if (quiet.length) {
@@ -1332,9 +1339,6 @@ td.c-latest span.said { color: var(--mute); }
       links.appendChild(x);
     });
     $("about-edit").textContent = a.text || (a.links || []).length ? "概要を直す" : "概要を書く";
-    Array.prototype.forEach.call(document.querySelectorAll("#about-view .vis .btn"), function (b) {
-      b.setAttribute("aria-pressed", String(b.dataset.vis === (tab.visibility || "auto")));
-    });
   }
   function aboutOpen(open) {
     aboutEditing = open;
@@ -1476,14 +1480,62 @@ td.c-latest span.said { color: var(--mute); }
     if (id === "talk-box") { var nb = el("span", "tag new-talk", "New reply"); nb.id = "talk-new"; nb.hidden = true; head.insertBefore(nb, btn); }
   });
   $("about-edit").addEventListener("click", function () { aboutOpen(true); });
-  Array.prototype.forEach.call(document.querySelectorAll("#about-view .vis .btn"), function (b) {
-    b.addEventListener("click", function () {
-      var tab = tabOf(currentTab); if (!tab) return;
-      post("/api/tab", { project: tab.project, visibility: b.dataset.vis }).then(function (x) {
-        if (x.status === 200 && x.doc.ok) { tab.visibility = x.doc.visibility; renderAbout(tab); renderTabs(); }
-      });
+  // ---------------------------------------------------------------- タブの右クリックのメニュー
+  var VIS_WORDS = [["auto", "Auto(動いているときだけ出す)"], ["show", "Show(いつも出す)"], ["hide", "Hide(「ほか」に入れる)"]];
+  function closeTabMenu() { $("tab-menu").hidden = true; }
+  function menuItem(menu, text, mark, enabled, onPick, title) {
+    var b = el("button", ""); b.type = "button"; b.setAttribute("role", "menuitem");
+    b.appendChild(el("span", "mark", mark || "")); b.appendChild(el("span", "", text));
+    if (title) b.title = title;
+    b.disabled = !enabled;
+    b.addEventListener("click", function () { closeTabMenu(); onPick(); });
+    menu.appendChild(b);
+  }
+  function openTabMenu(t, x, y) {
+    var menu = $("tab-menu"); menu.textContent = "";
+    menu.appendChild(el("div", "head", t.label));
+    VIS_WORDS.forEach(function (v) {
+      menuItem(menu, v[1], (t.visibility || "auto") === v[0] ? "✓" : "", !!t.project, function () { setVisibility(t, v[0]); });
     });
-  });
+    var h = t.hub;
+    if (h) {
+      menu.appendChild(el("div", "sep"));
+      if (h.start) {
+        menuItem(menu, "中心を始める", "", !!h.start.enabled && !hubBusy[t.project], function () {
+          currentTab = tabKey(t); render(); startHub();
+        }, h.start.reason || "");
+      }
+      var live = h.row && h.row.session;
+      if (live) {
+        var inTmux = !!live.tmux;
+        menuItem(menu, "中心を止める", "", inTmux, function () { stopHub(t); },
+          inTmux ? "手が空いたら /exit で終える(会話は残る)" : "tmux の外で動いているので、board からは止められない");
+      }
+    }
+    menu.hidden = false;
+    var r = menu.getBoundingClientRect();
+    menu.style.left = Math.min(x, innerWidth - r.width - 8) + "px";
+    menu.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
+    var first = menu.querySelector("button:not([disabled])"); if (first) first.focus();
+  }
+  function setVisibility(t, value) {
+    post("/api/tab", { project: t.project, visibility: value }).then(function (x) {
+      if (x.status === 200 && x.doc.ok) { t.visibility = x.doc.visibility; renderTabs(); }
+      else $("hub-why").textContent = "タブの表示を変えられなかった: " + (x.doc.error || x.status);
+    }).catch(function () { $("hub-why").textContent = "タブの表示を変えられなかった(サーバーにつながらない)"; });
+  }
+  function stopHub(t) {
+    currentTab = tabKey(t); render();
+    $("hub-why").textContent = "中心を止めるよう頼んでいます";
+    post("/api/stop", { project: t.project }).then(function (x) {
+      $("hub-why").textContent = x.status === 200 && x.doc.ok ? "中心を止めるよう頼みました。手が空いたら終わります"
+        : "止められなかった: " + (x.doc.error || x.status);
+      fetchBoard();
+    }).catch(function () { $("hub-why").textContent = "止められなかった(サーバーにつながらない)"; });
+  }
+  document.addEventListener("click", function (e) { if (!$("tab-menu").contains(e.target)) closeTabMenu(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeTabMenu(); });
+  window.addEventListener("blur", closeTabMenu);
   $("about-cancel").addEventListener("click", function () { aboutOpen(false); });
   $("about-form").addEventListener("submit", function (e) {
     e.preventDefault();

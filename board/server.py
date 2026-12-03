@@ -174,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/revise": self._post_revise, "/api/start": self._post_start,
                         "/api/answer": self._post_answer, "/api/slots": self._post_slots,
                         "/api/about": self._post_about, "/api/compact": self._post_compact,
-                        "/api/tab": self._post_tab})
+                        "/api/tab": self._post_tab, "/api/stop": self._post_stop})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -227,14 +227,24 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(400, str(exc)) from exc
         self._json({"ok": True, "visibility": value})
 
-    def _post_compact(self) -> None:
-        """会話を縮める頼み。記録に書き、セッションの手が空いたら配達が窓に /compact を打つ。"""
-        project, topic = _keys(self._read_json())
+    def _tmux_row(self, project: str, topic: str, what: str) -> None:
         row = _find_row(compose.compose(self._inputs()), project, topic)
         session = (row or {}).get("session") or {}
         if not (row or {}).get("can_send") or not session.get("tmux"):
-            raise HttpError(409, "このセッションは board から縮められない(動いていないか、tmux の窓が無い)")
+            raise HttpError(409, f"このセッションは board から{what}られない(動いていないか、tmux の窓が無い)")
+
+    def _post_compact(self) -> None:
+        """会話を縮める頼み。記録に書き、セッションの手が空いたら配達が窓に /compact を打つ。"""
+        project, topic = _keys(self._read_json())
+        self._tmux_row(project, topic, "縮め")
         entry = actions.compact(self.app.root, project, topic)
+        self._written({"ok": True, "queued": entry["deliver_id"]})
+
+    def _post_stop(self) -> None:
+        """中心を終える頼み。記録に書き、中心の手が空いたら配達が窓に /exit を打つ(会話は残る)。"""
+        project = records.check_key(self._read_json().get("project"), "プロジェクト名")
+        self._tmux_row(project, hub.HUB_KEY, "止め")
+        entry = actions.stop(self.app.root, project, hub.HUB_KEY)
         self._written({"ok": True, "queued": entry["deliver_id"]})
 
     def _draft_id(self, doc: dict) -> str:

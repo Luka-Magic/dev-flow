@@ -136,3 +136,11 @@ def test_compact_waits_until_the_session_is_idle_and_goes_by_tmux_only():
     assert _due(_data([line], child_status="busy")) == []  # 作業中は打たない
     [item] = outbox.due(compose.compose(_data([line])))
     assert (item["kind"], item["text"], item["tmux_only"]) == ("compact", "/compact", True)
+
+
+def test_stop_types_exit_by_tmux_once_the_session_is_idle():
+    line = {"ts": _ts(NOW - 5), "kind": "stop", "deliver_id": "x-1"}
+
+    assert _due(_data([line], child_status="busy")) == []
+    [item] = outbox.due(compose.compose(_data([line])))
+    assert (item["kind"], item["text"], item["tmux_only"]) == ("stop", "/exit", True)

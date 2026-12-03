@@ -43,6 +43,12 @@ def compact(root: Path, project: str, topic: str) -> dict:
     return records.append(root, project, topic, {"kind": "compact", "deliver_id": new_id("c")})
 
 
+def stop(root: Path, project: str, topic: str) -> dict:
+    """セッションを終える(/exit)頼みを 1 件、記録に足す。届けるのは配達で、手が空いたときに tmux で打つ。"""
+    _check(project, topic)
+    return records.append(root, project, topic, {"kind": "stop", "deliver_id": new_id("x")})
+
+
 def _draft(lines: list[dict], draft_id: str) -> dict:
     draft = next((x for x in reversed(lines) if x.get("kind") in DRAFT_KINDS and x.get("draft_id") == draft_id), None)
     if draft is None:
