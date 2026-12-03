@@ -213,6 +213,8 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .btn.primary:active:not(:disabled) { background: var(--accent-press); border-color: var(--accent-press); }
 .btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
 .btn:disabled, .btn.primary:disabled { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; }
+#sh-sid { font-family: var(--mono); font-size: 11px; color: var(--mute); user-select: all; }
+#sh-sid:empty { display: none; }
 #compact { margin-left: auto; }
 #compact[hidden] { display: none; }
 #close { margin-left: auto; }
@@ -439,6 +441,7 @@ td.c-latest span.said { color: var(--mute); }
     <span id="sh-proj"></span>
     <h2 id="sh-title"></h2>
     <dl class="pairs" id="sh-meta"></dl>
+    <span id="sh-sid" class="num" title="セッション ID(押すと選択されるので、コピーできる)"></span>
     <button type="button" class="btn" id="compact" hidden title="セッションの会話を縮める(/compact)。作業中なら、手が空いてから打つ">Compact</button>
     <button type="button" class="btn" id="close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>閉じる</button>
   </div>
@@ -902,6 +905,7 @@ td.c-latest span.said { color: var(--mute); }
     cb.textContent = compacting ? "Compact (waiting)" : "Compact";
     cb.title = !inTmux ? "このセッションは tmux の外で動いているので、board からは縮められない"
       : "セッションの会話を縮める(/compact)。作業中なら、手が空いてから打つ";
+    $("sh-sid").textContent = r.session && r.session.session_id ? r.session.session_id : "";
     var dl = $("sh-meta");
     dl.textContent = "";
     pairs.forEach(function (p) {
