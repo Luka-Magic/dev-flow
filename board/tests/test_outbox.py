@@ -130,6 +130,33 @@ def test_after_many_failures_it_gives_up_and_says_so():
     assert [(o["state"], o["label"]) for o in row["outbox"]] == [("gave_up", "指示: 何度送っても届かなかった(x)")]
 
 
+def test_given_up_item_disappears_once_a_later_delivery_gets_through():
+    tries = [sent("i-1", delivered=False, at=NOW - 4000 + i) for i in range(outbox.MAX_TRIES)]
+    later_ok = [instruct(key="i-2", at=NOW - 100), sent("i-2", delivered=True, at=NOW - 90)]
+
+    row = find_row(compose.compose(_data([instruct(at=NOW - 5000), *tries, *later_ok])), "demo", "7")
+
+    assert row["outbox"] == []
+
+
+def test_given_up_item_stays_when_the_later_success_went_to_another_destination():
+    tries = [sent("i-1", delivered=False, at=NOW - 4000 + i) for i in range(outbox.MAX_TRIES)]
+    hub_ok = sent("notice:x", delivered=True, at=NOW - 90, to="hub")
+
+    row = find_row(compose.compose(_data([instruct(at=NOW - 5000), *tries, hub_ok])), "demo", "7")
+
+    assert [o["state"] for o in row["outbox"]] == ["gave_up"]
+
+
+def test_given_up_item_stays_when_the_only_success_was_before_it_failed():
+    earlier_ok = [instruct(key="i-0", at=NOW - 6000), sent("i-0", delivered=True, at=NOW - 5900)]
+    tries = [sent("i-1", delivered=False, at=NOW - 4000 + i) for i in range(outbox.MAX_TRIES)]
+
+    row = find_row(compose.compose(_data([*earlier_ok, instruct(at=NOW - 5000), *tries])), "demo", "7")
+
+    assert [o["state"] for o in row["outbox"]] == ["gave_up"]
+
+
 def test_compact_waits_until_the_session_is_idle_and_goes_by_tmux_only():
     line = {"ts": _ts(NOW - 5), "kind": "compact", "deliver_id": "c-1"}
 

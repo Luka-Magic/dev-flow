@@ -154,7 +154,26 @@ def items(lines: list[dict], found: list[dict], project: str | None, topic: str,
         it["last_try"] = (last.get("sent_at") if isinstance((last or {}).get("sent_at"), (int, float))
                           else confirms.record_epoch(last) if last else None)
         it["error"] = last.get("error") if last and not last.get("delivered") else None
-    return [it for it in out if not it["delivered"]]
+    return [it for it in out if not it["delivered"] and not _superseded(it, _last_success(lines, it["to"]))]
+
+
+def _sent_epoch(x: dict) -> float | None:
+    return x["sent_at"] if isinstance(x.get("sent_at"), (int, float)) else confirms.record_epoch(x)
+
+
+def _last_success(lines: list[dict], to: str) -> float | None:
+    """この題材で、同じ宛先(session / hub)へ最後に届いた時刻。asker は相手が確認ごとに違うので数えない。"""
+    if to == "asker":
+        return None
+    times = [t for t in (_sent_epoch(x) for x in lines
+                         if x.get("kind") == "sent" and x.get("delivered") and x.get("to") == to) if t is not None]
+    return max(times, default=None)
+
+
+def _superseded(it: dict, last_ok: float | None) -> bool:
+    """諦めたものでも、そのあとこの題材で同じ宛先へ別のものが届いていれば、もう画面に出さない(届く道は戻っている)。"""
+    return (it["tries"] >= MAX_TRIES and last_ok is not None and it["last_try"] is not None
+            and last_ok > it["last_try"])
 
 
 def _target(s: dict | None) -> dict | None:
