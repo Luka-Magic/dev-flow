@@ -89,3 +89,14 @@ def test_hub_window_without_a_session_is_starting_and_says_when_a_confirm_waits(
     assert (waiting["label"], waiting["start"]["enabled"]) == ("Waiting for you", False)
     assert "tmux attach -t demo" in waiting["note"]
     assert (booting["label"], booting["start"]["enabled"]) == ("Starting", False)
+
+
+def test_two_hubs_with_the_same_name_pick_the_one_in_tmux_and_say_so():
+    outside = {**session("demo_hub", "/work/demo", sid="sid-a"), "tmux": None, "pid": 5001}
+    in_tmux = {**session("demo_hub", "/work/demo", sid="sid-a"), "tmux": "demo:@5.%5", "pid": 5002}
+    data = inputs(projects={"demo": PROJECT}, sessions=[outside, in_tmux])
+
+    hub = _hub(compose.compose(data))
+
+    assert hub["row"]["session"]["tmux"] == "%5"
+    assert "2 つ動いて" in hub["note"]

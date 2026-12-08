@@ -29,10 +29,26 @@ def hub_command(conf: dict) -> list[str] | None:
     return [str(script)] if isinstance(script, str) and script else None
 
 
-def find_hub_session(name: str | None, alive: list[dict]) -> dict | None:
+def hub_sessions(name: str | None, alive: list[dict]) -> list[dict]:
+    """名前が中心と同じ、動いているセッション。tmux の窓にいるものを先に(配達係が名前で決められないとき、tmux で届けられる)。"""
     if not name:
+        return []
+    same = [s for s in alive if s.get("name") == name]
+    return sorted(same, key=lambda s: sessions.tmux_target(s.get("tmux")) is None)
+
+
+def find_hub_session(name: str | None, alive: list[dict]) -> dict | None:
+    found = hub_sessions(name, alive)
+    return found[0] if found else None
+
+
+def duplicate_note(name: str | None, alive: list[dict]) -> str | None:
+    """同じ名前の中心が 2 つ以上動いていると、配達係は宛先を決められない。"""
+    count = len(hub_sessions(name, alive))
+    if count < 2:
         return None
-    return next((s for s in alive if s.get("name") == name), None)
+    return (f"「{name}」という名前のセッションが {count} つ動いています。送るのは tmux の窓 hub にいるほうだけです。"
+            "要らないほうは /exit で閉じてください")
 
 
 def is_starting(data: dict, project: str, now: float) -> bool:
@@ -84,7 +100,8 @@ def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row:
     session = tmux_session(project, conf)
     return {
         "note": (f"中心の窓で確認が出ています(tmux attach -t {session} の窓 {HUB_WINDOW})。答えると始まります" if waiting_confirm
-                 else root_note(project, conf, name, alive, data.get("projects", {})) if view is None else None),
+                 else root_note(project, conf, name, alive, data.get("projects", {})) if view is None
+                 else duplicate_note(name, alive)),
         "name": name,
         "state": state,
         "label": label,
