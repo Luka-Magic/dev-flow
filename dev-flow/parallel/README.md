@@ -26,8 +26,9 @@
 
 - 持ち物: 自分の worktree、ブランチ、ポート、作業用ライブラリだけ。
 - 起動: 中心が `~/bin/<repo>-parallel.sh` で起動する。
+- 軽い起動: 子は MCP を読まず(`--strict-mcp-config`)、要らないプラグインを切り(`child-settings.json`)、Artifact 系と Workflow のツールを外して起動する。毎回の読み直しが約 1 万トークン減る(2026-12-09 の実測で 47k → 36k)。子に MCP が要る題材だけ `PARALLEL_LEAN=0` にする。
 - 起動の追加指示(`PARALLEL_EXTRA`)に深さを書かない。深さは子が issue ごとに質問票で聞く
-- モデル: Opus 5 で動かす(`--model opus[1m]`)。
+- モデル: Opus 5 で動かす(`--model opus[1m]`)。計画・質問票・レビューは Opus で、実装(手順 7)だけは Sonnet のサブエージェントに任せる。
 - 動き方: dev-flow の手順どおりに進める。計画(先頭 2 問で深さ)、spec、test-review(テストの深さどおり)、ui-check(UI の深さが `detail` か `full` なら)、実装前の説明、red → green、reviewer、push、PR 案を中心へ送る。そのあと CI が green になるまで待つ。
 
 ## 手順

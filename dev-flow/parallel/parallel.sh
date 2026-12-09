@@ -22,6 +22,10 @@
 #   PARALLEL_BOARD      GitHub Projects の "owner/番号"（--status で Todo の候補を出すのに使う）
 #   PARALLEL_WORKTREE_DIR 作業ツリーの置き場所（既定 ROOT/.claude/worktrees。ROOT/scripts/worktree.sh があり未設定なら従来どおり隣）
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
+#   PARALLEL_LEAN       1（既定）なら子を軽く起動する: MCP を読まない・下の設定で要らないプラグインを切る・下のツールを外す。0 で素の起動
+#   PARALLEL_CHILD_SETTINGS 子に --settings で渡す設定（既定: この隣の child-settings.json。要らないプラグインの enabledPlugins: false）
+#   PARALLEL_CHILD_DISALLOW 子から外すツール（カンマ区切り。既定 Artifact 系と Workflow。
+#                       MCP を切ると claude-artifacts の代わりに組み込みの Artifact（定義が大きい）が出るため）
 #
 # 子には PARALLEL_ROLE=child と PARALLEL_HUB が環境変数で渡る（.claude/hooks が役割判定と報告先に使う）。
 #
@@ -51,6 +55,17 @@ if [[ -f "$SLOTS_FILE" ]]; then
 fi
 BOARD="${PARALLEL_BOARD:-}"
 export PARALLEL_STALL="${PARALLEL_STALL:-10}"
+LEAN="${PARALLEL_LEAN:-1}"
+CHILD_SETTINGS="${PARALLEL_CHILD_SETTINGS:-$HERE/child-settings.json}"
+CHILD_DISALLOW="${PARALLEL_CHILD_DISALLOW:-Artifact,ArtifactComments,ArtifactData,ArtifactCheck,Workflow}"
+lean_flags=""
+if [[ "$LEAN" == 1 ]]; then
+  # 子の毎回の読み直しを減らす。
+  # --disallowedTools は後ろの引数を飲み込むので、起動行では必ず --model より前に置く
+  [[ -f "$CHILD_SETTINGS" ]] || { echo "子の設定が見つかりません: $CHILD_SETTINGS（PARALLEL_LEAN=0 で素の起動）" >&2; exit 1; }
+  lean_flags="--strict-mcp-config --settings $(printf '%q' "$CHILD_SETTINGS")"
+  [[ -n "$CHILD_DISALLOW" ]] && lean_flags="$lean_flags --disallowedTools $(printf '%q' "$CHILD_DISALLOW")"
+fi
 DRY=false; FORCE=false
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
@@ -214,7 +229,7 @@ for arg in "$@"; do
 
   agent_flag=""; gen=prompt_for
   [[ -f "$ROOT/.claude/agents/$AGENT.md" ]] && { agent_flag="--agent $AGENT"; gen=kickoff_for; }
-  launch="PARALLEL_ROLE=child PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag --model \"$MODEL\""
+  launch="PARALLEL_ROLE=child PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag $lean_flags --model \"$MODEL\""
 
   if $DRY; then
     echo "  + tmux 窓 '$win' で $launch を起動"
