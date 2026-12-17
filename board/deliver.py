@@ -68,7 +68,7 @@ def resolve_model(explicit: object = None, conf: dict | None = None) -> str:
 
 def clean_text(text: str) -> str:
     """1 行にして長さを抑える(改行は tmux では送信の Enter になってしまうため)。
-    制御文字(ESC・Ctrl-C など)は外す(子の書いた文が中心の窓の端末を操作しないように)。"""
+    制御文字(ESC・Ctrl-C など)は外す(子の書いた文が hub の窓の端末を操作しないように)。"""
     kept = "".join(c if c.isspace() or unicodedata.category(c) != "Cc" else "" for c in str(text))
     line = " ".join(kept.split())
     if not line:

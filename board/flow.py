@@ -13,7 +13,7 @@
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
   プロジェクト … BOARD_PROJECT → git の共通ディレクトリ(worktree でも本体)の親フォルダ名
   題材         … BOARD_TOPIC → ブランチ名の #N → worktree のフォルダ名の先頭の番号 → ブランチ名
-                 (本体のフォルダ(中心)で --topic が無ければ中心の行 _hub。ブランチ名の main を題材にしない)
+                 (本体のフォルダ(hub)で --topic が無ければ hub の行 _hub。ブランチ名の main を題材にしない)
 置き場所は BOARD_ROOT(既定 ~/.agent/devflow)。
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ MAX_TEXT = 500
 MAX_DRAFT_BYTES = 200_000
 ISSUE_IN_BRANCH_RE = re.compile(r"#(\d{1,6})(?!\d)")
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
-HUB_TOPIC = "_hub"  # hub.HUB_KEY と同じ(中心の記録)
+HUB_TOPIC = "_hub"  # hub.HUB_KEY と同じ(hub の記録)
 MAX_OPTIONS = 8
 
 
@@ -80,7 +80,7 @@ def detect_topic(cwd: Path, env: dict[str, str]) -> tuple[str, int | None]:
 
 
 def in_main_folder(cwd: Path) -> bool:
-    """本体のフォルダ(worktree でない)か。中心はここで動く。"""
+    """本体のフォルダ(worktree でない)か。hub はここで動く。"""
     git_dir = _git(cwd, "rev-parse", "--path-format=absolute", "--git-dir")
     common = _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
     return bool(git_dir) and git_dir == common

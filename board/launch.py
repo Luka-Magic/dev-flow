@@ -1,4 +1,4 @@
-"""起動係: 「中心を始める」だけ(子を始めるのは中心。board からは始めない)。
+"""起動係: 「hub を始める」だけ(子を始めるのは hub。board からは始めない)。
 
 判定は /api/board と同じ合成の結果で行い、起動するのは設定と自動検出で決まった起動スクリプトだけ。
 押した直後の二重押しを断り、確かに失敗したときだけ押し直せるようにする。
@@ -34,13 +34,13 @@ def _release(app: App, key: tuple) -> None:
 
 
 def start_hub(app: App, project: str, conf: dict, board: dict) -> dict:
-    """中心を始めて、結果(と tmux の窓を開くコマンド)を返す。断るときは Refused。"""
+    """hub を始めて、結果(と tmux の窓を開くコマンド)を返す。断るときは Refused。"""
     if app.launcher is None:
         raise Refused(409, "この board では起動できない")
     tab = next((t for t in board.get("tabs", []) if t.get("project") == project), None)
     view = (tab or {}).get("hub")
     if view is None or view["start"] is None:
-        raise Refused(409, "中心は動いている")
+        raise Refused(409, "hub は動いている")
     if not view["start"]["enabled"]:
         raise Refused(409, view["start"]["reason"] or "始められない")
     plan = start.hub_plan(project, conf)

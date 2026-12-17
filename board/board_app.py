@@ -22,10 +22,10 @@ class App:
     grill_url: str = DEFAULT_GRILL_URL
     allowed_hosts: frozenset[str] = field(default_factory=frozenset)
     ui_comments_port: int | None = None  # ui-comments の専用サーバー。None なら差し込みも中継もしない
-    launcher: Any = None            # start.TmuxLauncher(テストと見本では偽物)。None なら中心を始められない
+    launcher: Any = None            # start.TmuxLauncher(テストと見本では偽物)。None なら hub を始められない
     starting: dict = field(default_factory=dict)  # {(project, "hub"): 押した時刻}。二重に始めない
     start_lock: threading.Lock = field(default_factory=threading.Lock)
-    auto_send: bool = True          # 自動の送り(届け直し・空きの知らせ・子 → 中心の知らせ)をするか
+    auto_send: bool = True          # 自動の送り(届け直し・空きの知らせ・子 → hub の知らせ)をするか
     redeliver_wait: float = redeliver.WAIT  # 回答のあと、これだけ動かなければ届け直す(秒)
     courier_lock: threading.Lock = field(default_factory=threading.Lock)
     unrecorded: set = field(default_factory=set)  # 送ったが記録に書けなかったキー(このプロセスのあいだ送り直さない)

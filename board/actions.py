@@ -61,7 +61,7 @@ def _replied(lines: list[dict], draft_id: str) -> dict | None:
 
 
 def approve(root: Path, project: str, topic: str, draft_id: str, merge: bool = False) -> dict:
-    """案を承認する(中心へ届ける)。2 回押しても 1 回分。"""
+    """案を承認する(hub へ届ける)。2 回押しても 1 回分。"""
     _check(project, topic)
     with _LOCK:
         lines = records.read(root, project, topic)
@@ -136,7 +136,7 @@ def answer(root: Path, project: str, topic: str, ask_id: str, choice: object, te
 
 
 def set_slots(root: Path, project: str, count: int, hub_key: str) -> dict:
-    """同時に動かす子の数: 設定ファイルに書き(parallel.sh が読む)、記録に残す(中心へは配達係が届ける)。"""
+    """同時に動かす子の数: 設定ファイルに書き(parallel.sh が読む)、記録に残す(hub へは配達係が届ける)。"""
     slots.write(root, project, count)
     records.append(root, project, hub_key, {"kind": "slots", "max": count, "by": "board", "deliver_id": new_id("c")})
     return {"ok": True, "max": count}

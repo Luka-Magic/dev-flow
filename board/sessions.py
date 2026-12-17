@@ -105,7 +105,7 @@ def _under(path: PurePosixPath, base: PurePosixPath) -> PurePosixPath | None:
 
 
 def locate(cwd: str, projects: dict[str, dict]) -> tuple[str, str | None, int | None] | None:
-    """作業フォルダから (プロジェクト, 題材のキー, issue 番号)。本体そのものなら題材は None(中心)。"""
+    """作業フォルダから (プロジェクト, 題材のキー, issue 番号)。本体そのものなら題材は None(hub)。"""
     if not cwd:
         return None
     path = PurePosixPath(cwd)

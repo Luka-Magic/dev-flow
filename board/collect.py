@@ -213,7 +213,7 @@ class Collector:
         return out
 
     def hub_panes(self, projects: dict[str, dict]) -> dict[str, str]:
-        """中心の tmux の窓の表示(窓があるときだけ)。起動したのにまだセッションが無い(確認で止まっている)のを見分ける。"""
+        """hub の tmux の窓の表示(窓があるときだけ)。起動したのにまだセッションが無い(確認で止まっている)のを見分ける。"""
         if not self.pane_reader:
             return {}
         out = {}

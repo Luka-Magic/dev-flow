@@ -9,9 +9,9 @@
 |---|---|---|
 | `PreToolUse` フック | 実行の前に止める。全員: main への push、ホストでのテスト実行、attribution 行、承認済みテストケースの書き換え、この仕組み自体の書き換え。子だけ: issue・PR・ボードへの書き込み(`gh` も `curl` 経由も)、作業ツリーの外の編集、worktree と tmux の操作、回答ファイルの捏造 | `<repo>/.claude/settings.json` と `.claude/hooks/guard.py` |
 | `PostToolUse` フック | 実行のあとに `git status` を見る。保護パスと承認済みテストケースが変わっていたら `git checkout HEAD --` で戻す。シェル経由で `PreToolUse` をすり抜けた変更の担保である | `.claude/hooks/post-guard.py` |
-| `SessionStart` フック | 役割(中心 / 子)ごとの決めごとを、セッションの開始時に流し込む | `.claude/hooks/session-start.py` |
+| `SessionStart` フック | 役割(hub / 子)ごとの決めごとを、セッションの開始時に流し込む | `.claude/hooks/session-start.py` |
 | agent 定義と `--agent` | 子の手順を system prompt の側に固定し、モデルを Opus にする。起動プロンプトには変数(作業ツリー、issue、報告先)だけを渡す | `.claude/agents/issue-worker.md`、`hub.md` |
-| `check-pr.sh` | 子から来た PR 案を、中心が機械的に検証する | `parallel/check-pr.sh` |
+| `check-pr.sh` | 子から来た PR 案を、hub が機械的に検証する | `parallel/check-pr.sh` |
 | スキル `dev-flow` | 手順の説明書(正本) | `~/.claude/skills/dev-flow/` |
 
 ## 判定の決まり

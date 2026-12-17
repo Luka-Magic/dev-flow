@@ -1,4 +1,4 @@
-"""中心の行に、同時に動かす子の数と、動いている子の数を出す(並列運用の設定のあるプロジェクトだけ)。"""
+"""hub の行に、同時に動かす子の数と、動いている子の数を出す(並列運用の設定のあるプロジェクトだけ)。"""
 from __future__ import annotations
 
 from samples import inputs, issue, session

@@ -52,9 +52,9 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
 
 
 def start_text(line: dict) -> str:
-    """開始の記録: 中心を始めた / 子を始めた(どこから)。断られたときは理由の 1 行目を添える。"""
+    """開始の記録: hub を始めた / 子を始めた(どこから)。断られたときは理由の 1 行目を添える。"""
     who = f"{line['by']} から" if line.get("by") else ""
-    what = "子" if line.get("what") == "child" else "中心"
+    what = "子" if line.get("what") == "child" else "hub "
     arg = f": {line['arg']}" if line.get("arg") else ""
     if line.get("ok") is False:
         reason = (str(line.get("error") or line.get("output_tail") or "").strip().splitlines() or [""])[0]
@@ -133,7 +133,7 @@ def links(t: Topic, grill_base: str) -> list[dict]:
     recorded_pr = [url for name, url, _ in record_links(t.records) if name.strip().upper() == "PR"]
     if pr and pr.get("url"):
         out.append({"label": "PR", "url": str(pr["url"]), "ci": ci_state(pr)})
-    elif recorded_pr:  # 中心が作って flow report --link PR=<URL> で記録したもの(GitHub の一覧が取れないときも出る)
+    elif recorded_pr:  # hub が作って flow report --link PR=<URL> で記録したもの(GitHub の一覧が取れないときも出る)
         out.append({"label": "PR", "url": recorded_pr[-1], "ci": None})
     previews = [url for name, url, _ in record_links(t.records) if any(w in name.lower() for w in PREVIEW_WORDS)]
     if previews:

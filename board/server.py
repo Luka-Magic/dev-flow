@@ -6,11 +6,11 @@
 GET  /               … 画面(board.html。毎回読む)
 GET  /api/board      … 全プロジェクトの表(compose.compose の結果)
 POST /api/send       … {"project", "topic", "text"} その題材のセッションへの指示を記録に書く
-POST /api/approve    … {"project", "topic", "draft_id", "merge"?} PR 案・issue 案の承認を記録に書く(中心へ届く)
+POST /api/approve    … {"project", "topic", "draft_id", "merge"?} PR 案・issue 案の承認を記録に書く(hub へ届く)
 POST /api/revise     … {"project", "topic", "draft_id", "text"} 案の「直して」を記録に書く(その行のセッションへ届く)
 POST /api/answer     … {"project", "topic", "ask_id", "choice"?, "text"?} 確認・詰まったへの答えを記録に書く
-POST /api/slots      … {"project", "max"} 同時に動かす子の数を設定と記録に書く(中心へ届く)
-POST /api/start      … {"project", "kind": "hub"} 中心を始める(子を始めるのは中心だけ)
+POST /api/slots      … {"project", "max"} 同時に動かす子の数を設定と記録に書く(hub へ届く)
+POST /api/start      … {"project", "kind": "hub"} hub を始める(子を始めるのは hub だけ)
 GET  /grill/<path>   … grill-visual(BOARD_GRILL_URL)への中継。質問票の HTML・画像など
 POST /submit、GET/POST /api/chat … 質問票の JS が叩く入口。そのまま grill-visual へ中継する
 
@@ -215,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
         row = _find_row(compose.compose(self._inputs()), project, topic)
         if not (row or {}).get("can_send"):
             raise HttpError(409, "この題材のセッションが動いていない")
-        if row.get("send_to") == "hub":  # 中心が進めている題材: 中心へ、題材を添えて送る
+        if row.get("send_to") == "hub":  # hub が進めている題材: hub へ、題材を添えて送る
             entry = actions.instruct(self.app.root, project, hub.HUB_KEY, f"題材 {topic}「{row.get('title', '')}」について: {text}")
             self._written({"ok": True, "queued": entry["deliver_id"], "to": "hub"})
             return
@@ -254,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
         self._written({"ok": True, "queued": entry["deliver_id"]})
 
     def _post_stop(self) -> None:
-        """中心を終える頼み。記録に書き、中心の手が空いたら配達が窓に /exit を打つ(会話は残る)。"""
+        """hub を終える頼み。記録に書き、hub の手が空いたら配達が窓に /exit を打つ(会話は残る)。"""
         project = records.check_key(self._read_json().get("project"), "プロジェクト名")
         self._tmux_row(project, hub.HUB_KEY, "止め")
         entry = actions.stop(self.app.root, project, hub.HUB_KEY)
@@ -274,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(merge, bool):
             raise HttpError(400, "merge は true か false")
         if not (self._inputs().get("projects", {}).get(project) or {}).get("hub"):
-            raise HttpError(409, "中心の名前が分からないので、承認を届けられない")
+            raise HttpError(409, "hub の名前が分からないので、承認を届けられない")
         self._written(actions.approve(self.app.root, project, topic, draft_id, merge))
 
     def _post_revise(self) -> None:
@@ -293,7 +293,7 @@ class Handler(BaseHTTPRequestHandler):
         self._written(actions.answer(self.app.root, project, topic, ask_id, doc.get("choice"), doc.get("text")))
 
     def _post_slots(self) -> None:
-        """同時に動かす子の数: 設定ファイルに書き(parallel.sh が読む)、記録に残す(中心へは配達係が届ける)。"""
+        """同時に動かす子の数: 設定ファイルに書き(parallel.sh が読む)、記録に残す(hub へは配達係が届ける)。"""
         doc = self._read_json()
         project = records.check_key(doc.get("project"), "プロジェクト名")
         data = self._inputs()
@@ -315,11 +315,11 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": True, "about": saved})
 
     def _post_start(self) -> None:
-        """中心を始める(起動係)。子を始めるのは中心だけなので、ここでは受けない。"""
+        """hub を始める(起動係)。子を始めるのは hub だけなので、ここでは受けない。"""
         doc = self._read_json()
         project = records.check_key(doc.get("project"), "プロジェクト名")
         if doc.get("kind") != "hub":
-            raise HttpError(400, "kind は hub だけ(子を始めるのは中心)")
+            raise HttpError(400, "kind は hub だけ(子を始めるのは hub)")
         data = self._inputs()
         conf = data.get("projects", {}).get(project)
         if conf is None:

@@ -20,7 +20,7 @@ def _ask(root: Path, topic: str, ask_id: str, sid: str, options=("はい", "ま�
 
 
 def test_answer_is_recorded_and_delivered_to_the_asker(base, app, board_root: Path):
-    _ask(board_root, "5", "a1b2c3d4", "sid-demo_hub")  # 中心が子の題材について聞いた
+    _ask(board_root, "5", "a1b2c3d4", "sid-demo_hub")  # hub が子の題材について聞いた
 
     status, _, body = request(base, "POST", "/api/answer",
                               {"project": "demo", "topic": "5", "ask_id": "a1b2c3d4", "choice": 1, "text": "CI を見てから"})
@@ -77,11 +77,11 @@ def test_approval_waits_for_the_hub_while_it_is_absent(base, app, board_root: Pa
     assert status == 200
     row = next(r for r in board["tabs"][0]["rows"] if r["topic"] == "5")
     assert [o["label"] for o in row["outbox"]] == ["承認: 宛先のセッションがいない。動いたら届ける"]
-    assert [to for to, _ in app.courier.sent] == ["demo_hub"]  # 中心が動いたら届く
+    assert [to for to, _ in app.courier.sent] == ["demo_hub"]  # hub が動いたら届く
 
 
 def test_answer_is_not_sent_to_another_session_in_the_same_folder(base, app, board_root: Path):
-    _ask(board_root, "5", "a1b2c3d4", "sid-gone")  # 質問した本人はもういない(同じ本体のフォルダに中心がいる)
+    _ask(board_root, "5", "a1b2c3d4", "sid-gone")  # 質問した本人はもういない(同じ本体のフォルダに hub がいる)
 
     request(base, "POST", "/api/answer", {"project": "demo", "topic": "5", "ask_id": "a1b2c3d4", "text": "はい"})
     deliver_now(app)

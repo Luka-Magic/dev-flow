@@ -1,6 +1,6 @@
-"""中心(hub)の 1 行と「中心を始める」ボタンの判定(純粋関数)。
+"""hub の 1 行と「hub を始める」ボタンの判定(純粋関数)。
 
-中心は、そのプロジェクトの設定の hub(並列運用のラッパーの PARALLEL_HUB)と同じ名前の、生きているセッション。
+hub は、そのプロジェクトの設定の hub(並列運用のラッパーの PARALLEL_HUB)と同じ名前の、生きているセッション。
 始める手段は、設定の hub_command(引数の配列)か、自動で見つけた起動スクリプト(~/bin/<名前>-hub.sh)。
 """
 from __future__ import annotations
@@ -10,10 +10,10 @@ from typing import Callable
 import sessions
 from rows import Topic
 
-HUB_KEY = "_hub"           # 中心の記録の題材のキー(<BOARD_ROOT>/records/<project>/_hub.jsonl)
-HUB_WINDOW = "hub"         # 中心を始める tmux の窓の名前
+HUB_KEY = "_hub"           # hub の記録の題材のキー(<BOARD_ROOT>/records/<project>/_hub.jsonl)
+HUB_WINDOW = "hub"         # hub を始める tmux の窓の名前
 STARTING_SECONDS = 120     # 押してから、この秒数の間は「起動中」として二重に始めない
-START_LABEL = "中心を始める"
+START_LABEL = "hub を始める"
 
 
 def tmux_session(project: str, conf: dict) -> str:
@@ -21,7 +21,7 @@ def tmux_session(project: str, conf: dict) -> str:
 
 
 def hub_command(conf: dict) -> list[str] | None:
-    """中心の起動コマンド: 設定の hub_command(文字列の配列)→ 起動スクリプト → None。"""
+    """hub の起動コマンド: 設定の hub_command(文字列の配列)→ 起動スクリプト → None。"""
     cmd = conf.get("hub_command")
     if isinstance(cmd, list) and cmd and all(isinstance(x, str) and x for x in cmd):
         return list(cmd)
@@ -30,7 +30,7 @@ def hub_command(conf: dict) -> list[str] | None:
 
 
 def hub_sessions(name: str | None, alive: list[dict]) -> list[dict]:
-    """名前が中心と同じ、動いているセッション。tmux の窓にいるものを先に(配達係が名前で決められないとき、tmux で届けられる)。"""
+    """名前が hub と同じ、動いているセッション。tmux の窓にいるものを先に(配達係が名前で決められないとき、tmux で届けられる)。"""
     if not name:
         return []
     same = [s for s in alive if s.get("name") == name]
@@ -43,7 +43,7 @@ def find_hub_session(name: str | None, alive: list[dict]) -> dict | None:
 
 
 def duplicate_note(name: str | None, alive: list[dict]) -> str | None:
-    """同じ名前の中心が 2 つ以上動いていると、配達係は宛先を決められない。"""
+    """同じ名前の hub が 2 つ以上動いていると、配達係は宛先を決められない。"""
     count = len(hub_sessions(name, alive))
     if count < 2:
         return None
@@ -57,38 +57,38 @@ def is_starting(data: dict, project: str, now: float) -> bool:
 
 
 def root_note(project: str, conf: dict, name: str | None, alive: list[dict], projects: dict) -> str | None:
-    """中心がいないのに、本体のフォルダで別の名前のセッションが動いているとき(名前を付け忘れた中心かもしれない)。"""
+    """hub がいないのに、本体のフォルダで別の名前のセッションが動いているとき(名前を付け忘れた hub かもしれない)。"""
     others = [s.get("name") or str(s.get("sessionId", ""))[:8] for s in alive
               if s.get("name") != name and sessions.locate(s.get("cwd", ""), projects) == (project, None, None)]
     return f"本体のフォルダで別の名前のセッションが動いている: {'、'.join(others)}" if others else None
 
 
 def start_button(project: str, conf: dict, running: bool, starting: bool) -> dict | None:
-    """「中心を始める」ボタン。中心が動いていれば出さない(None)。押せないときは理由を添える。"""
+    """「hub を始める」ボタン。hub が動いていれば出さない(None)。押せないときは理由を添える。"""
     if running:
         return None
     reason = None
     if starting:
         reason = "起動中"
     elif not conf.get("hub"):
-        reason = "中心の名前(PARALLEL_HUB)が分からない"
+        reason = "hub の名前(PARALLEL_HUB)が分からない"
     elif hub_command(conf) is None:
         reason = "起動スクリプトが無い"
     return {"label": START_LABEL, "enabled": reason is None, "reason": reason}
 
 
 def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row: Callable[[Topic], dict]) -> dict:
-    """タブの上に出す中心の 1 行。押すとほかの行と同じ枠が開く(row)。"""
+    """タブの上に出す hub の 1 行。押すとほかの行と同じ枠が開く(row)。"""
     now = data["now"]
     name = conf.get("hub")
     found = find_hub_session(name, alive)
     view = sessions.session_view(found, now) if found else None
-    pane = (data.get("hub_panes") or {}).get(project)  # 中心の窓があるのにセッションがまだ無い = 起動の途中(確認で止まっていることもある)
+    pane = (data.get("hub_panes") or {}).get(project)  # hub の窓があるのにセッションがまだ無い = 起動の途中(確認で止まっていることもある)
     starting = view is None and (is_starting(data, project, now) or pane is not None)
     waiting_confirm = view is None and pane is not None and sessions.pane_state(pane) == "confirm"
     topic = Topic(project=project, key=HUB_KEY, records=list(data.get("records", {}).get((project, HUB_KEY), [])),
                   sessions=[view] if view else [])
-    row = {**build_row(topic), "title": f"中心({name})" if name else "中心", "is_hub": True}
+    row = {**build_row(topic), "title": f"hub({name})" if name else "hub", "is_hub": True}
     if row["session"]:
         state, label = row["session"]["state"], row["session"]["label"]
     elif waiting_confirm:
@@ -99,7 +99,7 @@ def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row:
         state, label = "absent", "Absent"
     session = tmux_session(project, conf)
     return {
-        "note": (f"中心の窓で確認が出ています(tmux attach -t {session} の窓 {HUB_WINDOW})。答えると始まります" if waiting_confirm
+        "note": (f"hub の窓で確認が出ています(tmux attach -t {session} の窓 {HUB_WINDOW})。答えると始まります" if waiting_confirm
                  else root_note(project, conf, name, alive, data.get("projects", {})) if view is None
                  else duplicate_note(name, alive)),
         "name": name,

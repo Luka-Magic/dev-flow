@@ -40,7 +40,7 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         return t
 
     for (project, key), lines in sorted(data.get("records", {}).items()):
-        if key == hub.HUB_KEY:  # 中心の記録は行にしない(中心の 1 行に出す)
+        if key == hub.HUB_KEY:  # hub の記録は行にしない(hub の 1 行に出す)
             continue
         issue = rows.record_issue(key, lines)
         t = get(project, str(issue) if issue else key, issue)
@@ -193,7 +193,7 @@ def nest(ordered: list[dict]) -> list[dict]:
 
 
 def hub_runs(r: dict) -> bool:
-    """中心が自分で進めている題材: issue でなく、子がおらず、終わっていない行(計画の質問票など)。"""
+    """hub が自分で進めている題材: issue でなく、子がおらず、終わっていない行(計画の質問票など)。"""
     return r.get("issue") is None and not r.get("session") and r.get("status") != "done" and not r.get("can_send")
 
 
@@ -213,7 +213,7 @@ def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> d
         "first_active": first_active,
         "counts": counts,
         "notes": notes or [],
-        "hub": None,  # 設定のあるプロジェクトだけ、compose が中心の 1 行を入れる
+        "hub": None,  # 設定のあるプロジェクトだけ、compose が hub の 1 行を入れる
     }
 
 
@@ -262,17 +262,17 @@ def diagrams_of(data: dict) -> str:
 
 
 def approve_state(conf: dict | None, alive_names: set) -> dict:
-    """PR 案・issue 案の承認は中心へ届ける。中心がいなくても記録し、動いたら配達係が届ける(中心の名前は要る)。"""
+    """PR 案・issue 案の承認は hub へ届ける。hub がいなくても記録し、動いたら配達係が届ける(hub の名前は要る)。"""
     name = (conf or {}).get("hub")
     if not name:
-        return {"enabled": False, "reason": "中心の名前が分からないので、承認を届けられない"}
+        return {"enabled": False, "reason": "hub の名前が分からないので、承認を届けられない"}
     if name not in alive_names:
-        return {"enabled": True, "reason": f"中心({name})が動いていない。承認は記録し、中心が動いたら届ける"}
+        return {"enabled": True, "reason": f"hub({name})が動いていない。承認は記録し、hub が動いたら届ける"}
     return {"enabled": True, "reason": None}
 
 
 def _resolve_outbox(tab: dict, live: list[dict], now: float) -> dict:
-    """配達するものの宛先: 行のセッション・中心・確認を出したセッション。"""
+    """配達するものの宛先: 行のセッション・hub・確認を出したセッション。"""
     hub_row = (tab.get("hub") or {}).get("row")
     hub_session = (hub_row or {}).get("session")
 
@@ -320,7 +320,7 @@ def compose(data: dict) -> dict:
                                                       answer_files=data.get("answer_files"),
                                                       said=data.get("transcripts"), chat_logs=data.get("chats"))
                                   ) if conf is not None else None
-        if tab["hub"] is not None:  # 中心の行の案(中心が出した issue 案など)も、同じ枠で承認できる
+        if tab["hub"] is not None:  # hub の行の案(hub が出した issue 案など)も、同じ枠で承認できる
             tab["hub"] = {**tab["hub"], "row": {**tab["hub"]["row"], "approve": approve_state(conf, alive_names)}}
             running = sum(1 for r in tab["rows"] if r["session"])
             view = hub.slots_view(conf, data.get("slots", {}).get(tab["project"]), running,
@@ -336,7 +336,7 @@ def compose(data: dict) -> dict:
             tab["hub"] = {**tab["hub"], "slots": view}
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])
-            # 中心が自分で進めている題材(issue でなく、子もいない行)は、中心へ送れる
+            # hub が自分で進めている題材(issue でなく、子もいない行)は、hub へ送れる
             tab["rows"] = [{**r, "can_send": True, "send_to": "hub"} if hub_runs(r) else r for r in tab["rows"]]
     wait = float(data.get("redeliver_wait") or redeliver.WAIT)
     tabs = [{**tab, "rows": [redeliver.mark_stranded(r, tab["hub"], now, wait) for r in tab["rows"]]} for tab in tabs]

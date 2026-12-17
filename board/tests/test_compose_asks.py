@@ -56,7 +56,7 @@ def test_draft_approval_without_a_running_hub_is_kept_until_the_hub_runs():
 
     assert find_row(compose.compose(with_hub), "demo", "7")["approve"] == {"enabled": True, "reason": None}
     assert find_row(compose.compose(without), "demo", "7")["approve"] == {
-        "enabled": True, "reason": "中心(demo_hub)が動いていない。承認は記録し、中心が動いたら届ける"}
+        "enabled": True, "reason": "hub(demo_hub)が動いていない。承認は記録し、hub が動いたら届ける"}
     nameless = {**without, "projects": {"demo": {"path": "/work/demo"}}}
     assert find_row(compose.compose(nameless), "demo", "7")["approve"]["enabled"] is False
 

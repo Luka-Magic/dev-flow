@@ -1,4 +1,4 @@
-"""R9 承認: 画面は記録に書くだけ。中心へは配達係が 1 回届ける(届かなければ間を空けて送り直す)。"""
+"""R9 承認: 画面は記録に書くだけ。hub へは配達係が 1 回届ける(届かなければ間を空けて送り直す)。"""
 from __future__ import annotations
 
 from pathlib import Path

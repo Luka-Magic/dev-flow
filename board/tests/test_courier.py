@@ -23,7 +23,7 @@ def _child_draft(root: Path) -> None:
 
 
 def test_switching_automatic_sends_off_still_delivers_what_the_user_did(app, board_root: Path):
-    _child_draft(board_root)  # 子の PR 案 → 中心への知らせ(自動)
+    _child_draft(board_root)  # 子の PR 案 → hub への知らせ(自動)
     actions.instruct(board_root, "demo", "5", "CI を見て")
     app.auto_send = False
 

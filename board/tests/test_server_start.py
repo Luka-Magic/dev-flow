@@ -1,4 +1,4 @@
-"""POST /api/start: 中心を始める(起動の部品は偽物)。子を始めるのは中心だけ(board からは始めない)。"""
+"""POST /api/start: hub を始める(起動の部品は偽物)。子を始めるのは hub だけ(board からは始めない)。"""
 from __future__ import annotations
 
 import outbox
@@ -99,7 +99,7 @@ def test_bad_values_are_refused_before_anything_runs(make, board_root: Path, bod
 
 
 def test_board_has_no_way_to_start_a_child(make):
-    """子を始めるのは中心だけ: 名前決めの入口は無く、/api/start は子を断る。"""
+    """子を始めるのは hub だけ: 名前決めの入口は無く、/api/start は子を断る。"""
     app, port = make()
 
     naming = request(port, "POST", "/api/child-name", {"project": "demo", "issue": 53})[0]

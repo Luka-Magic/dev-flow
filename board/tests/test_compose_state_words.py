@@ -1,4 +1,4 @@
-"""セッションの状態は英語の 1 単語: Working / Waiting 11m / Idle 11m(中心は Absent / Starting も)。時間は丸める。"""
+"""セッションの状態は英語の 1 単語: Working / Waiting 11m / Idle 11m(hub は Absent / Starting も)。時間は丸める。"""
 from __future__ import annotations
 
 import pytest

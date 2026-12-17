@@ -107,7 +107,7 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #plans .plan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 #loose-prs a { color: var(--sub); text-decoration: underline; text-underline-offset: 3px; }
 
-/* ---- 中心の 1 行(項目の間は細い縦線) ---- */
+/* ---- hub の 1 行(項目の間は細い縦線) ---- */
 /* プロジェクトの概要: タブの下に説明とリンクを 1 帯で出し、その場で書き換える */
 #about { padding: 14px 16px; border-bottom: 1px solid var(--line); flex: none; }
 .btn.small { min-height: 28px; padding: 2px 10px; font-size: var(--fs-s); }
@@ -122,7 +122,7 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #about-text:empty { display: none; }
 #about-links { display: inline-flex; gap: 12px; flex-wrap: wrap; }
 #about-links a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
-/* タブの右クリックのメニュー: タブの表示と、中心の開始・停止 */
+/* タブの右クリックのメニュー: タブの表示と、hub の開始・停止 */
 #tab-menu { position: fixed; z-index: 50; min-width: 200px; background: var(--panel); border: 1px solid var(--field-line); border-radius: 8px;
   box-shadow: 0 8px 24px rgb(0 0 0 / .35); padding: 4px; display: flex; flex-direction: column; }
 #tab-menu[hidden] { display: none; }
@@ -445,7 +445,7 @@ td.c-latest span.said { color: var(--mute); }
 </section>
 <div id="hubline" hidden>
   <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="wt"></span><span class="slots num"></span><span class="ctx num"></span></button>
-  <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>中心を始める</span></button>
+  <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>hub を始める</span></button>
   <span class="why" id="hub-why"></span>
 </div>
 <div id="bar2">
@@ -778,7 +778,7 @@ td.c-latest span.said { color: var(--mute); }
       b.addEventListener("click", function () { currentTab = tabKey(t); scrolledTab = null; render(); });
       b.addEventListener("contextmenu", function (e) { e.preventDefault(); openTabMenu(t, e.clientX, e.clientY); });
       if (t.project) dragTab(b, t);
-      b.title = "右クリックで、タブの表示と中心の開始・停止";
+      b.title = "右クリックで、タブの表示と hub の開始・停止";
       nav.appendChild(b);
     });
     if (quiet.length) {
@@ -835,7 +835,7 @@ td.c-latest span.said { color: var(--mute); }
     if (list.length > 1) { var more = el("span", "tag", "+" + (list.length - 1)); more.title = "ほか " + (list.length - 1) + " 件"; box.appendChild(more); }
     return box;
   }
-  // 表は issue だけ。issue でない題材(中心が進めている計画など)は、絞り込みの横に「Plans」として題だけ並べる
+  // 表は issue だけ。issue でない題材(hub が進めている計画など)は、絞り込みの横に「Plans」として題だけ並べる
   function issueRows(tab) { return tab.rows.filter(function (r) { return r.issue != null; }); }
   function renderPlans(tab) {
     var box = $("plans"), plans = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done"; });
@@ -1002,12 +1002,12 @@ td.c-latest span.said { color: var(--mute); }
     if (!frameUrl || !r.focus || r.focus.url !== frameUrl) {
       if (!($("frame").dataset.manual === "1")) setFocus(r);
     }
-    // 送る欄は、相手のいる行(動いている中心・子)にだけ出す。判定は /api/board(can_send)
-    // 送る先はその行のセッションだけ(子の行なら子、中心の行なら中心)
+    // 送る欄は、相手のいる行(動いている hub・子)にだけ出す。判定は /api/board(can_send)
+    // 送る先はその行のセッションだけ(子の行なら子、hub の行なら hub)
     var isHub = r.topic === "_hub", canSend = !!r.can_send;
     $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;
-    $("send-lab").textContent = isHub || r.send_to === "hub" ? "中心に送る" : "この題材の子に送る";
-    $("msg").placeholder = r.send_to === "hub" ? "この題材は中心が進めています。中心に送ります" : "例: テストを先に直してから push して";
+    $("send-lab").textContent = isHub || r.send_to === "hub" ? "hub に送る" : "この題材の子に送る";
+    $("msg").placeholder = r.send_to === "hub" ? "この題材は hub が進めています。hub に送ります" : "例: テストを先に直してから push して";
     $("send").disabled = !canSend; $("msg").disabled = !canSend;
     var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
     $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
@@ -1134,7 +1134,7 @@ td.c-latest span.said { color: var(--mute); }
     ul.hidden = !items.length;
     items.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
   }
-  // 同時に動かす子の数: −と+で変えると、少し待ってから 1 回だけ保存する(続けて押しても中心へ届く文は 1 通)
+  // 同時に動かす子の数: −と+で変えると、少し待ってから 1 回だけ保存する(続けて押しても hub へ届く文は 1 通)
   var SLOTS_SETTLE_MS = 1500;
   var slotsPending = null, slotsTimer = null, slotsBusy = false;
   function showSlots(v, limit) {
@@ -1175,7 +1175,7 @@ td.c-latest span.said { color: var(--mute); }
     post("/api/slots", { project: p.project, max: p.value }, leaving).then(function (x) {
       var d = x.doc;
       if (x.status !== 200) { slotsSaid("変えられなかった: " + (d.error || x.status), true); return; }
-      slotsSaid("保存した。中心に伝えます", false);
+      slotsSaid("保存した。hub に伝えます", false);
     }).catch(function () { slotsSaid("変えられなかった(サーバーにつながらない)", true); })
       .then(function () {
         slotsBusy = false;
@@ -1280,7 +1280,7 @@ td.c-latest span.said { color: var(--mute); }
     var body = { project: r.project, topic: r.topic, text: text };
     post("/api/send", body).then(function (x) {
       var d = x.doc;
-      if (x.status === 200 && d.ok) { showResult(d.to === "hub" ? "中心に送りました(返事は中心の行に出ます)" : "送りました"); $("msg").value = ""; }
+      if (x.status === 200 && d.ok) { showResult(d.to === "hub" ? "hub に送りました(返事は hub の行に出ます)" : "送りました"); $("msg").value = ""; }
       else showResult("送れなかった: " + (d.error || x.status), true);
       fetchBoard();
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
@@ -1400,7 +1400,7 @@ td.c-latest span.said { color: var(--mute); }
     renderRows(tab);
     scrollToFirstActive(tab);
   }
-  // ---------------------------------------------------------------- 中心の 1 行(状態・ボタン・押せない理由は /api/board が決める)
+  // ---------------------------------------------------------------- hub の 1 行(状態・ボタン・押せない理由は /api/board が決める)
   var hubBusy = {};
   // ---------------------------------------------------------------- プロジェクトの概要
   var aboutEditing = false, aboutTab = null;
@@ -1446,7 +1446,7 @@ td.c-latest span.said { color: var(--mute); }
     ses.textContent = h.label;
     open.querySelector(".ctx").textContent = h.context ? "コンテキスト " + h.context.pct + "%" : "";
     open.querySelector(".slots").textContent = h.slots ? h.slots.label : "";
-    var hw = h.row.waiting || [];  // 中心の確認(flow ask)などの返事待ち。押すと枠で答えられる
+    var hw = h.row.waiting || [];  // hub の確認(flow ask)などの返事待ち。押すと枠で答えられる
     open.querySelector(".wt").textContent = hw.length ? hw.map(function (w) { return w.label; }).join("、") : "";
     var b = $("hub-start");
     b.hidden = !h.start || h.state === "starting";  // 起動の途中はボタンを消し、状態(Starting / Waiting for you)と案内だけ出す
@@ -1581,14 +1581,14 @@ td.c-latest span.said { color: var(--mute); }
     if (h) {
       menu.appendChild(el("div", "sep"));
       if (h.start) {
-        menuItem(menu, "中心を始める", "", !!h.start.enabled && !hubBusy[t.project], function () {
+        menuItem(menu, "hub を始める", "", !!h.start.enabled && !hubBusy[t.project], function () {
           currentTab = tabKey(t); render(); startHub();
         }, h.start.reason || "");
       }
       var live = h.row && h.row.session;
       if (live) {
         var inTmux = !!live.tmux;
-        menuItem(menu, "中心を止める", "", inTmux, function () { stopHub(t); },
+        menuItem(menu, "hub を止める", "", inTmux, function () { stopHub(t); },
           inTmux ? "手が空いたら /exit で終える(会話は残る)" : "tmux の外で動いているので、board からは止められない");
       }
     }
@@ -1606,9 +1606,9 @@ td.c-latest span.said { color: var(--mute); }
   }
   function stopHub(t) {
     currentTab = tabKey(t); render();
-    $("hub-why").textContent = "中心を止めるよう頼んでいます";
+    $("hub-why").textContent = "hub を止めるよう頼んでいます";
     post("/api/stop", { project: t.project }).then(function (x) {
-      $("hub-why").textContent = x.status === 200 && x.doc.ok ? "中心を止めるよう頼みました。手が空いたら終わります"
+      $("hub-why").textContent = x.status === 200 && x.doc.ok ? "hub を止めるよう頼みました。手が空いたら終わります"
         : "止められなかった: " + (x.doc.error || x.status);
       fetchBoard();
     }).catch(function () { $("hub-why").textContent = "止められなかった(サーバーにつながらない)"; });

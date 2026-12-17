@@ -1,4 +1,4 @@
-"""送る欄は、相手のいる行(中心が動いている、子が動いている)にだけ出す。"""
+"""送る欄は、相手のいる行(hub が動いている、子が動いている)にだけ出す。"""
 from __future__ import annotations
 
 from samples import find_row, inputs, issue, session, step

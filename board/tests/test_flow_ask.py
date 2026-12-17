@@ -1,4 +1,4 @@
-"""flow ask: ユーザーへの確認を記録する(子も中心も)。flow answers: 答えを取り直す。"""
+"""flow ask: ユーザーへの確認を記録する(子も hub も)。flow answers: 答えを取り直す。"""
 from __future__ import annotations
 
 import subprocess

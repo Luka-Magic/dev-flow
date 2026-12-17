@@ -1,6 +1,6 @@
-"""中心を始める部品(差し替え可能)。画面からの要求の文字列をコマンドとして実行しない。
+"""hub を始める部品(差し替え可能)。画面からの要求の文字列をコマンドとして実行しない。
 
-  中心 … 設定の hub_command か、自動で見つけた起動スクリプト(~/bin/<名前>-hub.sh)を、
+  hub … 設定の hub_command か、自動で見つけた起動スクリプト(~/bin/<名前>-hub.sh)を、
           そのプロジェクトの tmux セッションの「hub」窓で動かす。名前は --name <PARALLEL_HUB> で付ける
 
 どちらも引数の配列で渡し、シェルを介さない(tmux 3 以降の new-window は複数の引数をそのまま実行する)。
@@ -57,11 +57,11 @@ def _tmux_safe(value: str, what: str) -> str:
 
 
 def hub_plan(project: str, conf: dict) -> HubPlan:
-    """中心の起動の段取り。名前・コマンド・tmux セッションの検査に落ちたら ValueError。"""
+    """hub の起動の段取り。名前・コマンド・tmux セッションの検査に落ちたら ValueError。"""
     name = conf.get("hub")
     if not isinstance(name, str) or not name.strip():
-        raise ValueError("中心の名前(PARALLEL_HUB)が分からない")
-    _tmux_safe(name, "中心の名前")
+        raise ValueError("hub の名前(PARALLEL_HUB)が分からない")
+    _tmux_safe(name, "hub の名前")
     argv = hub.hub_command(conf)
     if not argv:
         raise ValueError("起動スクリプトが無い")

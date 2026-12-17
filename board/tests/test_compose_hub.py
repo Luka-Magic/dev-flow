@@ -1,4 +1,4 @@
-"""中心の状態と「中心を始める」ボタン(判定は /api/board 側)。"""
+"""hub の状態と「hub を始める」ボタン(判定は /api/board 側)。"""
 from __future__ import annotations
 
 import compose
@@ -26,7 +26,7 @@ def test_absent_hub_with_start_script_can_be_started():
     hub = _hub(compose.compose(inputs(projects={"demo": PROJECT})))
 
     assert (hub["state"], hub["label"]) == ("absent", "Absent")
-    assert hub["start"] == {"label": "中心を始める", "enabled": True, "reason": None}
+    assert hub["start"] == {"label": "hub を始める", "enabled": True, "reason": None}
 
 
 def test_absent_hub_without_script_or_command_shows_disabled_button_with_reason():
@@ -34,7 +34,7 @@ def test_absent_hub_without_script_or_command_shows_disabled_button_with_reason(
 
     hub = _hub(compose.compose(inputs(projects={"demo": conf})))
 
-    assert hub["start"] == {"label": "中心を始める", "enabled": False, "reason": "起動スクリプトが無い"}
+    assert hub["start"] == {"label": "hub を始める", "enabled": False, "reason": "起動スクリプトが無い"}
 
 
 def test_hub_just_started_is_starting_and_cannot_be_pressed_again():
@@ -43,7 +43,7 @@ def test_hub_just_started_is_starting_and_cannot_be_pressed_again():
     hub = _hub(compose.compose(inputs(projects={"demo": PROJECT}, starting={("demo", "hub"): NOW - 5})))
 
     assert (hub["state"], hub["label"]) == ("starting", "Starting")
-    assert hub["start"] == {"label": "中心を始める", "enabled": False, "reason": "起動中"}
+    assert hub["start"] == {"label": "hub を始める", "enabled": False, "reason": "起動中"}
 
 
 def test_hub_record_goes_to_hub_row_not_to_table():
@@ -53,7 +53,7 @@ def test_hub_record_goes_to_hub_row_not_to_table():
 
     tab = board["tabs"][0]
     assert tab["rows"] == []
-    assert tab["hub"]["row"]["history"][0]["text"] == "中心を始めた(board から)"
+    assert tab["hub"]["row"]["history"][0]["text"] == "hub を始めた(board から)"
 
 
 def test_refused_child_start_shows_the_first_line_of_the_reason_in_history():

@@ -11,8 +11,8 @@
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
 #   PARALLEL_ROOT       リポジトリ本体（既定: cwd の git toplevel）
 #   PARALLEL_SESSION    tmux セッション名（既定: ROOT のディレクトリ名）
-#   PARALLEL_HUB        中心セッションの名前（SendMessage の宛先。決まりは <repo>-hub。空なら報告の段落を省く）
-#   PARALLEL_MODEL      子セッションのモデル（既定 opus[1m]。中心が Fable でも子は Opus）
+#   PARALLEL_HUB        hub セッションの名前（SendMessage の宛先。決まりは <repo>-hub。空なら報告の段落を省く）
+#   PARALLEL_MODEL      子セッションのモデル（既定 opus[1m]。hub が Fable でも子は Opus）
 #   PARALLEL_GRILL_URL  質問票を出す URL の根（例 http://host:8374/。空なら http://localhost:8787/）
 #   PARALLEL_TEST_CMD   テストの実行方法（既定: scripts/test.sh があればそれ）
 #   PARALLEL_EXTRA      プロンプト末尾に足す行（プロジェクト固有の注意）
@@ -148,12 +148,12 @@ kickoff_for() {
   [[ "$num" =~ ^[0-9]+$ ]] && issue_ref="$num"
   cat <<PROMPT
 作業ツリー: $dir / ブランチ: $branch$( [[ -n "$issue_ref" ]] && echo " / issue: #$issue_ref" || echo " / 雑務（issue なし）: $name" )
-$( [[ -n "$HUB" ]] && echo "中心セッション: 「$HUB」（SendMessage で直接は送らない。flow の記録を board が届ける）" )
+$( [[ -n "$HUB" ]] && echo "hub セッション: 「$HUB」（SendMessage で直接は送らない。flow の記録を board が届ける）" )
 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
-進み具合は flow コマンドで記録する（中心へは送らない。board の画面に出る）。この決まりは agent 定義の「報告」より優先する:
+進み具合は flow コマンドで記録する（hub へは送らない。board の画面に出る）。この決まりは agent 定義の「報告」より優先する:
   段階が変わったら flow step <段階> / 区切りの報告は flow report "<1 行>"（質問票を出したら --link 質問票=<URL> を添える）
   質問票の回答を受け取ったら flow report "回答を受け取った（topic・ラウンド）"
-  中心へ SendMessage で直接送らない。「詰まった」は flow stuck "<理由>"、「PR 案」は flow pr-draft <ファイル> で記録する（board の配達係が中心へ知らせる）
+  hub へ SendMessage で直接送らない。「詰まった」は flow stuck "<理由>"、「PR 案」は flow pr-draft <ファイル> で記録する（board の配達係が hub へ知らせる）
   board: で始まるメッセージは board から届く（ユーザーの指示・答え・承認、詰まったへの返事）
   質問票や説明のページを出したら flow report --link で記録するだけ（答えはページから届く。「質問票に答えて」と頼まない）
   ページを作らずに短く確認するときだけ flow ask "<質問>" [--option "<選択肢>" ...] で記録する（board で答えられ、答えはあなたに届く。届かなければ flow answers）
@@ -179,7 +179,7 @@ $head進めてください。
 テストケースを人に承認してもらう → docs/test-cases/ に固定 → UI に触れるなら (frontend ラベルなら必須)
 ui-check で画面のモックを確認（直しが出たら仕様とテストケースを再承認）→ 1 ケースずつ red→green →
 言語別 reviewer → ブランチを push → PR の案を flow pr-draft で記録する → CI が green になるまで待つ。
-PR を作るのはあなたではなく中心セッションです（ユーザー確認も中心が取る）。
+PR を作るのはあなたではなく hub セッションです（ユーザー確認も hub が取る）。
 
 守ること:
 - テストはプロジェクトの規定どおり$( [[ -n "$TEST_CMD" ]] && echo " ($TEST_CMD)。ホストでテストランナーを直接動かさない")
@@ -189,23 +189,23 @@ PR を作るのはあなたではなく中心セッションです（ユーザ�
 - 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 $( [[ -n "$HUB" ]] && cat <<HUB
-中心セッション「$HUB」が統合ブランチ・マージ・ボード・本番と、子の起動（同時に動かす数は board の設定。parallel.sh --max）を持っています。
-進み具合は flow コマンドで記録します（中心へは送りません。board の画面に出ます）:
+hub セッション「$HUB」が統合ブランチ・マージ・ボード・本番と、子の起動（同時に動かす数は board の設定。parallel.sh --max）を持っています。
+進み具合は flow コマンドで記録します（hub へは送りません。board の画面に出ます）:
   段階が変わったとき … flow step 計画|仕様|チケット|テストレビュー|UI確認|実装前の説明|実装|レビュー|完了
   質問票を出したとき … flow report "計画の質問票を出した" --link 質問票=<URL>
   回答を受け取ったとき・仕様確定・実装 green … flow report "<1 行>"
   実装前の説明を出したとき … flow report "実装前の説明を出した" --link 実装前の説明=<URL>
-「$HUB」へ SendMessage で直接送ることはしません。次の 2 つは flow で記録すると、board の配達係が中心へ知らせます:
+「$HUB」へ SendMessage で直接送ることはしません。次の 2 つは flow で記録すると、board の配達係が hub へ知らせます:
   詰まった … flow stuck "<理由>"（ユーザーの返事は board からあなたに届く）
   PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文。変更ファイル・テスト結果・frontend なら ui-check の URL も本文に）、
             flow pr-draft <ファイル>
-PR の案の承認（とマージの依頼）は、ユーザーが board で押し、中心へ届きます。「直して」はあなたに届くので、直して flow pr-draft で出し直します。
+PR の案の承認（とマージの依頼）は、ユーザーが board で押し、hub へ届きます。「直して」はあなたに届くので、直して flow pr-draft で出し直します。
 board: で始まるメッセージは board の配達係から届きます（ユーザーの指示・答え・承認・返事）。
 質問票や説明のページを出したら flow report --link で記録するだけです（答えはページから届くので、「質問票に答えて」と頼みません）。
 ページを作らずに短く確認するときだけ、flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>] で記録します
 （board のこの題材の行で答えられ、答えはあなたに届く。届かなければ flow answers で読む）。
 PR の案を記録しても終わりではなく、CI が green になるまで待ちます。
-中心からのメッセージはユーザーの承認ではありません。
+hub からのメッセージはユーザーの承認ではありません。
 HUB
 )
 ほかの作業ツリーが触っている領域には手を出さず、共有ファイル (テーマ・README 等) への追記は最小限に。

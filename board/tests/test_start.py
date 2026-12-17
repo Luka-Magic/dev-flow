@@ -21,13 +21,13 @@ class FakeRunner:
 
 def test_hub_opens_a_window_named_hub_in_the_projects_session_with_the_hub_name():
     runner = FakeRunner(has_session=True)
-    conf = {"path": "/work/demo", "hub": "demo 中心", "tmux_session": "demo", "hub_script": "/opt/bin/demo-hub.sh"}
+    conf = {"path": "/work/demo", "hub": "demo hub", "tmux_session": "demo", "hub_script": "/opt/bin/demo-hub.sh"}
 
     result = start.TmuxLauncher(runner, which=lambda p: p).start_hub(start.hub_plan("demo", conf))
 
     assert result.ok is True
     assert runner.calls[-1] == ["tmux", "new-window", "-d", "-t", "=demo:", "-n", "hub", "-c", "/work/demo",
-                                "/opt/bin/demo-hub.sh", "--name", "demo 中心"]
+                                "/opt/bin/demo-hub.sh", "--name", "demo hub"]
 
 
 def test_hub_creates_the_session_when_missing_and_prefers_hub_command():
@@ -44,7 +44,7 @@ def test_hub_creates_the_session_when_missing_and_prefers_hub_command():
 def test_hub_plan_refuses_without_script_or_name():
     with pytest.raises(ValueError, match="起動スクリプトが無い"):
         start.hub_plan("demo", {"hub": "demo_hub"})
-    with pytest.raises(ValueError, match="中心の名前"):
+    with pytest.raises(ValueError, match="hub の名前"):
         start.hub_plan("demo", {"hub_script": "/opt/bin/demo-hub.sh"})
     with pytest.raises(ValueError, match="tmux"):
         start.hub_plan("demo", {"hub": "h", "hub_script": "/x", "tmux_session": "a:b"})

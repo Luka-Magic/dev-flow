@@ -5,8 +5,8 @@
       一定時間(既定 2 分)たったら「届いていない」とみなす。動いている最中のセッションには送らない。
 手当て(1 つの回答につき、それぞれ 1 回だけ。記録に残す):
   1. 子がいる → 決まった文を子へ送る
-  2. 子がいない → 中心へ「子を立ち上げ直して回答を渡して」。中心もいなければ、行の返事待ちに出す
-  3. 子へ送ったあとも動かないまま一定時間 → 中心へ 1 回
+  2. 子がいない → hub へ「子を立ち上げ直して回答を渡して」。hub もいなければ、行の返事待ちに出す
+  3. 子へ送ったあとも動かないまま一定時間 → hub へ 1 回
 判定(plan)は純粋関数。送る(run_once)のは配達の部品(テストと見本では偽物)。
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _hub_session(tab_hub: dict | None) -> dict | None:
 
 
 def _hub_target(tab_hub: dict | None) -> dict | None:
-    """中心へ送る宛先。中心が動いている最中なら None(この回は見送り、次の回に判定し直す)。"""
+    """hub へ送る宛先。hub が動いている最中なら None(この回は見送り、次の回に判定し直す)。"""
     session = _hub_session(tab_hub)
     if not session or session.get("state") == "working":
         return None
@@ -65,7 +65,7 @@ def _for_answer(row: dict, a: dict, hub: dict | None, now: float, wait: float) -
 
 def _slot_action(tab: dict, now: float, wait: float) -> dict | None:
     """空きの知らせ: 動いている子が数より少なく、着手できる issue(開いていて子がいない)があり、
-    中心が手を止めて待つ時間たったら、中心へ 1 回。同じ空きの状態(数と、動いている子の題材)が続くあいだは 1 回だけ
+    hub が手を止めて待つ時間たったら、hub へ 1 回。同じ空きの状態(数と、動いている子の題材)が続くあいだは 1 回だけ
     (状態が変わってまた同じ空きに戻れば、もう一度知らせる。着手できる issue が増えただけでは知らせ直さない)。"""
     h = tab.get("hub") or {}
     s = h.get("slots")
@@ -80,7 +80,7 @@ def _slot_action(tab: dict, now: float, wait: float) -> dict | None:
     if free <= 0 or not ready or since is None or now - since < wait or key == s.get("last_told"):
         return None
     if s.get("changed_at") is not None and since <= s["changed_at"]:
-        return None  # 数を変えたときの知らせのあと、中心がまだ動いていない(同じことを 2 度言わない)
+        return None  # 数を変えたときの知らせのあと、hub がまだ動いていない(同じことを 2 度言わない)
     return {"kind": "vacancy", "project": tab["project"], "topic": "_hub", "key": key, "to": "hub",
             "target": {"name": session.get("name"), "tmux": session.get("tmux")},
             "text": f"board: {tab['project']} の子の空きが {free} ある(子 {s['running']} / {s['max']})。"
@@ -106,7 +106,7 @@ def plan(board: dict, now: float, wait: float = WAIT) -> list[dict]:
 
 
 def mark_stranded(row: dict, tab_hub: dict | None, now: float, wait: float = WAIT) -> dict:
-    """子も中心もいなくて回答を渡せないときだけ、行の返事待ちに出す(ユーザーに見える唯一の場合)。"""
+    """子も hub もいなくて回答を渡せないときだけ、行の返事待ちに出す(ユーザーに見える唯一の場合)。"""
     if not row.get("project") or row.get("session") or row.get("status") == "done" or _hub_session(tab_hub):
         return row
     if not any(a.get("at") is not None and now - a["at"] >= wait and not a["sent_hub"] for a in row.get("answers", [])):

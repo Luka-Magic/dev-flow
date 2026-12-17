@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 子から来た PR 案を、中心セッションが機械的に検証する。
+# 子から来た PR 案を、hub セッションが機械的に検証する。
 #
 #   check-pr.sh <リポジトリ本体のパス> <ブランチ名> [issue番号]
 #
@@ -102,7 +102,7 @@ else
     if $ok; then
       detail+="${detail:+, }$stem: 変更あり・再承認あり"
     else
-      bad "3 テストケース" "$stem を固定後に書き換えているが、直前のコミットからその書き換えまでの間に answers/tr-$stem-round-*.json の回答が無い。別 issue の質問票で承認した場合は中心が手で確かめる"
+      bad "3 テストケース" "$stem を固定後に書き換えているが、直前のコミットからその書き換えまでの間に answers/tr-$stem-round-*.json の回答が無い。別 issue の質問票で承認した場合は hub が手で確かめる"
       detail=""
       break
     fi

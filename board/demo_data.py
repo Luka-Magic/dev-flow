@@ -105,14 +105,14 @@ def records(root: Path) -> None:
         report("実装前の説明を出した", 45, issue=8, links={"実装前の説明": "http://127.0.0.1:8787/demo-brief-tags.html"})])
     write_records(root, "notes_site", "12", [step("plan", 20, issue=12, title="検索を速くする")])
     write_records(root, "old_tool", "3", [step("spec", 60, issue=3, title="設定の読み込みを直す")])
-    # 中心が聞いている全体の確認 2 件と、子の題材への確認 1 件(flow ask の記録)
+    # hub が聞いている全体の確認 2 件と、子の題材への確認 1 件(flow ask の記録)
     hub_sid, cwd = "demo-sample_app_hub", f"{WORK}/sample_app"
     write_records(root, "sample_app", "_hub", [
         {"ts": ts(14), "kind": "ask", "ask_id": "a1c0ffee", "text": "次の版は #53 と #54 のどちらから始めるか",
          "options": ["#53 列幅", "#54 書き出しの形式"], "recommend": 1, "session_id": hub_sid, "cwd": cwd},
         {"ts": ts(12), "kind": "ask", "ask_id": "b2c0ffee", "text": "版の名前の付け方を決めたい。`v2.1` の形か、**日付**の形か、案はあるか",
          "options": [], "recommend": None, "session_id": hub_sid, "cwd": cwd},
-        # 中心が出した issue 案(承認すると、中心が GitHub に作る)
+        # hub が出した issue 案(承認すると、hub が GitHub に作る)
         {"ts": ts(10), "kind": "issue_draft", "draft_id": "1ssue0d4af7a", "title": "表の印刷で見出しを毎ページに出す",
          "body": "## 困っていること\n- 長い表を印刷すると、2 ページ目から見出しが無い\n\n## やること\n- 印刷のときだけ `thead` を毎ページに出す\n\n"
                  "## 受け入れ\n- [ ] 3 ページの表で、どのページにも見出しがある"}])
@@ -213,7 +213,7 @@ def grill(root: Path) -> None:
         ("35-cell-edit-rules", "#35 セルの編集 — テストレビュー", "test-review", "sample_app", 35, "waiting"),
         ("49-export-plan", "#49 1 冊のブックにまとめる — 計画", "計画", "sample_app", 49, "done"),
         ("sample-app-56-sticky-header", "#56 表の見出しを固定する — 計画", "計画", "sample_app", 56, "done"),
-        # 届いていない回答(見張りが届け直す): #8 は子へ、#53 は子がいないので中心へ、#12 は子も中心もいない
+        # 届いていない回答(見張りが届け直す): #8 は子へ、#53 は子がいないので hub へ、#12 は子も hub もいない
         ("8-tags-rules", "#8 タグで絞り込む — テストレビュー", "test-review", "notes_site", 8, "answered"),
         ("53-column-width-plan", "#53 列幅をそろえる — 計画", "計画", "sample_app", 53, "answered"),
         ("12-faster-search-plan", "#12 検索を速くする — 計画", "計画", "notes_site", 12, "answered"),
@@ -297,7 +297,7 @@ def sessions_and_usage(root: Path) -> None:
 
 
 def settings(root: Path) -> None:
-    """sample_app は board で同時 6(空きがあり、見張りが中心へ空きを知らせる)。notes_site は未設定(見本のラッパーは無いので、効く数は 3)。"""
+    """sample_app は board で同時 6(空きがあり、見張りが hub へ空きを知らせる)。notes_site は未設定(見本のラッパーは無いので、効く数は 3)。"""
     write_json(root / "devflow" / "settings" / "sample_app.json", {"max_children": 6})
 
 

@@ -2,7 +2,7 @@
 
 設定ファイル: BOARD_CONFIG、無ければ ~/.config/devflow-board/config.json。無くても動く。
   {
-    "projects": {"<名前>": {"path": "~/work/<名前>", "hub": "<中心のセッション名>", "repo": "owner/name",
+    "projects": {"<名前>": {"path": "~/work/<名前>", "hub": "<hub のセッション名>", "repo": "owner/name",
                            "github": true, "worktree_dir": "..."}},
     "wrapper_glob": "~/bin/*-parallel.sh",     並列運用のラッパー(PARALLEL_ROOT などを読む)
     "allowed_hosts": ["<Tailscale の名前>"],    127.0.0.1 / localhost 以外で開くときの名前
@@ -118,7 +118,7 @@ def _same_path_name(found: dict[str, dict], candidates: set[str], name: str, con
 
 
 def _hub_scripts(config: dict, home: str) -> dict[str, str]:
-    """中心の起動スクリプト(既定 ~/bin/*-hub.sh)。{名前の部分: パス}。"""
+    """hub の起動スクリプト(既定 ~/bin/*-hub.sh)。{名前の部分: パス}。"""
     pattern = str(config.get("hub_script_glob") or DEFAULT_HUB_SCRIPT_GLOB).replace("~", home, 1)
     return {Path(p).name.removesuffix("-hub.sh"): p for p in sorted(glob.glob(pattern))
             if Path(p).is_file() and os.access(p, os.X_OK)}  # 動かせないものは「無い」とみなす

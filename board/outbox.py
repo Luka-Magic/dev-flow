@@ -3,11 +3,11 @@
   画面のユーザーの操作(user)            … 届けるのは記録に deliver_id のあるものだけ(前の版の記録は送らない)
     instruct  指示            → その行のセッション
     answer    確認への回答    → 確認を出したセッション(記録のセッション ID)。詰まったへの返事はその行のセッション
-    approve   承認            → 中心
+    approve   承認            → hub
     revise    「直して」      → その行のセッション
-    slots     子の数          → 中心(最後の 1 件だけ)
+    slots     子の数          → hub(最後の 1 件だけ)
   自動の知らせ(auto。BOARD_REDELIVER=0 で止まる。手を止めているセッションにだけ送る)
-    PR 案・issue 案が出た / 詰まった(子の題材) → 中心
+    PR 案・issue 案が出た / 詰まった(子の題材) → hub
 
 届いたか・送った回数は、記録の sent(for がそのキー)から読む。届かなければ間を空けて送り直す。
 ユーザーの操作は、動いている最中のセッションにも送る(指示と答えは待たせない)。
@@ -113,7 +113,7 @@ def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], 
 
 
 def _notices(found: list[dict], project: str, topic: str, issue: object) -> list[dict]:
-    """子の題材の PR 案・issue 案・詰まったを、中心へ 1 回知らせる(答えを待っているあいだだけ)。"""
+    """子の題材の PR 案・issue 案・詰まったを、hub へ 1 回知らせる(答えを待っているあいだだけ)。"""
     w = where(project, topic, issue)
     out = []
     for c in confirms.pending(found):
@@ -127,7 +127,7 @@ def _notices(found: list[dict], project: str, topic: str, issue: object) -> list
 
 
 def _chat_notices(chat_logs: dict[str, list[dict]] | None, now: float | None) -> list[dict]:
-    """質問票のチャットで、返事の無いユーザーの質問(自動の知らせ)。その行のセッション、いなければ中心へ。"""
+    """質問票のチャットで、返事の無いユーザーの質問(自動の知らせ)。その行のセッション、いなければ hub へ。"""
     if not chat_logs or now is None:
         return []
     out = []
