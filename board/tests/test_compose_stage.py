@@ -15,7 +15,7 @@ def test_r1_last_step_in_record_is_the_stage():
     row = find_row(compose.compose(data), "demo", "12")
 
     assert row["stage"] == "test_review"
-    assert row["stage_label"] == "テストレビュー"
+    assert row["stage_label"] == "テストケース"
     assert row["issue"] == 12
 
 

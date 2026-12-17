@@ -96,7 +96,7 @@ def test_waiting_sheets_name_their_stage():
 
     row = find_row(compose.compose(data), "demo", "5")
 
-    assert [w["label"] for w in row["waiting"]] == ["返事待ち: テストレビュー", "返事待ち: 計画の質問票"]
+    assert [w["label"] for w in row["waiting"]] == ["返事待ち: テストケース", "返事待ち: 計画の質問票"]
     assert row["waiting"][0]["url"] == "/grill/grill-tr-5-export.html"
 
 

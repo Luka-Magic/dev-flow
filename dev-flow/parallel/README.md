@@ -9,7 +9,7 @@
 - **hub セッション**: リポジトリ本体(main)で動く 1 つのセッション。名前は `<repo>-hub`(例: `myapp-hub`)。子の報告先になる。
 - **子セッション**: issue ごとの worktree で動くセッション。1 つの issue を計画から PR 案まで進める。
 - **worktree**: `<repo>/.claude/worktrees/<番号>-<slug>` に作る作業ツリー。`.gitignore` と `.dockerignore` で除外してある。置き場所は `PARALLEL_WORKTREE_DIR` で変えられる。
-- **PR 案**: 子が hub に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・計画で選んだ深さ。UI の深さが `detail` か `full` なら、ui-check の質問票の URL も含める。
+- **PR 案**: 子が hub に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・UI の深さ。UI の深さが `ui:detail` か `ui:full` なら、ui-check の質問票の URL も含める。
 - **枠**: 同時に動かせる子の数。ユーザーが board の hub の枠で決めた数(`~/.agent/devflow/settings/<repo>.json` の `max_children`)があればそれ、無ければ `PARALLEL_MAX`(既定 3)。`parallel.sh --max` で今の数と出所を確かめられる。
 - **停滞★**: 入力待ちが一定時間(既定 10 分)続いた窓に付く印。
 
@@ -17,7 +17,7 @@
 
 **hub セッション**
 
-- 持ち物: main、マージ、ボード、issue と PR の書き込み、本番アプリ、worktree の作成と片付け、rebase の指示、衝突の裁定。PR を作るのは hub である。
+- 持ち物: main、マージ、ボード、issue と PR の書き込み(UI の深さのラベルを含む)、子のテストケース(ルールと例)の作成と凍結、本番アプリ、worktree の作成と片付け、rebase の指示、衝突の裁定。PR を作るのは hub である。
 - 起動: `~/bin/<repo>-hub.sh`。次回からもこれで開く。
 - モデル: 何でもよい。
 - 動き方: 受け身で、報告を受けて動く。返事が要らない報告には返さない。セッションの消費を抑えるためである。
@@ -27,9 +27,9 @@
 - 持ち物: 自分の worktree、ブランチ、ポート、作業用ライブラリだけ。
 - 起動: hub が `~/bin/<repo>-parallel.sh` で起動する。
 - 軽い起動: 子は MCP を読まず(`--strict-mcp-config`)、要らないプラグインを切り(`child-settings.json`)、Artifact 系と Workflow のツールを外して起動する。毎回の読み直しが約 1 万トークン減る(2026-12-09 の実測で 47k → 36k)。子に MCP が要る題材だけ `PARALLEL_LEAN=0` にする。
-- 起動の追加指示(`PARALLEL_EXTRA`)に深さを書かない。深さは子が issue ごとに質問票で聞く
+- 起動の追加指示(`PARALLEL_EXTRA`)に深さを書かない。UI の深さは issue のラベル(`ui:none` / `ui:detail` / `ui:full`)で渡る。ラベルが無い issue だけ、子が計画の grill で聞く
 - モデル: Opus 5 で動かす(`--model opus[1m]`)。計画・質問票・レビューは Opus で、実装(手順 7)だけは Sonnet のサブエージェントに任せる。
-- 動き方: dev-flow の手順どおりに進める。計画(先頭 2 問で深さ)、spec、test-review(テストの深さどおり)、ui-check(UI の深さが `detail` か `full` なら)、実装前の説明、red → green、reviewer、push、PR 案を hub へ送る。そのあと CI が green になるまで待つ。
+- 動き方: dev-flow の手順どおりに進める。計画(UI の深さはラベルから読む)、spec、テストケースを hub に頼む(`flow test-request`)、ui-check(ラベルが `ui:detail` か `ui:full` なら)、実装前の説明、red → green、reviewer、push、PR 案を hub へ送る。そのあと CI が green になるまで待つ。
 
 ## 手順
 
@@ -70,7 +70,7 @@ exec ~/.claude/skills/dev-flow/parallel/parallel.sh "$@"
 子は区切りごとに `flow` コマンドで記録する。hub へは送らない。進み具合と質問票の URL は、board の画面(表)でユーザーが見る。
 
 - 記録するもの: 段階が変わった(`flow step <段階>`)、質問票を出した・回答を受け取った・仕様が確定した・実装が green になった(`flow report "<1 行>"`。URL は `--link 名前=URL` で添える)。
-- 子は hub へ SendMessage で直接送らない。「詰まった」と「PR 案」は記録するだけで(`flow stuck`、`flow pr-draft <ファイル>`)、board の配達係が hub へ「#N の PR 案が出た。確かめて」「#N が詰まった: …」と知らせる。PR 案は board のその題材の行に出て、ユーザーが全文を読んで承認する。
+- 子は hub へ SendMessage で直接送らない。「テストケースの依頼」「詰まった」「PR 案」は記録するだけで(`flow test-request <spec>`、`flow stuck`、`flow pr-draft <ファイル>`)、board の配達係が hub へ「#N の仕様ができた。ルールと例を書いて」「#N の PR 案が出た。確かめて」「#N が詰まった: …」と知らせる。PR 案は board のその題材の行に出て、ユーザーが全文を読んで承認する。
 - 質問票や説明のページを出したら、`flow report "<1 行>" --link 名前=URL` で記録するだけにする(答えはページから届く。チャットや `flow ask` で「質問票に答えて」と頼まない)。
 - ページを作らずにユーザーへ短く確認するときだけ、子も hub も `flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>]` で記録する。hub が子の題材について聞くときは `--topic <番号>`、全体の話なら本体のフォルダで `--topic` なし(hub の行に出る)。答えは board から質問した本人へ届く。届かなかったら `flow answers` で読む。
 - 質問票・実装前の説明の回答が届いたのに子が動かないときは、board の見張りが子へ「回答が届いている」と届け直す。子がいなければ hub へ「子を立ち上げ直して回答を渡して」と届く。hub はそのとき子を起動し直し、回答ファイルの場所を渡す。
@@ -78,6 +78,22 @@ exec ~/.claude/skills/dev-flow/parallel/parallel.sh "$@"
 - 子を始めるのは hub だけである(board の画面からは始めない)。空きができると board の配達係が hub へ知らせる。
 
 `flow` は `~/bin/flow`(このリポジトリの `board/flow.py` を呼ぶ 1 行のラッパー)として置く。board の起動と画面は [../../board/README.md](../../board/README.md) にある。
+
+#### テストケースを書く(hub)
+
+「#N の仕様ができた。ルールと例を書いて」が届いたら、hub が test-review スキルの手順で書く。人の承認は取らない。
+
+1. 届いた作業ツリーの spec と issue を読む。ほかの issue の spec と凍結済みの `docs/test-cases/` にも目を通し、食い違いを探す。spec に食い違いや決まっていないことがあれば、凍結せずに子へ SendMessage で返す(子がユーザーに聞く)。
+2. 子の作業ツリーに `docs/test-cases/<slug>.md` を書き、凍結する。
+
+   ```bash
+   ~/.claude/skills/dev-flow/parallel/freeze-cases.sh <子の作業ツリー> docs/test-cases/<slug>.md
+   ```
+
+   そのファイルだけをコミットし、中身のハッシュを `~/.agent/test-cases/<repo>/<slug>.sha256` に残す。手順 5 の `check-pr.sh` がこれと突き合わせる。
+3. 子へ SendMessage で「#N のルールと例を凍結した: <パス>。続けて」と送る。
+
+子から「詰まった」で書き直しを頼まれたら(ui-check や実装前の説明で仕様が変わった、など)、影響するルールと例だけを直して、同じスクリプトで凍結し直す。凍結済みのファイルを直接編集するとフックに止められるので、直した中身は作業ツリーの外に書き、3 つ目の引数で渡す(`freeze-cases.sh <作業ツリー> docs/test-cases/<slug>.md <書いたファイル>`)。
 
 ### 4. 監視する
 
@@ -106,11 +122,11 @@ tmux new-window -t <repo> -n watch "~/.claude/skills/dev-flow/parallel/watch.sh 
 |---|---|
 | `origin/main` を含むか | 子へ「`git fetch origin && git rebase origin/main`」と送る |
 | テストの diff に `.skip` / `.only` / `xfail` / `mark.skip` の追加が無いか | 子へ差し戻す |
-| `docs/test-cases/*.md` が凍結後に変わっていないか。変わっているなら、回答ファイルの再承認のほうが新しいか | 子へ差し戻す |
+| `docs/test-cases/*.md` の中身が、hub が `freeze-cases.sh` で凍結したもの(`~/.agent/test-cases/<repo>/` のハッシュ)と同じか | 子へ差し戻す。hub の書き直しがスクリプトを通っていなければ、凍結し直す |
 | コミット本文に attribution 行が無いか | rebase で落としてもらう |
-| 計画の回答で `depth-ui` が `detail` か `full` なら、`answers/ui-*<番号>*` があるか。深さの回答が無い古い issue は `frontend` ラベルで判定する | ui-check を飛ばしているので差し戻す |
+| UI の深さが `detail` か `full` なら、`answers/ui-*<番号>*` があるか。深さは issue のラベル(`ui:*`)と計画の grill の `depth-ui` の回答の深いほう。どちらも無い古い issue は `frontend` ラベルで判定する | ui-check を飛ばしているので差し戻す |
 
-UI の深さが `detail` か `full` の issue で、PR 案に ui-check の質問票の URL が無いときも、中身を見る前に差し戻す。深さの正は、ユーザーが grill で答えた回答だけである。子の報告やラベルで軽くしない。
+UI の深さが `detail` か `full` の issue で、PR 案に ui-check の質問票の URL が無いときも、中身を見る前に差し戻す。深さの正は、チケット分割でユーザーが決めたラベル(と、そのあと grill で深くした回答)である。子の報告で軽くしない。
 
 全部 OK なら、次の順に進める。
 
@@ -152,7 +168,7 @@ git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 
 ## 参照
 
-- [enforcement.md](enforcement.md): 決めごとをフックで強制する仕組みと、承認済みテストケースの凍結の鍵。フックを直すとき、またはフックに止められた理由を知りたいときに読む。
+- [enforcement.md](enforcement.md): 決めごとをフックで強制する仕組みと、テストケースの凍結の鍵。フックを直すとき、またはフックに止められた理由を知りたいときに読む。
 
 | ファイル | 役目 |
 |---|---|

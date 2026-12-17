@@ -160,7 +160,7 @@ $( [[ -n "$HUB" ]] && echo "hub セッション: 「$HUB」（SendMessage で直
   質問票・説明の回答が届いたのに止まっていると、board から「回答が届いている。<ファイル> を読んで続けて」と届く。そのときは読んで続ける
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 agent 定義 ($AGENT) の手順どおりに進めてください。$( [[ -n "$issue_ref" ]] \
-  && echo "まず gh issue view $issue_ref でラベル (frontend があれば ui-check は必須) と内容を読む。" \
+  && echo "まず gh issue view $issue_ref でラベルと内容を読む。UI の深さはラベル (ui:none / ui:detail / ui:full) で決まっている (計画の grill で聞かない。ラベルが無いときだけ聞く)。" \
   || echo "issue はありません。gh issue view は飛ばして、振る舞いを変えない範囲で進める。" )
 PROMPT
 }
@@ -175,29 +175,32 @@ prompt_for() {
 $head進めてください。
 
 まず$( [[ -n "$issue_ref" ]] && echo " gh issue view $issue_ref でラベルと内容を、") .claude/rules/ の決めごとを読んでください。
-進め方は /dev-flow です: grill-visual で計画を詰める → docs/specs/ に仕様 → test-review で
-テストケースを人に承認してもらう → docs/test-cases/ に固定 → UI に触れるなら (frontend ラベルなら必須)
-ui-check で画面のモックを確認（直しが出たら仕様とテストケースを再承認）→ 1 ケースずつ red→green →
-言語別 reviewer → ブランチを push → PR の案を flow pr-draft で記録する → CI が green になるまで待つ。
+UI の深さは issue のラベル (ui:none / ui:detail / ui:full) で決まっています。計画の grill では聞きません (ラベルが無いときだけ聞く)。
+進め方は /dev-flow です: grill-visual で計画を詰める → docs/specs/ に仕様 → flow test-request <spec のパス> で
+hub にテストケース (ルールと例) を頼んで待つ (hub が docs/test-cases/ に書いて凍結し、知らせてくる。自分では書かない)
+→ ラベルが ui:detail か ui:full なら ui-check で画面のモックを確認（直しが出たら仕様を直し、ルールと例の書き直しを
+flow stuck で hub に頼む）→ 実装前の説明 → 1 ケースずつ red→green → 言語別 reviewer → ブランチを push
+→ PR の案を flow pr-draft で記録する → CI が green になるまで待つ。
 PR を作るのはあなたではなく hub セッションです（ユーザー確認も hub が取る）。
 
 守ること:
 - テストはプロジェクトの規定どおり$( [[ -n "$TEST_CMD" ]] && echo " ($TEST_CMD)。ホストでテストランナーを直接動かさない")
 - issue の起票・編集、PR の作成・クローズはしない（必要なら flow issue-draft / flow pr-draft で案を記録する）。コミットに attribution 行は付けない
 - 統合ブランチへの直接 push は禁止。rebase は git fetch origin && git rebase origin/main$( [[ -n "$issue_ref" ]] && echo "。コミット本文に Refs #$issue_ref")
-- 承認済みテストケース (docs/test-cases/) は再承認を取るまで書き換えない。質問票の回答ファイルは自分で書かない
+- テストケース (docs/test-cases/) は書かない・書き換えない (書くのは hub)。質問票の回答ファイルは自分で書かない
 - 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 $( [[ -n "$HUB" ]] && cat <<HUB
 hub セッション「$HUB」が統合ブランチ・マージ・ボード・本番と、子の起動（同時に動かす数は board の設定。parallel.sh --max）を持っています。
 進み具合は flow コマンドで記録します（hub へは送りません。board の画面に出ます）:
-  段階が変わったとき … flow step 計画|仕様|チケット|テストレビュー|UI確認|実装前の説明|実装|レビュー|完了
+  段階が変わったとき … flow step 計画|仕様|チケット|テストケース|UI確認|実装前の説明|実装|レビュー|完了
   質問票を出したとき … flow report "計画の質問票を出した" --link 質問票=<URL>
   回答を受け取ったとき・仕様確定・実装 green … flow report "<1 行>"
   実装前の説明を出したとき … flow report "実装前の説明を出した" --link 実装前の説明=<URL>
-「$HUB」へ SendMessage で直接送ることはしません。次の 2 つは flow で記録すると、board の配達係が hub へ知らせます:
-  詰まった … flow stuck "<理由>"（ユーザーの返事は board からあなたに届く）
-  PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文。変更ファイル・テスト結果・frontend なら ui-check の URL も本文に）、
+「$HUB」へ SendMessage で直接送ることはしません。次の 3 つは flow で記録すると、board の配達係が hub へ知らせます:
+  テストケースを頼む … 仕様を書き終えたら flow test-request <spec のパス>（hub が凍結したら SendMessage で知らせてくる）
+  詰まった … flow stuck "<理由>"（ユーザーの返事は board からあなたに届く。テストケースの書き直しもこれで頼む）
+  PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文。変更ファイル・テスト結果・ui-check をしたならその URL も本文に）、
             flow pr-draft <ファイル>
 PR の案の承認（とマージの依頼）は、ユーザーが board で押し、hub へ届きます。「直して」はあなたに届くので、直して flow pr-draft で出し直します。
 board: で始まるメッセージは board の配達係から届きます（ユーザーの指示・答え・承認・返事）。

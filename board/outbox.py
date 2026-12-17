@@ -8,6 +8,7 @@
     slots     子の数          → hub(最後の 1 件だけ)
   自動の知らせ(auto。BOARD_REDELIVER=0 で止まる。手を止めているセッションにだけ送る)
     PR 案・issue 案が出た / 詰まった(子の題材) → hub
+    テストケースを頼んだ(flow test-request)       → hub
 
 届いたか・送った回数は、記録の sent(for がそのキー)から読む。届かなければ間を空けて送り直す。
 ユーザーの操作は、動いている最中のセッションにも送る(指示と答えは待たせない)。
@@ -25,7 +26,7 @@ RETRY_MAX = 600.0
 MAX_TRIES = 8         # これだけ送って届かなければ諦める(画面に出す)
 QUESTION_IN_MESSAGE = 200
 KIND_LABELS = {"instruction": "指示", "answer": "確認への回答", "stuck_reply": "詰まったへの返事", "approve": "承認",
-               "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ",
+               "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ", "test_request_notice": "テストケースの依頼",
                "chat_notice": "質問票のチャットの知らせ", "compact": "会話を縮める", "stop": "セッションを終える"}
 STOP_TEXT = "/exit"  # セッションを終える命令(会話は残るので、あとで続きから始められる)
 COMPACT_TEXT = "/compact"  # セッションの窓に打つ命令(SendMessage では命令にならないので tmux で打つ)
@@ -126,6 +127,20 @@ def _notices(found: list[dict], project: str, topic: str, issue: object) -> list
     return out
 
 
+def test_request_message(project: str, topic: str, x: dict) -> str:
+    w = where(project, topic, x.get("issue"))
+    return (f"board: {project} {w} の仕様ができた。ルールと例を書いて凍結して(test-review スキル)。"
+            f"作業ツリー: {x.get('worktree', '')} / spec: {x.get('spec', '')}。"
+            f"凍結は ~/.claude/skills/dev-flow/parallel/freeze-cases.sh で行い、終わったら子へ SendMessage で知らせる")
+
+
+def _test_requests(lines: list[dict], project: str, topic: str) -> list[dict]:
+    """子の仕様ができたので、hub へテストケース(ルールと例)を頼む。1 件ごとに 1 回。"""
+    return [_item(f"notice:{x['request_id']}", "test_request_notice", "hub", test_request_message(project, topic, x),
+                  confirms.record_epoch(x), auto=True)
+            for x in lines if x.get("kind") == "test_request" and isinstance(x.get("request_id"), str)]
+
+
 def _chat_notices(chat_logs: dict[str, list[dict]] | None, now: float | None) -> list[dict]:
     """質問票のチャットで、返事の無いユーザーの質問(自動の知らせ)。その行のセッション、いなければ hub へ。"""
     if not chat_logs or now is None:
@@ -144,7 +159,8 @@ def items(lines: list[dict], found: list[dict], project: str | None, topic: str,
     if not project:
         return []
     by_id = {c["id"]: c for c in found}
-    out = (_user_items(lines, by_id, project, topic) + ([] if is_hub else _notices(found, project, topic, issue))
+    out = (_user_items(lines, by_id, project, topic)
+           + ([] if is_hub else _notices(found, project, topic, issue) + _test_requests(lines, project, topic))
            + _chat_notices(chat_logs, now))
     for it in out:
         tries = [x for x in lines if x.get("kind") == "sent" and x.get("for") == it["key"]]

@@ -4,6 +4,7 @@
   flow step <段階>             段階が変わった(計画 / 仕様 / … / レビュー / 完了)
   flow report "<1 行>"         報告(--link 名前=URL で成果物やプレビューを添えられる)
   flow stuck "<理由>"          詰まった
+  flow test-request <spec>     仕様ができたので、hub にテストケース(ルールと例)を頼む
   flow pr-draft <ファイル>     PR 案(1 行目がタイトル、残りが本文)
   flow issue-draft <ファイル>  issue 案(同じ形)
   flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>]
@@ -77,6 +78,12 @@ def detect_topic(cwd: Path, env: dict[str, str]) -> tuple[str, int | None]:
     branch = _git(cwd, "branch", "--show-current")
     top = _git(cwd, "rev-parse", "--show-toplevel")
     return topic_from(branch, Path(top).name if top else "")
+
+
+def work_tree(cwd: Path) -> Path:
+    """作業ツリーの根。git でなければ作業フォルダそのもの。"""
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    return Path(top) if top else cwd
 
 
 def in_main_folder(cwd: Path) -> bool:
@@ -171,6 +178,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("stuck", help="詰まった")
     sp.add_argument("text")
     common(sp)
+    sp = sub.add_parser("test-request", help="仕様ができた。hub にテストケース(ルールと例)を頼む")
+    sp.add_argument("spec", help="spec のパス(作業ツリーからの相対)")
+    common(sp)
     sp = sub.add_parser("ask", help="ユーザーへの確認(board で答えられる)")
     sp.add_argument("text")
     sp.add_argument("--option", action="append", metavar="選択肢", help="選択肢(何度でも)")
@@ -196,6 +206,9 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
     if args.cmd == "stuck":  # board で返事ができるように、名前と出したセッションを残す
         return {"kind": "stuck", "stuck_id": f"stuck-{secrets.token_hex(5)}", "text": one_line(args.text),
                 "session_id": env.get("CLAUDE_CODE_SESSION_ID", "")}
+    if args.cmd == "test-request":  # hub が書く先(作業ツリー)と読む spec を残す
+        return {"kind": "test_request", "request_id": f"tr-{secrets.token_hex(5)}", "spec": one_line(args.spec),
+                "worktree": str(work_tree(cwd))}
     if args.cmd == "ask":
         return build_ask(args, cwd, env)
     kind = "pr_draft" if args.cmd == "pr-draft" else "issue_draft"

@@ -29,6 +29,8 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
         return str(line.get("text", ""))
     if kind == "stuck":
         return f"詰まった: {line.get('text', '')}"
+    if kind == "test_request":
+        return f"テストケースを頼んだ: {line.get('spec', '')}"
     if kind in DRAFT_KINDS:
         return f"{DRAFT_KINDS[kind]}: {line.get('title', '')}"
     if kind == "revise":

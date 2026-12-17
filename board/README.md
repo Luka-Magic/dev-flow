@@ -49,10 +49,11 @@ board は 127.0.0.1 だけで待ち受ける。外から開くときは Tailscal
 題材ごとの追記専用の記録(1 行 1 件の JSON)に 1 件足す。置き場所は `<BOARD_ROOT>/records/<プロジェクト>/<題材>.jsonl`。
 
 ```bash
-flow step 仕様                                  # 段階が変わった(計画 / 仕様 / チケット / テストレビュー / UI確認 / 実装前の説明 / 実装 / レビュー / 完了)
+flow step 仕様                                  # 段階が変わった(計画 / 仕様 / チケット / テストケース / UI確認 / 実装前の説明 / 実装 / レビュー / 完了)
 flow report "計画の質問票を出した" --link 質問票=http://127.0.0.1:8787/grill-12-export.html
 flow report "実装前の説明を出した" --link 実装前の説明=http://127.0.0.1:8787/20261128-plan-export.html
 flow stuck "テスト用の DB が立ち上がらない"
+flow test-request docs/specs/7-export.md       # 仕様ができた。hub にテストケース(ルールと例)を頼む(hub へ 1 回知らせる)
 flow pr-draft pr.md                             # PR 案。1 行目がタイトル、残りが本文の全文
 flow issue-draft issue.md                       # issue 案。同じ形
 flow step 計画 --title "README の誤字を直す"      # issue の無い題材に、表に出す題を付ける
@@ -158,6 +159,7 @@ flow answers                                    # 自分の確認への答えを
 | 子の数 | `slots` | hub(最後の 1 件だけ) | ユーザーの操作 |
 | 案が出た知らせ | 子の `pr_draft` / `issue_draft` | hub「#N の PR 案が出た。確かめて」 | 自動 |
 | 詰まったの知らせ | 子の `stuck` | hub「#N が詰まった: …」 | 自動 |
+| テストケースの依頼 | 子の `test_request` | hub「#N の仕様ができた。ルールと例を書いて」(作業ツリーと spec のパスつき) | 自動 |
 | 回答の届け直し | 回答ファイル | 子 → hub | 自動 |
 | 空きの知らせ | 子の数と動いている子 | hub | 自動 |
 
