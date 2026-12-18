@@ -104,3 +104,15 @@ def test_sub_issues_follow_their_parent_with_a_count_of_done_children():
     assert every.index((2, 1)) + 1 == every.index((3, 1))  # 完了した子も、親の下に並ぶ
     assert (4, 0) in numbered  # 親の無い issue はそのまま
     assert [r for r in tab["rows"] if r["issue"] == 1][0]["kids"] == {"total": 2, "done": 1}
+
+
+def test_each_configured_tab_links_to_its_fixed_page_of_explanations():
+    from samples import inputs
+
+    import compose
+
+    board = compose.compose(inputs())
+
+    assert board["tabs"][0]["pages_url"] == "/grill/p/demo/"
+    assert compose.pages_url({"path": "/work/bad name"}, "/grill/") is None
+    assert compose.pages_url(None, "/grill/") is None

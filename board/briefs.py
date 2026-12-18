@@ -15,6 +15,8 @@ BRIEF_FILE_RE = re.compile(r"(\d{8})-(plan-[A-Za-z0-9][A-Za-z0-9._-]{0,120})\.ht
 TOPIC_ATTR_RE = re.compile(r'data-topic="([A-Za-z0-9][A-Za-z0-9._-]{0,120})"')
 ROUND_ATTR_RE = re.compile(r'data-round="(\d{1,3})"')
 TITLE_RE = re.compile(r"<title>([^<]{0,300})</title>", re.IGNORECASE)
+PAGES_DIR = "p"  # grill-visual の固定のページ /p/<プロジェクト>/ の置き場所(<置き場所>/p/<プロジェクト>/)
+PROJECT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
 ANSWER_RE = re.compile(r"(.+)-round-(\d{1,3})\.json")
 HEAD_BYTES = 512_000  # 回答欄は文書の末尾にあるので、大きすぎるページだけ途中で切る
 _PARSED: dict[tuple[str, int, int], tuple[str, int, str]] = {}  # (パス, 更新時刻, 大きさ) → (題材, ラウンド, 題)
@@ -76,13 +78,18 @@ def scan(folder: Path) -> list[dict]:
         return []
     rounds = answered_rounds(folder)
     out = []
-    for path in sorted(folder.glob("*-plan-*.html")):
+    found = [(path, path.name, None) for path in sorted(folder.glob("*-plan-*.html"))]
+    for sub in sorted((folder / PAGES_DIR).glob("*")) if (folder / PAGES_DIR).is_dir() else []:  # プロジェクトの固定のページの置き場所
+        if sub.is_dir() and PROJECT_RE.fullmatch(sub.name):
+            found += [(path, f"{PAGES_DIR}/{sub.name}/{path.name}", sub.name) for path in sorted(sub.glob("*-plan-*.html"))]
+    for path, rel, project in found:
         m = BRIEF_FILE_RE.fullmatch(path.name)
         if not m or not path.is_file():
             continue
         topic, round_, title = _parse(path, m.group(2))
         out.append({
-            "file": path.name,
+            "file": rel,
+            "project": project,
             "topic": topic,
             "round": round_,
             "answered": rounds.get(topic, (0, 0.0))[0] >= round_,
@@ -106,13 +113,26 @@ def _ends_with(name: str, issue: int, slug: str) -> bool:
     return re.search(rf"(?:^|-)0*{issue}-{re.escape(slug)}$", name) is not None
 
 
-def owner(brief: dict, worktrees: dict[str, list[str]], sheets: list[dict]) -> tuple[str, int] | None:
+def brief_project(folder_name: str, project_paths: dict[str, str]) -> str | None:
+    """フォルダの名前(リポジトリ本体のフォルダ名)→ board のプロジェクト名。名前が同じものがあればそれ。"""
+    if folder_name in project_paths:
+        return folder_name
+    hits = [p for p, path in project_paths.items() if Path(str(path)).name == folder_name]
+    return hits[0] if len(hits) == 1 else None
+
+
+def owner(brief: dict, worktrees: dict[str, list[str]], sheets: list[dict],
+          project_paths: dict[str, str] | None = None) -> tuple[str, int] | None:
     """ページの名前にはプロジェクトが無いので、同じ <番号>-<slug> の作業フォルダか質問票を持つプロジェクトに結び付ける。
     当てはまるプロジェクトが 1 つに決まらなければ None(よその題材に出さない)。"""
     found = issue_slug(str(brief.get("topic", "")))
     if found is None:
         return None
     n, slug = found
+    if brief.get("project"):  # プロジェクトのフォルダに置いたページは、その名前(リポジトリのフォルダ名)から決まる
+        named = brief_project(str(brief["project"]), project_paths or {})
+        if named:
+            return named, n
     projects = {p for p, folders in worktrees.items() if any(_ends_with(f, n, slug) for f in folders)}
     projects |= {s["project"] for s in sheets
                  if s.get("project") and s.get("issue") == n and _ends_with(str(s.get("topic", "")), n, slug)}

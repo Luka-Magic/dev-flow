@@ -1432,6 +1432,10 @@ td.c-latest span.said { color: var(--mute); }
     var tx = $("about-text"); tx.textContent = "";
     mdInline(tx, a.text || "");  // 文の中の URL は押せるリンクになる
     var links = $("about-links"); links.textContent = "";
+    if (tab.pages_url) {  // このプロジェクトの説明が溜まる固定のページ(grill-visual の /p/<名前>/)
+      var pg = el("a", "", "説明の一覧"); pg.href = tab.pages_url; pg.target = "_blank"; pg.rel = "noopener";
+      pg.title = "このプロジェクトの説明・質問票・実装前の説明が新しい順に並ぶページ"; links.appendChild(pg);
+    }
     (a.links || []).forEach(function (l) {
       var url = /^https?:\/\//.test(l.url) ? l.url : null;  // 外から来た URL は http/https だけ
       if (!url) return;
