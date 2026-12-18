@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -19,6 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import about
+import activity
 import briefs
 import chats
 import config
@@ -33,6 +36,7 @@ GH_TIMEOUT = 20
 GRILL_TIMEOUT = 2.0
 ISSUE_FIELDS = "number,title,state,url,labels"
 PR_FIELDS = "number,title,state,url,headRefName,body,isDraft,statusCheckRollup"
+CLAUDE_COMMAND_RE = re.compile(r"claude|node|\d+\.\d+\.\d+")  # 窓で動くコマンドの名前(版の番号になる入れ方もある)
 DEFAULT_SESSIONS_DIR = Path.home() / ".claude" / "sessions"
 DEFAULT_DIAGRAMS_DIR = Path.home() / ".agent" / "diagrams"
 
@@ -194,8 +198,9 @@ class Collector:
         self.diagrams_dir = diagrams_dir or Path(os.environ.get("BOARD_DIAGRAMS_DIR") or DEFAULT_DIAGRAMS_DIR)
         self.pane_reader = pane_reader
         self.gh = gh or GhCache()
-        self.talk = transcripts.Cache(transcripts_dir or Path(os.environ.get("BOARD_TRANSCRIPTS_DIR")
-                                                              or transcripts.DEFAULT_DIR))
+        base = transcripts_dir or Path(os.environ.get("BOARD_TRANSCRIPTS_DIR") or transcripts.DEFAULT_DIR)
+        self.talk = transcripts.Cache(base)
+        self.acts = activity.Cache(base)
 
     def projects(self) -> tuple[dict[str, dict], dict]:
         conf = config.load_config()
@@ -270,6 +275,51 @@ class Collector:
                 if s.get("alive") and s.get("sessionId") and (got := self.talk.get(str(s.get("cwd") or ""),
                                                                                     str(s["sessionId"])))}
 
+    def activity(self, live: list[dict]) -> dict[str, dict]:
+        """生きているセッションの、いましていること(activity.py)。セッション ID ごと。
+        表示の補助なので、1 つ読めなくても(壊れた記録など)ほかは続け、表は止めない。"""
+        out = {}
+        for s in live:
+            if not (s.get("alive") and s.get("sessionId")):
+                continue
+            try:
+                got = self.acts.get(str(s.get("cwd") or ""), str(s["sessionId"]))
+            except Exception as e:  # noqa: BLE001  表を止めない
+                print(f"board: セッションの様子を読めない({s.get('sessionId')}): {e!r}", file=sys.stderr)
+                continue
+            if got:
+                out[str(s["sessionId"])] = got
+        return out
+
+    def child_panes(self, projects: dict[str, dict], live: list[dict]) -> list[dict]:
+        """プロジェクトの tmux の、hub 以外の窓で claude が動いているもの(作業フォルダと表示)。
+        セッションがまだ無い子(起動の途中・確認で止まっている)を表に出すのに使う。表示の補助なので、失敗しても空で返す。"""
+        if not self.pane_reader:
+            return []
+        try:
+            res = subprocess.run(["tmux", "list-panes", "-a", "-F", "#{session_name}\t#{window_name}\t#{pane_id}"
+                                  "\t#{pane_current_command}\t#{pane_current_path}"],
+                                 capture_output=True, text=True, timeout=2, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        if res.returncode != 0:
+            return []
+        owners = {hub.tmux_session(name, conf or {}): name for name, conf in projects.items()}  # 名前は完全一致で見る
+        running = {str(s.get("cwd")) for s in live if s.get("alive")}  # セッションのある窓は読まない
+        out = []
+        for line in res.stdout.splitlines():
+            session, window, pane, command, path = (line.split("\t") + [""] * 5)[:5]
+            name = owners.get(session)
+            if (name is None or window == hub.HUB_WINDOW or not CLAUDE_COMMAND_RE.fullmatch(command)
+                    or not path or path in running):
+                continue
+            try:
+                text = self.pane_reader(pane) or ""
+            except Exception:  # 窓が消えたなど。ほかの窓は続ける
+                text = ""
+            out.append({"project": name, "cwd": path, "pane": text})
+        return out
+
     def inputs(self) -> dict:
         projects, conf = self.projects()
         live = self.sessions()
@@ -282,6 +332,8 @@ class Collector:
             "gh": self.github(projects),
             "sessions": live,
             "transcripts": self.said(live),
+            "activity": self.activity(live),
+            "child_panes": self.child_panes(projects, live),
             "usage": read_json_files(self.root / "usage"),
             "worktrees": self.worktrees(projects),
             "briefs": self.briefs(),

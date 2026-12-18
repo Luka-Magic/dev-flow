@@ -35,6 +35,7 @@ class Topic:
     sheets: list[dict] = field(default_factory=list)
     sessions: list[dict] = field(default_factory=list)  # sessions.session_view の値。新しい順
     briefs: list[dict] = field(default_factory=list)    # 実装前の説明のページ(briefs.scan の値 + url)
+    launch: dict | None = None  # 子の窓はあるのにセッションがまだ無い(liveness.launching の値)
 
 
 def record_issue(key: str, lines: list[dict]) -> int | None:

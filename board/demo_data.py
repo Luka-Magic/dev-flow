@@ -158,7 +158,9 @@ def transcripts(root: Path) -> None:
     for name, said in TALK.items():
         folder = root / "transcripts" / re.sub(r"[^A-Za-z0-9]", "-", cwds[name])
         folder.mkdir(parents=True, exist_ok=True)
-        lines = []
+        first = max((ago for ago, _ in said), default=0) + 2  # いまの作業を始めた時刻(Working 12m の元)
+        lines = [{"type": "user", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(NOW - first * 60)),
+                  "message": {"role": "user", "content": "続けて"}}]
         for i, (ago, text) in enumerate(said):
             at = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(NOW - ago * 60))
             lines.append({"type": "assistant", "timestamp": at,
