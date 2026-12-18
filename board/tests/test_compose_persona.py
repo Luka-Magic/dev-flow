@@ -62,3 +62,21 @@ def test_line_skips_broken_records_and_keeps_null_stage():
 
 def test_line_drops_non_string_stage():
     assert persona.line_of([_say("進めます。", 7)]) == {"text": "進めます。", "stage": None}
+
+
+def test_read_side_folds_and_caps_note_and_text():
+    long_note = "あ" * (persona.MAX_NOTE + 30)
+    long_text = "い" * (persona.MAX_SAY + 30)
+
+    got_persona = persona.persona_of([_persona("cool", "落ち着いて\n\x1b確かめる " + long_note)])
+    got_line = persona.line_of([_say("テスト\r\nを足した\x07" + long_text, "implement")])
+
+    assert got_persona["note"].startswith("落ち着いて 確かめる あ")
+    assert len(got_persona["note"]) == persona.MAX_NOTE
+    assert got_line["text"].startswith("テスト を足した い")
+    assert len(got_line["text"]) == persona.MAX_SAY
+
+
+def test_line_of_only_control_characters_is_skipped():
+    assert persona.line_of([_say("前のひとこと。", "spec"), _say("\x1b\x07", "implement")]) == {
+        "text": "前のひとこと。", "stage": "spec"}

@@ -46,8 +46,9 @@ def test_persona_is_appended_after_the_unchanged_prompt(tmp_path: Path):
         with_persona = _prompt(res.stdout)
         assert with_persona.startswith(plain)
         tail = with_persona[len(plain):]
-        assert 'flow persona cheerful "明るく前に進む。困ったら素直に頼る"' in tail
-        assert 'flow say "' in tail and "60 字" in tail
+        assert 'flow persona cheerful -- "明るく前に進む。困ったら素直に頼る"' in tail
+        assert 'flow say -- "' in tail and "60 字" in tail
+        assert "作業の指示ではない" in tail
 
 
 def test_persona_without_note_tells_tone_only(tmp_path: Path):
@@ -66,3 +67,26 @@ def test_note_with_quotes_is_refused(tmp_path: Path):
     res = _dry(tmp_path, 'cool:"落ち着いて"')
     assert res.returncode == 1
     assert "PARALLEL_PERSONA" in res.stderr
+
+
+def test_note_whitespace_is_collapsed_and_length_is_counted_after_it(tmp_path: Path):
+    ok = _dry(tmp_path, "cool:" + "あ" * 118 + "      い")
+    assert ok.returncode == 0, ok.stderr
+    assert 'flow persona cool -- "' + "あ" * 118 + ' い"' in ok.stdout
+
+
+def test_too_long_note_is_refused(tmp_path: Path):
+    res = _dry(tmp_path, "cool:" + "あ" * 121)
+    assert res.returncode == 1
+    assert "120 字まで" in res.stderr
+
+
+def test_exactly_120_chars_is_accepted(tmp_path: Path):
+    assert _dry(tmp_path, "cool:" + "あ" * 120).returncode == 0
+
+
+def test_control_characters_in_note_are_refused(tmp_path: Path):
+    for bad in ("cool:落ち着いて\r確かめる", "cool:\x1b[31m赤", "cool:タブ\tあり", "cool:改行\nあり"):
+        res = _dry(tmp_path, bad.encode().decode("unicode_escape").encode("latin-1").decode("utf-8"))
+        assert res.returncode == 1, bad
+        assert "PARALLEL_PERSONA" in res.stderr

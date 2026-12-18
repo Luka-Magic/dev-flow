@@ -90,3 +90,32 @@ def test_say_rejects_more_than_sixty_chars(board_root: Path, capsys: pytest.Capt
 def test_say_rejects_empty_text(board_root: Path):
     assert flow.main(["say", "   ", *ARGS]) == 2
     assert records.read(board_root, "demo", "24") == []
+
+
+def test_persona_and_say_accept_double_dash_before_text_starting_with_minus(board_root: Path):
+    assert flow.main(["persona", *ARGS, "cool", "--", "-落ち着いて確かめる"]) == 0
+    assert flow.main(["say", *ARGS, "--", "-まず確かめます。"]) == 0
+
+    persona_entry, say_entry = records.read(board_root, "demo", "24")
+    assert persona_entry["note"] == "-落ち着いて確かめる"
+    assert say_entry["text"] == "-まず確かめます。"
+
+
+def test_double_dash_works_without_explicit_project_and_topic(board_root: Path):
+    env = {"BOARD_ROOT": str(board_root), "BOARD_PROJECT": "demo", "BOARD_TOPIC": "24"}
+    assert flow.main(["say", "--", "-a"], env=env) == 0
+    assert records.read(board_root, "demo", "24")[-1]["text"] == "-a"
+
+
+def test_control_characters_are_dropped(board_root: Path):
+    assert flow.main(["persona", "cool", "落ち着いて\x1b[31m確かめる\r", *ARGS]) == 0
+    assert flow.main(["say", "テスト\x07を足した\x00", *ARGS]) == 0
+
+    persona_entry, say_entry = records.read(board_root, "demo", "24")
+    assert persona_entry["note"] == "落ち着いて [31m確かめる"
+    assert say_entry["text"] == "テスト を足した"
+
+
+def test_say_of_only_control_characters_is_refused(board_root: Path):
+    assert flow.main(["say", "\x1b\x07", *ARGS]) == 2
+    assert records.read(board_root, "demo", "24") == []

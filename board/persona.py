@@ -7,14 +7,17 @@
 """
 from __future__ import annotations
 
+import unicodedata
+
 TONES: tuple[str, ...] = ("polite", "cheerful", "cool", "careful")
 MAX_NOTE = 120  # 性格の説明(1〜2 文)
 MAX_SAY = 60  # ひとこと(1〜2 文)
 
 
 def fold(text: str) -> str:
-    """空白・改行を 1 つの空白にまとめる。"""
-    return " ".join(text.split())
+    """制御文字(改行・ESC など)を空白に替え、空白を 1 つにまとめる。"""
+    shown = "".join(" " if unicodedata.category(ch) == "Cc" else ch for ch in text)
+    return " ".join(shown.split())
 
 
 def check_tone(tone: str) -> str:
@@ -40,20 +43,26 @@ def check_say(text: str) -> str:
     return folded
 
 
+def shown(value: object, limit: int) -> str | None:
+    """記録から読んだ文を、書くときと同じ形(fold)にして limit 字で切る。文字列でない・空なら None。"""
+    if not isinstance(value, str):
+        return None
+    return fold(value)[:limit] or None
+
+
 def persona_of(lines: list[dict]) -> dict | None:
     """最後の persona の記録 → {tone, note}。口調が 4 つのどれでもない記録は飛ばす。"""
     for line in reversed(lines):
         if line.get("kind") == "persona" and line.get("tone") in TONES:
-            note = line.get("note")
-            return {"tone": line["tone"], "note": note if isinstance(note, str) and note.strip() else None}
+            return {"tone": line["tone"], "note": shown(line.get("note"), MAX_NOTE)}
     return None
 
 
 def line_of(lines: list[dict]) -> dict | None:
     """最後の say の記録 → {text, stage}。中身の無い記録は飛ばす。段階が文字列でなければ None。"""
     for line in reversed(lines):
-        text = line.get("text")
-        if line.get("kind") == "say" and isinstance(text, str) and text.strip():
+        text = shown(line.get("text"), MAX_SAY) if line.get("kind") == "say" else None
+        if text:
             stage = line.get("stage")
             return {"text": text, "stage": stage if isinstance(stage, str) else None}
     return None

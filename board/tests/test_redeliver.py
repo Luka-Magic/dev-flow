@@ -183,3 +183,12 @@ def test_rows_without_a_project_never_show_the_stranded_note():
            "answers": [{"at": NOW - 600, "sent_hub": False}]}
 
     assert redeliver.mark_stranded(row, None, NOW) is row
+
+
+def test_persona_and_say_records_do_not_count_as_picked_up():
+    later = [{"ts": _ts(NOW - 300), "kind": "persona", "tone": "cool", "note": None, "issue": 7},
+             {"ts": _ts(NOW - 200), "kind": "say", "text": "まだ読んでいません。", "stage": "briefing", "issue": 7}]
+
+    [action] = _plan(_sheet_data(extra=later))
+
+    assert action["key"] == "sheet:tr-7-export:2"
