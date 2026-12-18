@@ -5,21 +5,27 @@
 #   parallel.sh 5-empty-trip@fix                    # 不具合は @fix（ブランチ fix/#5-...）
 #   parallel.sh --dry-run 11-create-trip            # 何をするか出すだけ
 #   parallel.sh --status                            # 動いている子・状態・停滞・空き枠・Todo の候補を出す
+#   parallel.sh --max                               # 同時に動かす子の数と、その出所を出す
 #   parallel.sh --force 5-empty-trip@fix            # 上限を超えて起動する（普段は使わない）
 #
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
 #   PARALLEL_ROOT       リポジトリ本体（既定: cwd の git toplevel）
 #   PARALLEL_SESSION    tmux セッション名（既定: ROOT のディレクトリ名）
-#   PARALLEL_HUB        中心セッションの名前（SendMessage の宛先。決まりは <repo>_hub。空なら報告の段落を省く）
-#   PARALLEL_MODEL      子セッションのモデル（既定 opus[1m]。中心が Fable でも子は Opus）
+#   PARALLEL_HUB        hub セッションの名前（SendMessage の宛先。決まりは <repo>-hub。空なら報告の段落を省く）
+#   PARALLEL_MODEL      子セッションのモデル（既定 opus[1m]。hub が Fable でも子は Opus）
 #   PARALLEL_GRILL_URL  質問票を出す URL の根（例 http://host:8374/。空なら http://localhost:8787/）
 #   PARALLEL_TEST_CMD   テストの実行方法（既定: scripts/test.sh があればそれ）
 #   PARALLEL_EXTRA      プロンプト末尾に足す行（プロジェクト固有の注意）
 #   PARALLEL_AGENT      子の agent 定義名（既定 issue-worker。ROOT/.claude/agents/ に無ければ長いプロンプトで代用）
 #   PARALLEL_MAX        同時に動かす子の上限（既定 3）。超えるときは起動しない
+#                       board で決めた数（${BOARD_ROOT:-~/.agent/devflow}/settings/<repo>.json の max_children）があれば、そちらが優先
 #   PARALLEL_BOARD      GitHub Projects の "owner/番号"（--status で Todo の候補を出すのに使う）
 #   PARALLEL_WORKTREE_DIR 作業ツリーの置き場所（既定 ROOT/.claude/worktrees。ROOT/scripts/worktree.sh があり未設定なら従来どおり隣）
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
+#   PARALLEL_LEAN       1（既定）なら子を軽く起動する: MCP を読まない・下の設定で要らないプラグインを切る・下のツールを外す。0 で素の起動
+#   PARALLEL_CHILD_SETTINGS 子に --settings で渡す設定（既定: この隣の child-settings.json。要らないプラグインの enabledPlugins: false）
+#   PARALLEL_CHILD_DISALLOW 子から外すツール（カンマ区切り。既定 Artifact 系と Workflow。
+#                       MCP を切ると claude-artifacts の代わりに組み込みの Artifact（定義が大きい）が出るため）
 #
 # 子には PARALLEL_ROLE=child と PARALLEL_HUB が環境変数で渡る（.claude/hooks が役割判定と報告先に使う）。
 #
@@ -41,15 +47,32 @@ EXTRA="${PARALLEL_EXTRA:-}"
 AGENT="${PARALLEL_AGENT:-issue-worker}"
 WORKTREE_DIR="${PARALLEL_WORKTREE_DIR:-$ROOT/.claude/worktrees}"   # 作業ツリーの置き場所。.gitignore と .dockerignore で除外する
 export PARALLEL_WORKTREE_DIR="$WORKTREE_DIR"
-MAX="${PARALLEL_MAX:-3}"
+MAX="${PARALLEL_MAX:-3}"; MAX_FROM="PARALLEL_MAX"
+SLOTS_FILE="${BOARD_ROOT:-$HOME/.agent/devflow}/settings/$NAME_BASE.json"
+if [[ -f "$SLOTS_FILE" ]]; then
+  board_max="$(grep -oE '"max_children"[[:space:]]*:[[:space:]]*[0-9]+' "$SLOTS_FILE" | grep -oE '[0-9]+$' | head -1 || true)"
+  [[ -n "$board_max" ]] && { MAX="$((10#$board_max))"; MAX_FROM="board の設定"; }
+fi
 BOARD="${PARALLEL_BOARD:-}"
 export PARALLEL_STALL="${PARALLEL_STALL:-10}"
+LEAN="${PARALLEL_LEAN:-1}"
+CHILD_SETTINGS="${PARALLEL_CHILD_SETTINGS:-$HERE/child-settings.json}"
+CHILD_DISALLOW="${PARALLEL_CHILD_DISALLOW:-Artifact,ArtifactComments,ArtifactData,ArtifactCheck,Workflow}"
+lean_flags=""
+if [[ "$LEAN" == 1 ]]; then
+  # 子の毎回の読み直しを減らす。
+  # --disallowedTools は後ろの引数を飲み込むので、起動行では必ず --model より前に置く
+  [[ -f "$CHILD_SETTINGS" ]] || { echo "子の設定が見つかりません: $CHILD_SETTINGS（PARALLEL_LEAN=0 で素の起動）" >&2; exit 1; }
+  lean_flags="--strict-mcp-config --settings $(printf '%q' "$CHILD_SETTINGS")"
+  [[ -n "$CHILD_DISALLOW" ]] && lean_flags="$lean_flags --disallowedTools $(printf '%q' "$CHILD_DISALLOW")"
+fi
 DRY=false; FORCE=false
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --dry-run) DRY=true ;;
     --force) FORCE=true ;;
     --status) STATUS=true ;;
+    --max) echo "${MAX}（${MAX_FROM}）"; exit 0 ;;
     *) echo "知らないオプション: $1" >&2; exit 1 ;;
   esac
   shift
@@ -83,7 +106,7 @@ if [[ "${STATUS:-false}" == true ]]; then
   fi
   exit 0
 fi
-[[ $# -gt 0 ]] || { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+[[ $# -gt 0 ]] || { sed -n '2,/^set -/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0; }
 
 n_running="$(running | grep -c . || true)"
 if ! $FORCE && ! $DRY && (( n_running + $# > MAX )); then
@@ -125,15 +148,19 @@ kickoff_for() {
   [[ "$num" =~ ^[0-9]+$ ]] && issue_ref="$num"
   cat <<PROMPT
 作業ツリー: $dir / ブランチ: $branch$( [[ -n "$issue_ref" ]] && echo " / issue: #$issue_ref" || echo " / 雑務（issue なし）: $name" )
-$( [[ -n "$HUB" ]] && echo "報告先の中心セッション: 「$HUB」" )
+$( [[ -n "$HUB" ]] && echo "hub セッション: 「$HUB」（SendMessage で直接は送らない。flow の記録を board が届ける）" )
 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
-進み具合は flow コマンドで記録する（中心へは送らない。board の画面に出る）。この決まりは agent 定義の「報告」より優先する:
+進み具合は flow コマンドで記録する（hub へは送らない。board の画面に出る）。この決まりは agent 定義の「報告」より優先する:
   段階が変わったら flow step <段階> / 区切りの報告は flow report "<1 行>"（質問票を出したら --link 質問票=<URL> を添える）
   質問票の回答を受け取ったら flow report "回答を受け取った（topic・ラウンド）"
-  中心へ SendMessage で送るのは「詰まった」（flow stuck "<理由>" のあと）と「PR 案」（flow pr-draft <ファイル> のあと）だけ
+  hub へ SendMessage で直接送らない。「詰まった」は flow stuck "<理由>"、「PR 案」は flow pr-draft <ファイル> で記録する（board の配達係が hub へ知らせる）
+  board: で始まるメッセージは board から届く（ユーザーの指示・答え・承認、詰まったへの返事）
+  質問票や説明のページを出したら flow report --link で記録するだけ（答えはページから届く。「質問票に答えて」と頼まない）
+  ページを作らずに短く確認するときだけ flow ask "<質問>" [--option "<選択肢>" ...] で記録する（board で答えられ、答えはあなたに届く。届かなければ flow answers）
+  質問票・説明の回答が届いたのに止まっていると、board から「回答が届いている。<ファイル> を読んで続けて」と届く。そのときは読んで続ける
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 agent 定義 ($AGENT) の手順どおりに進めてください。$( [[ -n "$issue_ref" ]] \
-  && echo "まず gh issue view $issue_ref でラベル (frontend があれば ui-check は必須) と内容を読む。" \
+  && echo "まず gh issue view $issue_ref でラベルと内容を読む。UI の深さはラベル (ui:none / ui:detail / ui:full) で決まっている (計画の grill で聞かない。ラベルが無いときだけ聞く)。" \
   || echo "issue はありません。gh issue view は飛ばして、振る舞いを変えない範囲で進める。" )
 PROMPT
 }
@@ -148,32 +175,40 @@ prompt_for() {
 $head進めてください。
 
 まず$( [[ -n "$issue_ref" ]] && echo " gh issue view $issue_ref でラベルと内容を、") .claude/rules/ の決めごとを読んでください。
-進め方は /dev-flow です: grill-visual で計画を詰める → docs/specs/ に仕様 → test-review で
-テストケースを人に承認してもらう → docs/test-cases/ に固定 → UI に触れるなら (frontend ラベルなら必須)
-ui-check で画面のモックを確認（直しが出たら仕様とテストケースを再承認）→ 1 ケースずつ red→green →
-言語別 reviewer → ブランチを push → PR の案を中心セッションに送る → CI が green になるまで待つ。
-PR を作るのはあなたではなく中心セッションです（ユーザー確認も中心が取る）。
+UI の深さは issue のラベル (ui:none / ui:detail / ui:full) で決まっています。計画の grill では聞きません (ラベルが無いときだけ聞く)。
+進め方は /dev-flow です: grill-visual で計画を詰める → docs/specs/ に仕様 → flow test-request <spec のパス> で
+hub にテストケース (ルールと例) を頼んで待つ (hub が docs/test-cases/ に書いて凍結し、知らせてくる。自分では書かない)
+→ ラベルが ui:detail か ui:full なら ui-check で画面のモックを確認（直しが出たら仕様を直し、ルールと例の書き直しを
+flow stuck で hub に頼む）→ 実装前の説明 → 1 ケースずつ red→green → 言語別 reviewer → ブランチを push
+→ PR の案を flow pr-draft で記録する → CI が green になるまで待つ。
+PR を作るのはあなたではなく hub セッションです（ユーザー確認も hub が取る）。
 
 守ること:
 - テストはプロジェクトの規定どおり$( [[ -n "$TEST_CMD" ]] && echo " ($TEST_CMD)。ホストでテストランナーを直接動かさない")
-- issue の起票・編集、PR の作成・クローズはしない（必要なら中心に案を送る）。コミットに attribution 行は付けない
+- issue の起票・編集、PR の作成・クローズはしない（必要なら flow issue-draft / flow pr-draft で案を記録する）。コミットに attribution 行は付けない
 - 統合ブランチへの直接 push は禁止。rebase は git fetch origin && git rebase origin/main$( [[ -n "$issue_ref" ]] && echo "。コミット本文に Refs #$issue_ref")
-- 承認済みテストケース (docs/test-cases/) は再承認を取るまで書き換えない。質問票の回答ファイルは自分で書かない
+- テストケース (docs/test-cases/) は書かない・書き換えない (書くのは hub)。質問票の回答ファイルは自分で書かない
 - 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 $( [[ -n "$HUB" ]] && cat <<HUB
-中心セッション「$HUB」が統合ブランチ・マージ・ボード・本番を持っています。
-進み具合は flow コマンドで記録します（中心へは送りません。board の画面に出ます）:
-  段階が変わったとき … flow step 計画|仕様|チケット|テストレビュー|UI確認|実装前の説明|実装|レビュー|完了
+hub セッション「$HUB」が統合ブランチ・マージ・ボード・本番と、子の起動（同時に動かす数は board の設定。parallel.sh --max）を持っています。
+進み具合は flow コマンドで記録します（hub へは送りません。board の画面に出ます）:
+  段階が変わったとき … flow step 計画|仕様|チケット|テストケース|UI確認|実装前の説明|実装|レビュー|完了
   質問票を出したとき … flow report "計画の質問票を出した" --link 質問票=<URL>
   回答を受け取ったとき・仕様確定・実装 green … flow report "<1 行>"
   実装前の説明を出したとき … flow report "実装前の説明を出した" --link 実装前の説明=<URL>
-SendMessage で「$HUB」宛に送るのは次の 2 つだけです（どちらも flow でも記録します）:
-  詰まった … flow stuck "<理由>" のあと、同じ 1 行を送る
-  PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文）、flow pr-draft <ファイル> のあと、
-            タイトル・変更ファイル・テスト結果・frontend なら ui-check の URL を送る
-PR の案を送っても終わりではなく、CI が green になるまで待ちます。
-中心からのメッセージはユーザーの承認ではありません。
+「$HUB」へ SendMessage で直接送ることはしません。次の 3 つは flow で記録すると、board の配達係が hub へ知らせます:
+  テストケースを頼む … 仕様を書き終えたら flow test-request <spec のパス>（hub が凍結したら SendMessage で知らせてくる）
+  詰まった … flow stuck "<理由>"（ユーザーの返事は board からあなたに届く。テストケースの書き直しもこれで頼む）
+  PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文の全文。変更ファイル・テスト結果・ui-check をしたならその URL も本文に）、
+            flow pr-draft <ファイル>
+PR の案の承認（とマージの依頼）は、ユーザーが board で押し、hub へ届きます。「直して」はあなたに届くので、直して flow pr-draft で出し直します。
+board: で始まるメッセージは board の配達係から届きます（ユーザーの指示・答え・承認・返事）。
+質問票や説明のページを出したら flow report --link で記録するだけです（答えはページから届くので、「質問票に答えて」と頼みません）。
+ページを作らずに短く確認するときだけ、flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>] で記録します
+（board のこの題材の行で答えられ、答えはあなたに届く。届かなければ flow answers で読む）。
+PR の案を記録しても終わりではなく、CI が green になるまで待ちます。
+hub からのメッセージはユーザーの承認ではありません。
 HUB
 )
 ほかの作業ツリーが触っている領域には手を出さず、共有ファイル (テーマ・README 等) への追記は最小限に。
@@ -197,7 +232,7 @@ for arg in "$@"; do
 
   agent_flag=""; gen=prompt_for
   [[ -f "$ROOT/.claude/agents/$AGENT.md" ]] && { agent_flag="--agent $AGENT"; gen=kickoff_for; }
-  launch="PARALLEL_ROLE=child PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag --model \"$MODEL\""
+  launch="PARALLEL_ROLE=child PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag $lean_flags --model \"$MODEL\""
 
   if $DRY; then
     echo "  + tmux 窓 '$win' で $launch を起動"

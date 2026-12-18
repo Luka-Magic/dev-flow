@@ -1,12 +1,15 @@
-"""POST /api/start: 中心と子を始める(起動の部品は偽物)。"""
+"""POST /api/start: hub を始める(起動の部品は偽物)。子を始めるのは hub だけ(board からは始めない)。"""
 from __future__ import annotations
 
+import outbox
+from deliver import clean_text
 import json
 import threading
 from pathlib import Path
 
 import pytest
 
+import courier
 import records
 import server
 from fakes import FakeLauncher
@@ -24,7 +27,8 @@ def make(board_root: Path):
 
     def build(sessions=(), conf=CONF, launcher=None):
         collector = FakeCollector(inputs(projects={"demo": conf}, sessions=list(sessions),
-                                         gh={"demo": {"issues": [issue(53), issue(7)], "prs": []}}))
+                                         gh={"demo": {"issues": [issue(53, "列幅をそろえる"), issue(7),
+                                                                 issue(55, "fix: 保存が落ちる")], "prs": []}}))
         collector.root = board_root
         app = server.App(root=board_root, collector=collector, grill_url=f"http://127.0.0.1:{closed_port()}",
                          launcher=launcher or FakeLauncher())
@@ -50,7 +54,7 @@ def test_start_hub_launches_records_and_then_shows_starting(make, board_root: Pa
     [entry] = records.read(board_root, "demo", "_hub")
     assert (entry["kind"], entry["what"], entry["by"], entry["ok"]) == ("start", "hub", "board", True)
     board = json.loads(request(port, "GET", "/api/board")[2])
-    assert board["tabs"][0]["hub"]["label"] == "起動中"
+    assert board["tabs"][0]["hub"]["label"] == "Starting"
 
 
 def test_hub_is_not_started_twice(make):
@@ -77,34 +81,6 @@ def test_hub_without_script_is_refused_with_reason(make):
     assert app.launcher.hubs == []
 
 
-def test_child_start_records_and_returns_wrapper_output(make, board_root: Path):
-    app, port = make()
-
-    status, _, body = request(port, "POST", "/api/start",
-                              {"project": "demo", "kind": "child", "issue": 53, "slug": "column-width", "fix": False})
-
-    assert status == 200
-    assert app.launcher.children[0].arg == "53-column-width"
-    [entry] = records.read(board_root, "demo", "53")
-    assert (entry["kind"], entry["what"], entry["arg"], entry["ok"]) == ("start", "child", "53-column-width", True)
-
-
-def test_child_refused_by_the_limit_shows_the_wrappers_reason(make, board_root: Path):
-    refusal = "子の上限 3 を超えます（動いている: 3、起動しようとした: 1）。"
-    app, port = make(launcher=FakeLauncher(ok=False, code=1, output=refusal))
-
-    status, _, body = request(port, "POST", "/api/start",
-                              {"project": "demo", "kind": "child", "issue": 53, "slug": "column-width", "fix": True})
-    again = request(port, "POST", "/api/start",
-                    {"project": "demo", "kind": "child", "issue": 53, "slug": "column-width", "fix": True})[0]
-
-    assert status == 200
-    assert json.loads(body) == {"ok": False, "code": 1, "output": refusal, "settled": True}
-    assert again == 200  # 断られたら、もう一度押せる
-    entry = records.read(board_root, "demo", "53")[0]
-    assert (entry["ok"], entry["arg"], entry["output_tail"]) == (False, "53-column-width@fix", refusal)
-
-
 @pytest.mark.parametrize("body", [
     {"project": "demo", "kind": "child", "issue": 53, "slug": "x; rm -rf ~", "fix": False},
     {"project": "demo", "kind": "child", "issue": "53", "slug": "ok", "fix": False},
@@ -118,17 +94,20 @@ def test_bad_values_are_refused_before_anything_runs(make, board_root: Path, bod
     status = request(port, "POST", "/api/start", body)[0]
 
     assert status == 400
-    assert (app.launcher.hubs, app.launcher.children) == ([], [])
+    assert app.launcher.hubs == []
     assert not (board_root / "records").exists()
 
 
-def test_child_is_not_started_where_a_session_runs(make):
-    app, port = make(sessions=[session("demo-7", "/work/demo/.claude/worktrees/7-export")])
+def test_board_has_no_way_to_start_a_child(make):
+    """子を始めるのは hub だけ: 名前決めの入口は無く、/api/start は子を断る。"""
+    app, port = make()
 
-    status = request(port, "POST", "/api/start", {"project": "demo", "kind": "child", "issue": 7, "slug": "e", "fix": False})[0]
+    naming = request(port, "POST", "/api/child-name", {"project": "demo", "issue": 53})[0]
+    child = request(port, "POST", "/api/start", {"project": "demo", "kind": "child", "issue": 53})[0]
+    board = json.loads(request(port, "GET", "/api/board")[2])
 
-    assert status == 409
-    assert app.launcher.children == []
+    assert (naming, child) == (404, 400)
+    assert all("child_start" not in r for r in board["tabs"][0]["rows"])
 
 
 def test_send_to_hub_row_goes_to_the_hub(make, board_root: Path):
@@ -138,34 +117,20 @@ def test_send_to_hub_row_goes_to_the_hub(make, board_root: Path):
     app.courier, app.tmux = FakeCourier(ok=True), FakeTmux()
 
     status = request(port, "POST", "/api/send", {"project": "demo", "topic": "_hub", "text": "main を取り込んで"})[0]
+    courier.tick(app)
 
     assert status == 200
-    assert app.courier.sent == [("demo_hub", "main を取り込んで")]
+    assert app.courier.sent == [("demo_hub", clean_text(outbox.instruction_message("main を取り込んで")))]
     assert records.read(board_root, "demo", "_hub")[-1]["kind"] == "sent"
 
 
-def test_child_whose_wrapper_did_not_finish_stays_starting(make):
-    from start import Result
+def test_topic_the_hub_runs_itself_can_be_messaged_and_goes_to_the_hub(base: int, app, board_root: Path):
+    import json as _json
+    import records as _records
+    _records.append(board_root, "demo", "demo-plan", {"kind": "step", "stage": "plan"})
 
-    launcher = FakeLauncher()
-    launcher.result = Result(False, None, "ラッパーが 180 秒で終わらなかった", settled=False)
-    app, port = make(launcher=launcher)
-    body = {"project": "demo", "kind": "child", "issue": 53, "slug": "column-width", "fix": False}
+    status, _, body = request(base, "POST", "/api/send", {"project": "demo", "topic": "demo-plan", "text": "方式を比べて"})
 
-    first = request(port, "POST", "/api/start", body)[0]
-    again = request(port, "POST", "/api/start", body)[0]
-
-    assert (first, again) == (200, 409)
-    assert len(launcher.children) == 1
-
-
-def test_child_with_an_existing_worktree_must_use_its_slug(make):
-    app, port = make()
-    app.collector.data["worktrees"] = {"demo": ["53-column-width"]}
-
-    other = request(port, "POST", "/api/start", {"project": "demo", "kind": "child", "issue": 53, "slug": "widths", "fix": False})
-    same = request(port, "POST", "/api/start", {"project": "demo", "kind": "child", "issue": 53, "slug": "column-width", "fix": False})
-
-    assert other[0] == 409 and "column-width" in json.loads(other[2])["error"]
-    assert same[0] == 200
-    assert [c.arg for c in app.launcher.children] == ["53-column-width"]
+    assert status == 200 and _json.loads(body)["to"] == "hub"
+    last = _records.read(board_root, "demo", "_hub")[-1]
+    assert last["kind"] == "instruct" and "demo-plan" in last["text"] and last["text"].endswith("方式を比べて")

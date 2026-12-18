@@ -6,7 +6,7 @@ STAGES: tuple[tuple[str, str], ...] = (
     ("plan", "計画"),
     ("spec", "仕様"),
     ("ticket", "チケット"),
-    ("test_review", "テストレビュー"),
+    ("test_review", "テストケース"),
     ("ui_check", "UI 確認"),
     ("briefing", "実装前の説明"),
     ("implement", "実装"),
@@ -24,7 +24,7 @@ for _key, _label in LABELS.items():
     _ALIASES[_key.replace("_", "-")] = _key
     _ALIASES[_label] = _key
     _ALIASES[_label.replace(" ", "")] = _key
-_ALIASES.update({"ui": "ui_check", "test": "test_review", "impl": "implement", "pr": "review"})
+_ALIASES.update({"テストレビュー": "test_review", "ui": "ui_check", "test": "test_review", "impl": "implement", "pr": "review"})
 
 
 def normalize(name: str) -> str:

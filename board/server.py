@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""board: dev-flow の進み具合を 1 画面で見るサーバー(127.0.0.1 限定、既定ポート 8792)。
+"""board: dev-flow の進み具合を 1 画面で見るサーバー(127.0.0.1 限定、既定ポート 8792)。HTTP の入口。
+
+画面は記録を読んで表にし、ユーザーの操作を記録に書くだけ。セッションに話しかけるのは配達係(courier.py)だけ。
 
 GET  /               … 画面(board.html。毎回読む)
 GET  /api/board      … 全プロジェクトの表(compose.compose の結果)
-POST /api/send       … {"project", "topic", "text"} その題材のセッションへ指示を送る(配達係 → tmux)
-POST /api/approve    … {"project", "topic", "draft_id"} PR 案・issue 案を承認して中心へ知らせる
+POST /api/send       … {"project", "topic", "text"} その題材のセッションへの指示を記録に書く
+POST /api/approve    … {"project", "topic", "draft_id", "merge"?} PR 案・issue 案の承認を記録に書く(hub へ届く)
+POST /api/revise     … {"project", "topic", "draft_id", "text"} 案の「直して」を記録に書く(その行のセッションへ届く)
+POST /api/answer     … {"project", "topic", "ask_id", "choice"?, "text"?} 確認・詰まったへの答えを記録に書く
+POST /api/slots      … {"project", "max"} 同時に動かす子の数を設定と記録に書く(hub へ届く)
+POST /api/start      … {"project", "kind": "hub"} hub を始める(子を始めるのは hub だけ)
 GET  /grill/<path>   … grill-visual(BOARD_GRILL_URL)への中継。質問票の HTML・画像など
 POST /submit、GET/POST /api/chat … 質問票の JS が叩く入口。そのまま grill-visual へ中継する
 
@@ -12,8 +18,10 @@ POST は JSON だけを受け、Origin が同じ出所のものだけ通す。Ho
 設定の allowed_hosts だけ(よその名前を向けた DNS の付け替えで読まれないように)。
 
 環境変数: BOARD_PORT(既定 8792)、BOARD_ROOT(記録の置き場所)、BOARD_GRILL_URL(既定 http://127.0.0.1:8787)、
-  BOARD_CONFIG(設定ファイル)、BOARD_SESSIONS_DIR、BOARD_ALLOWED_HOSTS(カンマ区切り)、
-  BOARD_NO_TMUX / BOARD_NO_COURIER(配達を切る。demo.sh 用)、BOARD_GH_FIXTURE(GitHub の見本。demo.sh 用)
+  BOARD_CONFIG(設定ファイル)、BOARD_SESSIONS_DIR、BOARD_DIAGRAMS_DIR(実装前の説明の置き場所)、
+  BOARD_TRANSCRIPTS_DIR(セッションの発言の置き場所)、BOARD_ALLOWED_HOSTS(カンマ区切り)、
+  BOARD_REDELIVER=0(自動の送りを切る)、BOARD_NO_TMUX / BOARD_NO_COURIER(配達を切る。demo.sh 用)、
+  BOARD_GH_FIXTURE(GitHub の見本。demo.sh 用)
 """
 from __future__ import annotations
 
@@ -22,24 +30,25 @@ import http.client
 import json
 import os
 import sys
-import threading
 import time
-from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
 from urllib.parse import urlsplit
 
+import about
 import actions
 import compose
+import courier
 import hub
+import launch
 import records
-import sessions
+import slots
 import start
+import ui_inject
+from board_app import DEFAULT_GRILL_URL, App, app_inputs
 
 BIND = "127.0.0.1"
 DEFAULT_PORT = 8792
-DEFAULT_GRILL_URL = "http://127.0.0.1:8787"
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "board.html"
 MAX_BODY_BYTES = 1_000_000
@@ -47,29 +56,6 @@ LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 GRILL_PREFIX = "/grill/"
 GRILL_PASSTHROUGH = ("/submit", "/api/chat")  # 質問票の JS が絶対パスで叩くもの
 PROXY_TIMEOUT = 30
-UI_COMMENTS_OVERLAY = "/ui-comments/overlay.js"
-UI_COMMENTS_API = "/api/threads"
-UI_COMMENTS_PROJECT = os.environ.get("BOARD_UI_COMMENTS_PROJECT") or "devflow-board"
-if not records.KEY_RE.fullmatch(UI_COMMENTS_PROJECT):  # HTML の属性に入るので、キーの規則に合うものだけ
-    print(f"board: BOARD_UI_COMMENTS_PROJECT が規則に合わないので devflow-board を使う: {UI_COMMENTS_PROJECT!r}",
-          file=sys.stderr)
-    UI_COMMENTS_PROJECT = "devflow-board"
-DEFAULT_UI_COMMENTS_PORT = 4321  # 4319 は RoomLab、4320 は grill-visual のお試し用が使う
-
-
-@dataclass
-class App:
-    """サーバーが使う部品。テストでは集め役と配達を偽物に差し替える。"""
-    root: Path
-    collector: Any                  # .inputs() -> dict
-    courier: Any = None             # deliver.Sender
-    tmux: Any = None                # deliver.PaneSender
-    grill_url: str = DEFAULT_GRILL_URL
-    allowed_hosts: frozenset[str] = field(default_factory=frozenset)
-    ui_comments_port: int | None = None  # ui-comments の専用サーバー。None なら差し込みも中継もしない
-    launcher: Any = None            # start.TmuxLauncher(テストと見本では偽物)。None なら始められない
-    starting: dict = field(default_factory=dict)  # {(project, "hub" | issue): 押した時刻}。二重に始めない
-    start_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class HttpError(Exception):
@@ -184,7 +170,12 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self) -> None:
-        self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve, "/api/start": self._post_start})
+        self._dispatch({"/api/send": self._post_send, "/api/approve": self._post_approve,
+                        "/api/revise": self._post_revise, "/api/start": self._post_start,
+                        "/api/answer": self._post_answer, "/api/slots": self._post_slots,
+                        "/api/about": self._post_about, "/api/compact": self._post_compact,
+                        "/api/tab": self._post_tab, "/api/stop": self._post_stop,
+                        "/api/tab-order": self._post_tab_order})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -200,18 +191,20 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as exc:
             raise HttpError(500, "board.html が無い") from exc
         if self.app.ui_comments_port is not None:  # 差し込むのは board の画面だけ(中継する質問票には入れない)
-            body = inject_before_body_end(body, ui_comments_tag(UI_COMMENTS_PROJECT))
+            body = ui_inject.inject_before_body_end(body, ui_inject.tag(ui_inject.PROJECT))
         self._send(200, body, "text/html; charset=utf-8")
 
     def _inputs(self) -> dict:
-        with self.app.start_lock:
-            starting = dict(self.app.starting)
-        return {**self.app.collector.inputs(), "starting": starting}
+        return app_inputs(self.app)
 
     def _board(self) -> None:
         self._json(compose.compose(self._inputs()))
 
-    # ---------------------------------------------------------------- 操作
+    # ---------------------------------------------------------------- 操作(記録に書いて、配達係を起こす)
+
+    def _written(self, doc: dict) -> None:
+        self.app.wake()
+        self._json(doc)
 
     def _post_send(self) -> None:
         doc = self._read_json()
@@ -219,104 +212,122 @@ class Handler(BaseHTTPRequestHandler):
         text = doc.get("text")
         if not isinstance(text, str) or not text.strip():
             raise HttpError(400, "送る文が空")
-        data = self._inputs()
-        row = _find_row(compose.compose(data), project, topic)
-        session = (row or {}).get("session")
-        target = {"name": session.get("name"), "tmux": session.get("tmux")} if session else None
-        result = actions.send_instruction(self.app.root, project, topic, target, text, self.app.courier, self.app.tmux)
-        self._json({"ok": result["delivered"], **result})
+        row = _find_row(compose.compose(self._inputs()), project, topic)
+        if not (row or {}).get("can_send"):
+            raise HttpError(409, "この題材のセッションが動いていない")
+        if row.get("send_to") == "hub":  # hub が進めている題材: hub へ、題材を添えて送る
+            entry = actions.instruct(self.app.root, project, hub.HUB_KEY, f"題材 {topic}「{row.get('title', '')}」について: {text}")
+            self._written({"ok": True, "queued": entry["deliver_id"], "to": "hub"})
+            return
+        entry = actions.instruct(self.app.root, project, topic, text)
+        self._written({"ok": True, "queued": entry["deliver_id"]})
+
+    def _post_tab(self) -> None:
+        """タブの表示(auto / show / hide)を設定ファイルに書く。"""
+        doc = self._read_json()
+        project = records.check_key(doc.get("project"), "プロジェクト名")
+        try:
+            value = about.write_visibility(self.app.root, project, doc.get("visibility"))
+        except ValueError as exc:
+            raise HttpError(400, str(exc)) from exc
+        self._json({"ok": True, "visibility": value})
+
+    def _tmux_row(self, project: str, topic: str, what: str) -> None:
+        row = _find_row(compose.compose(self._inputs()), project, topic)
+        session = (row or {}).get("session") or {}
+        if not (row or {}).get("can_send") or not session.get("tmux"):
+            raise HttpError(409, f"このセッションは board から{what}られない(動いていないか、tmux の窓が無い)")
+
+    def _post_tab_order(self) -> None:
+        """タブの並び(ドラッグで並べ替えた順)を設定に書く。"""
+        try:
+            order = about.write_order(self.app.root, self._read_json().get("order"))
+        except ValueError as exc:
+            raise HttpError(400, str(exc)) from exc
+        self._json({"ok": True, "order": order})
+
+    def _post_compact(self) -> None:
+        """会話を縮める頼み。記録に書き、セッションの手が空いたら配達が窓に /compact を打つ。"""
+        project, topic = _keys(self._read_json())
+        self._tmux_row(project, topic, "縮め")
+        entry = actions.compact(self.app.root, project, topic)
+        self._written({"ok": True, "queued": entry["deliver_id"]})
+
+    def _post_stop(self) -> None:
+        """hub を終える頼み。記録に書き、hub の手が空いたら配達が窓に /exit を打つ(会話は残る)。"""
+        project = records.check_key(self._read_json().get("project"), "プロジェクト名")
+        self._tmux_row(project, hub.HUB_KEY, "止め")
+        entry = actions.stop(self.app.root, project, hub.HUB_KEY)
+        self._written({"ok": True, "queued": entry["deliver_id"]})
+
+    def _draft_id(self, doc: dict) -> str:
+        draft_id = doc.get("draft_id")
+        if not isinstance(draft_id, str) or not records.KEY_RE.fullmatch(draft_id):
+            raise HttpError(400, "draft_id が正しくない")
+        return draft_id
 
     def _post_approve(self) -> None:
         doc = self._read_json()
         project, topic = _keys(doc)
-        draft_id = doc.get("draft_id")
-        if not isinstance(draft_id, str) or not records.KEY_RE.fullmatch(draft_id):
-            raise HttpError(400, "draft_id が正しくない")
-        hub = _hub_target(self._inputs(), project)
-        result = actions.approve(self.app.root, project, topic, draft_id, hub, self.app.courier, self.app.tmux)
-        self._json(result)
+        draft_id = self._draft_id(doc)
+        merge = doc.get("merge", False)
+        if not isinstance(merge, bool):
+            raise HttpError(400, "merge は true か false")
+        if not (self._inputs().get("projects", {}).get(project) or {}).get("hub"):
+            raise HttpError(409, "hub の名前が分からないので、承認を届けられない")
+        self._written(actions.approve(self.app.root, project, topic, draft_id, merge))
 
-    # ---------------------------------------------------------------- 開始
+    def _post_revise(self) -> None:
+        doc = self._read_json()
+        project, topic = _keys(doc)
+        draft_id = self._draft_id(doc)
+        text = doc.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise HttpError(400, "直してほしい点が空")
+        self._written(actions.revise(self.app.root, project, topic, draft_id, text))
 
-    def _post_start(self) -> None:
-        """中心か子を始める。判定は /api/board と同じ合成の結果で行い、起動するのは設定と自動検出で決まったものだけ。"""
+    def _post_answer(self) -> None:
+        doc = self._read_json()
+        project, topic = _keys(doc)
+        ask_id = records.check_key(doc.get("ask_id"), "確認の id")
+        self._written(actions.answer(self.app.root, project, topic, ask_id, doc.get("choice"), doc.get("text")))
+
+    def _post_slots(self) -> None:
+        """同時に動かす子の数: 設定ファイルに書き(parallel.sh が読む)、記録に残す(hub へは配達係が届ける)。"""
         doc = self._read_json()
         project = records.check_key(doc.get("project"), "プロジェクト名")
-        kind = doc.get("kind")
-        if kind not in ("hub", "child"):
-            raise HttpError(400, "kind は hub か child")
-        if self.app.launcher is None:
-            raise HttpError(409, "この board では起動できない")
+        data = self._inputs()
+        view = hub.slots_view(data.get("projects", {}).get(project) or {}, None, 0,
+                              data.get("slots_default", {}).get(project))
+        if view is None:
+            raise HttpError(409, "並列運用の設定(ラッパー)が無いプロジェクト")
+        count = slots.check(doc.get("max"), view["limit"])
+        self._written(actions.set_slots(self.app.root, project, count, hub.HUB_KEY))
+
+    def _post_about(self) -> None:
+        """プロジェクトの概要(説明とリンク)を設定ファイルに書く。セッションには何も送らない。"""
+        doc = self._read_json()
+        project = records.check_key(doc.get("project"), "プロジェクト名")
+        try:
+            saved = about.write(self.app.root, project, {"text": doc.get("text", ""), "links": doc.get("links", [])})
+        except ValueError as exc:
+            raise HttpError(400, str(exc)) from exc
+        self._json({"ok": True, "about": saved})
+
+    def _post_start(self) -> None:
+        """hub を始める(起動係)。子を始めるのは hub だけなので、ここでは受けない。"""
+        doc = self._read_json()
+        project = records.check_key(doc.get("project"), "プロジェクト名")
+        if doc.get("kind") != "hub":
+            raise HttpError(400, "kind は hub だけ(子を始めるのは hub)")
         data = self._inputs()
         conf = data.get("projects", {}).get(project)
         if conf is None:
             raise HttpError(404, "そのプロジェクトの設定が無い")
-        board = compose.compose(data)
-        if kind == "hub":
-            self._start_hub(project, conf, board)
-        else:
-            self._start_child(project, conf, board, doc)
-
-    def _claim(self, key: tuple) -> None:
-        """押した直後の二重押しを断る(起動中の印を付ける)。"""
-        ttl = hub.STARTING_SECONDS if key[1] == "hub" else start.CHILD_STARTING_SECONDS
-        with self.app.start_lock:
-            started = self.app.starting.get(key)
-            if started is not None and time.time() - started < ttl:
-                raise HttpError(409, "起動中")
-            self.app.starting[key] = time.time()
-
-    def _release(self, key: tuple) -> None:
-        with self.app.start_lock:
-            self.app.starting.pop(key, None)
-
-    def _start_hub(self, project: str, conf: dict, board: dict) -> None:
-        tab = next((t for t in board.get("tabs", []) if t.get("project") == project), None)
-        view = (tab or {}).get("hub")
-        if view is None or view["start"] is None:
-            raise HttpError(409, "中心は動いている")
-        if not view["start"]["enabled"]:
-            raise HttpError(409, view["start"]["reason"] or "始められない")
-        plan = start.hub_plan(project, conf)
-        result = self._launch((project, "hub"), lambda: self.app.launcher.start_hub(plan))
-        self._record(project, hub.HUB_KEY, "hub", result)
-        self._json({**result, "attach": view["attach"]})
-
-    def _start_child(self, project: str, conf: dict, board: dict, doc: dict) -> None:
-        arg = start.child_arg(doc.get("issue"), doc.get("slug"), doc.get("fix"))  # 値の検査が先
-        row = _find_row(board, project, str(doc["issue"]))
-        button = (row or {}).get("child_start")
-        if button is None:
-            raise HttpError(409, "この行では子を始められない(セッションが動いているか、完了している)")
-        if not button["enabled"]:
-            raise HttpError(409, button["reason"] or "始められない")
-        if button["slug"] and doc["slug"] != button["slug"]:  # 同じ issue に 2 つ目の作業ツリーを作らない
-            raise HttpError(409, f"#{doc['issue']} には作業ツリー {doc['issue']}-{button['slug']} がある。slug を {button['slug']} にする")
-        plan = start.child_plan(conf, doc["issue"], doc["slug"], doc["fix"])
-        result = self._launch((project, doc["issue"]), lambda: self.app.launcher.start_child(plan))
-        self._record(project, str(doc["issue"]), "child", result, arg)
-        self._json(result)
-
-    def _launch(self, key: tuple, run) -> dict:
-        """起動中の印を付けて動かす。確かに終わって失敗したとき(上限で断られたなど)だけ印を外し、もう一度押せるようにする。
-        途中で待つのをやめたとき(settled=False)は、何が作られたか分からないので印を残す。"""
-        self._claim(key)
         try:
-            result = run().to_dict()
-        except Exception:
-            self._release(key)
-            raise
-        if not result["ok"] and result.get("settled", True):
-            self._release(key)
-        return result
-
-    def _record(self, project: str, topic: str, what: str, result: dict, arg: str | None = None) -> None:
-        """記録に失敗しても、起動の結果は返す(起動は済んでいるので、押し直させない)。"""
-        try:
-            actions.record_start(self.app.root, project, topic, what, result, arg)
-        except OSError as exc:
-            self.log_error("開始の記録を書けない: %s", exc)
-            result["record_error"] = "記録を書けなかった"
+            self._json(launch.start_hub(self.app, project, conf, compose.compose(data)))
+        except launch.Refused as exc:
+            raise HttpError(exc.status, exc.message) from exc
 
     # ---------------------------------------------------------------- 質問票の中継
 
@@ -329,14 +340,12 @@ class Handler(BaseHTTPRequestHandler):
         self._relay(url.hostname or "127.0.0.1", url.port or 80, target, "質問票のサーバー(grill-visual)が動いていない")
 
     def _is_ui_comments(self, path: str) -> bool:
-        if self.app.ui_comments_port is None:
-            return False  # 無効のときは中継しない(/api/threads は 404 になる)
-        return path in (UI_COMMENTS_OVERLAY, UI_COMMENTS_API) or path.startswith(UI_COMMENTS_API + "/")
+        return self.app.ui_comments_port is not None and ui_inject.is_path(path)  # 無効なら中継しない(404)
 
     def _proxy_ui_comments(self) -> None:
         """ui-comments の専用サーバーへ渡す。Host は 127.0.0.1、Origin は渡さない
         (出所の確かめは board が済ませた。tailnet の名前ごしでも専用サーバーに断られないように)。"""
-        is_overlay = self.path.split("?", 1)[0] == UI_COMMENTS_OVERLAY
+        is_overlay = self.path.split("?", 1)[0] == ui_inject.OVERLAY
         if is_overlay and self.command not in ("GET", "HEAD"):
             raise HttpError(405, "使えないメソッド")
         target = "/overlay.js" if is_overlay else self.path
@@ -365,28 +374,6 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[{time.strftime('%Y-%m-%dT%H:%M:%S')}] {fmt % args}", file=sys.stderr, flush=True)
 
 
-def ui_comments_port(raw: str | None, board_port: int) -> int:
-    """専用サーバーのポート。数でない・範囲外・board 自身と同じなら起動をやめる(自分へ中継し続けないように)。"""
-    try:
-        value = int(raw) if raw else DEFAULT_UI_COMMENTS_PORT
-    except ValueError:
-        sys.exit(f"board: BOARD_UI_COMMENTS_PORT が数でない: {raw!r}")
-    if not 1 <= value <= 65535 or value == board_port:
-        sys.exit(f"board: BOARD_UI_COMMENTS_PORT が使えない値: {value}")
-    return value
-
-
-def ui_comments_tag(project: str) -> str:
-    return f'<script src="{UI_COMMENTS_OVERLAY}" data-project="{project}" defer></script>\n'
-
-
-def inject_before_body_end(html: bytes, snippet: str) -> bytes:
-    """</body> の直前に snippet を入れる。</body> が無ければ末尾に足す。"""
-    data = snippet.encode("utf-8")
-    i = html.rfind(b"</body>")
-    return html + data if i < 0 else html[:i] + data + html[i:]
-
-
 def _keys(doc: dict) -> tuple[str, str]:
     project = records.check_key(doc.get("project"), "プロジェクト名")
     topic = records.check_key(doc.get("topic"), "題材")
@@ -404,14 +391,16 @@ def _find_row(board: dict, project: str, topic: str) -> dict | None:
     return None
 
 
-def _hub_target(data: dict, project: str) -> dict | None:
-    """中心のセッション(設定の hub の名前)。生きていれば tmux の宛先も添える。"""
-    name = (data.get("projects", {}).get(project) or {}).get("hub")
-    if not name:
-        return None
-    live = [s for s in data.get("sessions", []) if s.get("alive") and s.get("name") == name]
-    pane = sessions.tmux_target(live[0].get("tmux")) if live else None
-    return {"name": name, "tmux": pane}
+def _transcripts_dir(conf: dict) -> Path | None:
+    """セッションの発言(transcript)の置き場所: BOARD_TRANSCRIPTS_DIR → 設定の transcripts_dir → 既定(collect が決める)。"""
+    value = os.environ.get("BOARD_TRANSCRIPTS_DIR") or conf.get("transcripts_dir")
+    return Path(value).expanduser() if isinstance(value, str) and value else None
+
+
+def _diagrams_dir(conf: dict) -> Path | None:
+    """実装前の説明の置き場所: BOARD_DIAGRAMS_DIR → 設定の diagrams_dir → 既定(collect が決める)。"""
+    value = os.environ.get("BOARD_DIAGRAMS_DIR") or conf.get("diagrams_dir")
+    return Path(value).expanduser() if isinstance(value, str) and value else None
 
 
 def make_server(app: App, port: int) -> ThreadingHTTPServer:
@@ -433,21 +422,32 @@ def main() -> None:
     tmux = None if os.environ.get("BOARD_NO_TMUX") else TmuxSender()
     app = App(
         root=root,
-        collector=collect.Collector(root, grill_url, pane_reader=tmux.pane_text if tmux else None),
+        collector=collect.Collector(root, grill_url, pane_reader=tmux.pane_text if tmux else None,
+                                    diagrams_dir=_diagrams_dir(conf), transcripts_dir=_transcripts_dir(conf)),
         courier=None if os.environ.get("BOARD_NO_COURIER") else Courier(model=resolve_model(None, conf)),
         tmux=tmux,
         grill_url=grill_url,
         allowed_hosts=frozenset(str(h).strip().lower() for h in [*hosts, *env_hosts]),
     )
     if os.environ.get("BOARD_DEMO_LAUNCH") == "1":  # 見本: 実物を起動しない偽物(demo.sh が付ける)
-        from demo_launcher import DemoLauncher
+        from demo_launcher import DemoCourier, DemoLauncher
 
         app.launcher = DemoLauncher(app.collector.sessions_dir, config.discover_projects(conf))
+        app.courier, app.tmux = DemoCourier(root), None  # 見本の配達は偽物(実物のセッションへは送らない)
     else:
         app.launcher = start.TmuxLauncher()
+    app.auto_send, interval, app.redeliver_wait = courier.settings(dict(os.environ), conf)
+    if "--redeliver-dry-run" in sys.argv[1:] or "--courier-dry-run" in sys.argv[1:]:  # 送らずに出して終わる
+        courier.print_plan(app)
+        return
     port = int(os.environ.get("BOARD_PORT") or DEFAULT_PORT)
+    watcher = courier.Watcher(lambda: courier.tick(app), interval,
+                              on_error=lambda exc: print(f"board: 配達係が失敗した: {type(exc).__name__}: {exc}",
+                                                         file=sys.stderr, flush=True))
+    app.wake = watcher.wake
+    watcher.start()
     if os.environ.get("BOARD_UI_COMMENTS") == "1":  # ui-comments を差し込む(serve.sh / demo.sh が専用サーバーも起こす)
-        app.ui_comments_port = ui_comments_port(os.environ.get("BOARD_UI_COMMENTS_PORT"), port)
+        app.ui_comments_port = ui_inject.port(os.environ.get("BOARD_UI_COMMENTS_PORT"), port)
     make_server(app, port).serve_forever()
 
 

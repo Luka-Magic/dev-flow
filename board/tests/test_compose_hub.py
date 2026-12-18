@@ -1,4 +1,4 @@
-"""中心の状態と「中心を始める」ボタン(判定は /api/board 側)。"""
+"""hub の状態と「hub を始める」ボタン(判定は /api/board 側)。"""
 from __future__ import annotations
 
 import compose
@@ -17,7 +17,7 @@ def test_running_hub_is_shown_without_start_button():
 
     hub = _hub(compose.compose(data))
 
-    assert (hub["state"], hub["label"], hub["start"]) == ("running", "動いている", None)
+    assert (hub["state"], hub["label"], hub["start"]) == ("working", "Working", None)
     assert hub["row"]["session"]["name"] == "demo_hub"
     assert hub["attach"] == {"command": "tmux attach -t demo", "window": "hub"}
 
@@ -25,8 +25,8 @@ def test_running_hub_is_shown_without_start_button():
 def test_absent_hub_with_start_script_can_be_started():
     hub = _hub(compose.compose(inputs(projects={"demo": PROJECT})))
 
-    assert (hub["state"], hub["label"]) == ("absent", "いない")
-    assert hub["start"] == {"label": "中心を始める", "enabled": True, "reason": None}
+    assert (hub["state"], hub["label"]) == ("absent", "Absent")
+    assert hub["start"] == {"label": "hub を始める", "enabled": True, "reason": None}
 
 
 def test_absent_hub_without_script_or_command_shows_disabled_button_with_reason():
@@ -34,7 +34,7 @@ def test_absent_hub_without_script_or_command_shows_disabled_button_with_reason(
 
     hub = _hub(compose.compose(inputs(projects={"demo": conf})))
 
-    assert hub["start"] == {"label": "中心を始める", "enabled": False, "reason": "起動スクリプトが無い"}
+    assert hub["start"] == {"label": "hub を始める", "enabled": False, "reason": "起動スクリプトが無い"}
 
 
 def test_hub_just_started_is_starting_and_cannot_be_pressed_again():
@@ -42,8 +42,8 @@ def test_hub_just_started_is_starting_and_cannot_be_pressed_again():
 
     hub = _hub(compose.compose(inputs(projects={"demo": PROJECT}, starting={("demo", "hub"): NOW - 5})))
 
-    assert (hub["state"], hub["label"]) == ("starting", "起動中")
-    assert hub["start"] == {"label": "中心を始める", "enabled": False, "reason": "起動中"}
+    assert (hub["state"], hub["label"]) == ("starting", "Starting")
+    assert hub["start"] == {"label": "hub を始める", "enabled": False, "reason": "起動中"}
 
 
 def test_hub_record_goes_to_hub_row_not_to_table():
@@ -53,51 +53,7 @@ def test_hub_record_goes_to_hub_row_not_to_table():
 
     tab = board["tabs"][0]
     assert tab["rows"] == []
-    assert tab["hub"]["row"]["history"][0]["text"] == "中心を始めた(board から)"
-
-
-def test_child_start_is_offered_only_for_numbered_rows_without_a_session():
-    from samples import find_row, issue, step
-
-    conf = {**PROJECT, "wrapper": "/opt/bin/demo-parallel.sh"}
-    data = inputs(
-        projects={"demo": conf},
-        records={("demo", "7"): [step("implement", issue=7)], ("demo", "chore-x"): [step("plan")]},
-        gh={"demo": {"issues": [issue(53), issue(7), issue(2, state="CLOSED")], "prs": []}},
-        sessions=[session("demo-7", "/work/demo/.claude/worktrees/7-export")],
-        worktrees={"demo": ["53-column-width", "other"]},
-    )
-
-    board = compose.compose(data)
-
-    assert find_row(board, "demo", "53")["child_start"] == {
-        "label": "子を始める", "enabled": True, "reason": None, "slug": "column-width", "fix": False,
-        "confirm": "#53 の子を始めます。作業ツリーと窓が作られます"}
-    assert find_row(board, "demo", "7")["child_start"] is None       # セッションが動いている
-    assert find_row(board, "demo", "2")["child_start"] is None       # 完了
-    assert find_row(board, "demo", "chore-x")["child_start"] is None  # 番号が無い
-
-
-def test_child_start_without_wrapper_is_disabled_with_reason():
-    from samples import find_row, issue
-
-    data = inputs(projects={"demo": PROJECT}, gh={"demo": {"issues": [issue(53)], "prs": []}})
-
-    start = find_row(compose.compose(data), "demo", "53")["child_start"]
-
-    assert (start["enabled"], start["reason"], start["slug"]) == (False, "並列運用のラッパーが無い", "")
-
-
-def test_child_just_started_is_starting_and_cannot_be_pressed_again():
-    from samples import NOW, find_row, issue
-
-    conf = {**PROJECT, "wrapper": "/opt/bin/demo-parallel.sh"}
-    data = inputs(projects={"demo": conf}, gh={"demo": {"issues": [issue(53)], "prs": []}},
-                  starting={("demo", 53): NOW - 3})
-
-    start = find_row(compose.compose(data), "demo", "53")["child_start"]
-
-    assert (start["enabled"], start["reason"]) == (False, "起動中")
+    assert tab["hub"]["row"]["history"][0]["text"] == "hub を始めた(board から)"
 
 
 def test_refused_child_start_shows_the_first_line_of_the_reason_in_history():
@@ -121,3 +77,26 @@ def test_other_sessions_in_the_project_root_are_noted_next_to_the_start_button()
 
     assert hub["start"]["enabled"] is True
     assert hub["note"] == "本体のフォルダで別の名前のセッションが動いている: demo-0d"
+
+
+def test_hub_window_without_a_session_is_starting_and_says_when_a_confirm_waits():
+    trust = " Yes, I trust this folder\n ❯ No, exit\n Enter to confirm · Esc to cancel\n"
+    data = inputs(projects={"demo": PROJECT})
+
+    waiting = _hub(compose.compose({**data, "hub_panes": {"demo": trust}}))
+    booting = _hub(compose.compose({**data, "hub_panes": {"demo": "loading\n"}}))
+
+    assert (waiting["label"], waiting["start"]["enabled"]) == ("Waiting for you", False)
+    assert "tmux attach -t demo" in waiting["note"]
+    assert (booting["label"], booting["start"]["enabled"]) == ("Starting", False)
+
+
+def test_two_hubs_with_the_same_name_pick_the_one_in_tmux_and_say_so():
+    outside = {**session("demo_hub", "/work/demo", sid="sid-a"), "tmux": None, "pid": 5001}
+    in_tmux = {**session("demo_hub", "/work/demo", sid="sid-a"), "tmux": "demo:@5.%5", "pid": 5002}
+    data = inputs(projects={"demo": PROJECT}, sessions=[outside, in_tmux])
+
+    hub = _hub(compose.compose(data))
+
+    assert hub["row"]["session"]["tmux"] == "%5"
+    assert "2 つ動いて" in hub["note"]

@@ -32,12 +32,8 @@ class FakeLauncher:
         from start import Result
 
         self.result = Result(ok, code, output)
-        self.hubs, self.children = [], []
+        self.hubs = []
 
     def start_hub(self, plan):
         self.hubs.append(plan)
-        return self.result
-
-    def start_child(self, plan):
-        self.children.append(plan)
         return self.result

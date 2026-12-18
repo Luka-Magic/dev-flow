@@ -2,7 +2,7 @@
 
 設定ファイル: BOARD_CONFIG、無ければ ~/.config/devflow-board/config.json。無くても動く。
   {
-    "projects": {"<名前>": {"path": "~/work/<名前>", "hub": "<中心のセッション名>", "repo": "owner/name",
+    "projects": {"<名前>": {"path": "~/work/<名前>", "hub": "<hub のセッション名>", "repo": "owner/name",
                            "github": true, "worktree_dir": "..."}},
     "wrapper_glob": "~/bin/*-parallel.sh",     並列運用のラッパー(PARALLEL_ROOT などを読む)
     "allowed_hosts": ["<Tailscale の名前>"],    127.0.0.1 / localhost 以外で開くときの名前
@@ -87,8 +87,13 @@ def discover_projects(config: dict, home: str | None = None) -> dict[str, dict]:
         if script:
             found[name] = {**conf, "hub_script": script}
     projects = config.get("projects")
+    from_wrappers = set(found)  # 設定の名前に寄せてよいのは、ラッパーで見つけたものだけ(1 つにつき 1 度)
     for name, conf in (projects.items() if isinstance(projects, dict) else []):
         if KEY_RE.fullmatch(str(name)) and isinstance(conf, dict):
+            same = _same_path_name(found, from_wrappers, name, conf, home)
+            if same is not None:  # ラッパーと同じフォルダなら、フォルダ名のタブを作らず設定の名前に寄せる(並びの位置は保つ)
+                found = {(name if k == same else k): v for k, v in found.items()}
+                from_wrappers = from_wrappers - {same}
             merged = {**found.get(name, {}), **conf}
             if "hub_script" not in merged and hub_scripts.get(str(name)):
                 merged["hub_script"] = hub_scripts[str(name)]
@@ -102,8 +107,18 @@ def discover_projects(config: dict, home: str | None = None) -> dict[str, dict]:
     return found
 
 
+def _same_path_name(found: dict[str, dict], candidates: set[str], name: str, conf: dict, home: str) -> str | None:
+    """設定のプロジェクト(名前がまだ無いもの)と同じフォルダを指す、ラッパーで見つけたプロジェクト(candidates)の名前。"""
+    path = conf.get("path")
+    if name in found or not isinstance(path, str):
+        return None
+    target = os.path.normpath(_home(path, home))
+    return next((k for k in found if k in candidates
+                 and os.path.normpath(_home(str(found[k].get("path", "")), home)) == target), None)
+
+
 def _hub_scripts(config: dict, home: str) -> dict[str, str]:
-    """中心の起動スクリプト(既定 ~/bin/*-hub.sh)。{名前の部分: パス}。"""
+    """hub の起動スクリプト(既定 ~/bin/*-hub.sh)。{名前の部分: パス}。"""
     pattern = str(config.get("hub_script_glob") or DEFAULT_HUB_SCRIPT_GLOB).replace("~", home, 1)
     return {Path(p).name.removesuffix("-hub.sh"): p for p in sorted(glob.glob(pattern))
             if Path(p).is_file() and os.access(p, os.X_OK)}  # 動かせないものは「無い」とみなす

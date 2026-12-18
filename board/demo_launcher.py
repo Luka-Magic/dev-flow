@@ -1,8 +1,6 @@
 """見本(demo.sh)用の起動の偽物。tmux もラッパーも動かさず、見本のセッション一覧にファイルを足すだけ。
 
-  中心 … 見本のセッション一覧に、その名前の生きているセッション(pid 1)を足す。表は「動いている」になる
-  子   … そのプロジェクトで動いている子が上限(3)以上なら、並列運用のラッパーと同じ文で断る。
-          そうでなければ、作業ツリーの場所にセッションを足す
+  hub … 見本のセッション一覧に、その名前の生きているセッション(pid 1)を足す。表は「動いている」になる
 """
 from __future__ import annotations
 
@@ -10,9 +8,7 @@ import json
 import time
 from pathlib import Path
 
-from start import ChildPlan, HubPlan, Result
-
-LIMIT = 3
+from start import HubPlan, Result
 
 
 class DemoLauncher:
@@ -34,17 +30,16 @@ class DemoLauncher:
         self._add_session(name, plan.cwd)
         return Result(True, 0, f"見本: tmux の {plan.session} に窓 {plan.window} を作ったことにした")
 
-    def start_child(self, plan: ChildPlan) -> Result:
-        wt = Path(plan.cwd) / ".claude" / "worktrees"
-        running = 0
-        for f in self.sessions_dir.glob("*.json"):
-            try:
-                cwd = json.loads(f.read_text()).get("cwd", "")
-            except (OSError, ValueError):
-                continue
-            running += cwd.startswith(str(wt) + "/")
-        if running >= LIMIT:
-            return Result(False, 1, f"子の上限 {LIMIT} を超えます（動いている: {running}、起動しようとした: 1）。\n"
-                                    "PR が出て CI が green になった子を片付けてから起動するか、--force を付けてください。")
-        self._add_session(f"child-{plan.arg}", str(wt / plan.arg.removesuffix("@fix")))
-        return Result(True, 0, f"見本: 作ります: {wt / plan.arg.removesuffix('@fix')}\ntmux に窓を用意しました")
+
+class DemoCourier:
+    """見本(demo.sh)用の配達の偽物。実物のセッションへは送らず、見本の置き場所のファイルに書いて「届いた」と返す。"""
+
+    def __init__(self, root: Path):
+        self.log = root / "demo-delivered.jsonl"
+
+    def send(self, target: str, text: str):
+        from deliver import Result
+
+        with self.log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": time.time(), "to": target, "text": text}, ensure_ascii=False) + "\n")
+        return Result(True, "courier", None)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
-WEEKDAYS = "月火水木金土日"
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # 画面の言葉は英語(利用者の好み)
 LIMIT_KEYS = ("five_hour", "seven_day")
 
 

@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# 子から来た PR 案を、中心セッションが機械的に検証する。
+# 子から来た PR 案を、hub セッションが機械的に検証する。
 #
 #   check-pr.sh <リポジトリ本体のパス> <ブランチ名> [issue番号]
 #
 # 見るもの（1 行ずつ OK / NG で出す。NG が 1 つでもあれば終了コード 1）:
 #   1 統合ブランチ   … origin/main を含んでいるか（rebase 済みか）
 #   2 テストの diff  … .skip / .only / xfail / mark.skip が足されていないか
-#   3 テストケース   … docs/test-cases/*.md が固定後に変わっていないか
-#                      （変わっているなら answers/tr-*.json の再承認がその変更より新しいか）
+#   3 テストケース   … docs/test-cases/*.md の中身が、hub が freeze-cases.sh で凍結したものと同じか
+#                      （~/.agent/test-cases/<repo>/<slug>.sha256 と突き合わせる。記録の無い古いものは、
+#                       従来どおり answers/tr-*.json の再承認がその変更より新しいかを見る）
 #   4 attribution    … コミット本文に Co-Authored-By / Claude-Session / Generated with [Claude Code] が無いか
-#   5 UI 確認        … 計画の grill の回答で depth-ui が detail / full なら answers/ui-*<番号>* があるか
-#                      （深さの回答が無い古い issue は frontend ラベルで判定）
+#   5 UI 確認        … UI の深さが detail / full なら answers/ui-*<番号>* があるか。深さは issue のラベル
+#                      （ui:none / ui:detail / ui:full）と計画の grill の depth-ui の回答の深いほう
+#                      （どちらも無い古い issue は frontend ラベルで判定）
 #
-# 環境変数: CHECK_PR_BASE（既定 origin/main）、ANSWERS_DIR（既定 ~/.agent/diagrams/answers）
+# 環境変数: CHECK_PR_BASE（既定 origin/main）、ANSWERS_DIR（既定 ~/.agent/diagrams/answers）、
+#           TEST_CASES_RECORD_DIR（既定 ~/.agent/test-cases）
 set -uo pipefail
 
 ROOT="${1:-}"; BRANCH="${2:-}"; ISSUE="${3:-}"
@@ -22,6 +25,7 @@ if [[ -z "$ROOT" || -z "$BRANCH" ]]; then
 fi
 BASE="${CHECK_PR_BASE:-origin/main}"
 ANSWERS="${ANSWERS_DIR:-$HOME/.agent/diagrams/answers}"
+CASES_RECORD="${TEST_CASES_RECORD_DIR:-$HOME/.agent/test-cases}"
 ng=0
 
 say()  { printf '%-14s %s\n' "$1" "$2"; }
@@ -64,8 +68,9 @@ else
   fi
 fi
 
-# --- 3 承認済みテストケースが固定後に変わっていないか
+# --- 3 テストケースが、hub の凍結したものから変わっていないか
 changed_cases="$(git -C "$ROOT" diff --name-only "$MB" "$REF" -- 'docs/test-cases/*.md' || true)"
+repo_name="$(basename "$(dirname "$(realpath "$(git -C "$ROOT" rev-parse --git-common-dir)")")")"
 if [[ -z "$changed_cases" ]]; then
   okay "3 テストケース" "変更なし"
 else
@@ -73,6 +78,24 @@ else
   while read -r f; do
     [[ -n "$f" ]] || continue
     stem="$(basename "$f" .md)"
+    if ! git -C "$ROOT" cat-file -e "$REF:$f" 2>/dev/null; then
+      bad "3 テストケース" "$f を消している。凍結ファイルは消さない。子へ差し戻す"
+      detail=""
+      break
+    fi
+    record="$CASES_RECORD/$repo_name/$stem.sha256"
+    if [[ -f "$record" ]]; then
+      want="$(cut -d' ' -f1 "$record")"
+      have="$(git -C "$ROOT" show "$REF:$f" | sha256sum | cut -d' ' -f1)"
+      if [[ "$want" == "$have" ]]; then
+        detail+="${detail:+, }$stem: hub の凍結と一致"
+        continue
+      fi
+      bad "3 テストケース" "$stem の中身が hub の凍結（$record）と違う。子が書き換えたか、hub の書き直しが freeze-cases.sh を通っていない"
+      detail=""
+      break
+    fi
+    # hub の記録が無い（freeze-cases.sh より前に人が承認したもの）: 従来の再承認の鍵で見る
     log="$(git -C "$ROOT" log --format='%at' "$MB..$REF" -- "$f" || true)"
     count="$(grep -c . <<<"$log" || true)"
     if git -C "$ROOT" cat-file -e "$MB:$f" 2>/dev/null; then
@@ -81,8 +104,9 @@ else
       [[ "$count" -gt 1 ]] && modified=true || modified=false   # 固定コミット 1 本だけなら新規作成
     fi
     if ! $modified; then
-      detail+="${detail:+, }$stem: 新規に固定しただけ"
-      continue
+      bad "3 テストケース" "$stem に hub の凍結の記録（$record）が無い。子が自分で書いたなら差し戻し、hub が freeze-cases.sh で凍結し直す（freeze-cases.sh より前に人が承認したものなら手で確かめる）"
+      detail=""
+      break
     fi
     # 書き換えのコミットごとに「直前のコミットより後・このコミットより前」に回答があるかを見る
     # （フックは編集時に「回答 > 最終コミット」を見る。コミット後は必ず回答の方が古くなるので、区間で照合する）
@@ -102,7 +126,7 @@ else
     if $ok; then
       detail+="${detail:+, }$stem: 変更あり・再承認あり"
     else
-      bad "3 テストケース" "$stem を固定後に書き換えているが、直前のコミットからその書き換えまでの間に answers/tr-$stem-round-*.json の回答が無い。別 issue の質問票で承認した場合は中心が手で確かめる"
+      bad "3 テストケース" "$stem を固定後に書き換えているが、直前のコミットからその書き換えまでの間に answers/tr-$stem-round-*.json の回答が無い。別 issue の質問票で承認した場合は hub が手で確かめる"
       detail=""
       break
     fi
@@ -119,7 +143,7 @@ else
   bad "4 attribution" "コミット本文に $(head -1 <<<"$attr" | cut -c1-60) がある。rebase で落としてもらう"
 fi
 
-# --- 5 UI 確認: 計画の grill で選んだ UI の深さ（depth-ui）で要否を決める
+# --- 5 UI 確認: UI の深さ（issue のラベル ui:* と、計画の grill の depth-ui の回答の深いほう）で要否を決める
 # 計画の grill の回答のうち、topic に issue 番号を含み（<project>-<番号>-… / <番号>-…）、
 # depth-ui を答えた最新のものを読む。tr-* / ui-* の回答は対象外。値は none / detail / full。
 depth_ui() {
@@ -154,38 +178,44 @@ ui_answer_for() {
   for a in "$ANSWERS"/ui-*"$1"*; do [[ -e "$a" ]] && { basename "$a"; return; }; done
 }
 
+depth_rank() { case "$1" in none) echo 0 ;; detail) echo 1 ;; full) echo 2 ;; *) echo -1 ;; esac; }
+
 if [[ -z "$ISSUE" ]]; then
   okay "5 UI 確認" "issue 番号の指定なし（省略）"
 else
-  read -r depth depth_file <<<"$(depth_ui "$ISSUE")"
-  if [[ -n "${depth:-}" ]]; then
+  labels="$( (cd "$ROOT" && gh issue view "$ISSUE" --json labels --jq '.labels[].name') 2>/dev/null || true)"
+  label_depth="$(sed -n 's/^ui://p' <<<"$labels" | head -1)"
+  read -r answer_depth depth_file <<<"$(depth_ui "$ISSUE")"
+  depth=""; source=""
+  if [[ -n "$label_depth" ]]; then depth="$label_depth"; source="ラベル ui:$label_depth"; fi
+  if [[ -n "${answer_depth:-}" ]] && (( $(depth_rank "$answer_depth") > $(depth_rank "${depth:-none}") || ${#depth} == 0 )); then
+    depth="$answer_depth"; source="grill の回答 $depth_file"
+  fi
+  if [[ -n "$depth" ]]; then
     case "$depth" in
       none)
-        okay "5 UI 確認" "grill で UI の深さ「なし」（$depth_file）。不要" ;;
+        okay "5 UI 確認" "UI の深さ「なし」（$source）。不要" ;;
       detail|full)
         hit="$(ui_answer_for "$ISSUE")"
         if [[ -n "$hit" ]]; then
-          okay "5 UI 確認" "UI の深さ「$depth」。$hit がある"
+          okay "5 UI 確認" "UI の深さ「$depth」（$source）。$hit がある"
         else
-          bad "5 UI 確認" "grill で UI の深さ「$depth」（$depth_file）なのに $ANSWERS/ui-*$ISSUE* が無い。ui-check を飛ばしている。子へ差し戻す"
+          bad "5 UI 確認" "UI の深さ「$depth」（$source）なのに $ANSWERS/ui-*$ISSUE* が無い。ui-check を飛ばしている。子へ差し戻す"
         fi ;;
       *)
-        bad "5 UI 確認" "depth-ui の値「$depth」が想定外（none / detail / full）。$depth_file を手で確かめる" ;;
+        bad "5 UI 確認" "UI の深さの値「$depth」が想定外（none / detail / full）。$source を手で確かめる" ;;
     esac
+  elif [[ -z "$labels" ]]; then
+    say "5 UI 確認" "不明 — 深さのラベルも回答も無く、gh issue view #$ISSUE も読めなかった（手で確かめる）"
+  elif ! grep -qx 'frontend' <<<"$labels"; then
+    # 深さを決める前に作った issue: 従来どおり frontend ラベルで判定する
+    okay "5 UI 確認" "深さのラベル・回答なし・frontend ラベルなし（不要）"
   else
-    # 深さを決める前に始めた issue: 従来どおり frontend ラベルで判定する
-    labels="$( (cd "$ROOT" && gh issue view "$ISSUE" --json labels --jq '.labels[].name') 2>/dev/null || true)"
-    if [[ -z "$labels" ]]; then
-      say "5 UI 確認" "不明 — 深さの回答が無く、gh issue view #$ISSUE も読めなかった（手で確かめる）"
-    elif ! grep -qx 'frontend' <<<"$labels"; then
-      okay "5 UI 確認" "深さの回答なし・frontend ラベルなし（不要）"
+    hit="$(ui_answer_for "$ISSUE")"
+    if [[ -n "$hit" ]]; then
+      okay "5 UI 確認" "深さのラベル・回答なし・frontend ラベル。$hit がある"
     else
-      hit="$(ui_answer_for "$ISSUE")"
-      if [[ -n "$hit" ]]; then
-        okay "5 UI 確認" "深さの回答なし・frontend ラベル。$hit がある"
-      else
-        bad "5 UI 確認" "深さの回答が無く frontend ラベルなのに $ANSWERS/ui-*$ISSUE* が無い。ui-check を飛ばしている。子へ差し戻す"
-      fi
+      bad "5 UI 確認" "深さのラベル・回答が無く frontend ラベルなのに $ANSWERS/ui-*$ISSUE* が無い。ui-check を飛ばしている。子へ差し戻す"
     fi
   fi
 fi

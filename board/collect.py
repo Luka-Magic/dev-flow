@@ -5,6 +5,7 @@
   GitHub     … gh issue list / gh pr list(短時間キャッシュし、裏で取り直す)
   セッション … ~/.claude/sessions/*.json(生きているかは /proc で確かめる)と、tmux の窓の表示
   使用量     … <BOARD_ROOT>/usage/*.json(statusline_tee.py が書き出す)
+  実装前の説明 … 質問票の置き場所(BOARD_DIAGRAMS_DIR、既定 ~/.agent/diagrams)の <日付>-plan-*.html と answers/
 """
 from __future__ import annotations
 
@@ -17,16 +18,23 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+import about
+import briefs
+import chats
 import config
+import hub
 import records
 import sessions
+import slots
+import transcripts
 
 GH_TTL = 60.0
 GH_TIMEOUT = 20
 GRILL_TIMEOUT = 2.0
-ISSUE_FIELDS = "number,title,state,url"
-PR_FIELDS = "number,title,state,url,headRefName,body,isDraft"
+ISSUE_FIELDS = "number,title,state,url,labels"
+PR_FIELDS = "number,title,state,url,headRefName,body,isDraft,statusCheckRollup"
 DEFAULT_SESSIONS_DIR = Path.home() / ".claude" / "sessions"
+DEFAULT_DIAGRAMS_DIR = Path.home() / ".agent" / "diagrams"
 
 
 def read_json_files(folder: Path) -> list[dict]:
@@ -80,7 +88,49 @@ def run_gh(args: list[str], cwd: str | None) -> list[dict]:
     return doc
 
 
-def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] = run_gh) -> dict:
+PARENTS_QUERY = ("query($o:String!,$n:String!){repository(owner:$o,name:$n){issues(first:100,orderBy:{field:CREATED_AT,"
+                 "direction:DESC}){nodes{number parent{number}}}}}")
+
+
+def run_gh_object(args: list[str], cwd: str | None) -> dict:
+    """gh を 1 回動かして JSON のオブジェクトを返す(親子の問い合わせ用)。失敗は RuntimeError。"""
+    try:
+        res = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, cwd=cwd, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"gh を動かせない: {type(exc).__name__}") from exc
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or "gh が失敗した").strip().splitlines()[-1][:200])
+    doc = json.loads(res.stdout or "{}")
+    if not isinstance(doc, dict):
+        raise RuntimeError("gh の出力がオブジェクトでない")
+    return doc
+
+
+def gh_parents(conf: dict, runner: Callable[[list[str], str | None], dict] = run_gh_object) -> dict[int, int]:
+    """issue 番号 → 親 issue の番号(GitHub の sub-issue)。取れなければ空(親子は飾りなので、表は止めない)。"""
+    repo = ["-R", conf["repo"]] if conf.get("repo") else []
+    cwd = None if repo else conf.get("path")
+    try:
+        name = conf.get("repo") or runner(["repo", "view", "--json", "nameWithOwner"], cwd).get("nameWithOwner", "")
+        owner, _, repo_name = str(name).partition("/")
+        if not owner or not repo_name:
+            return {}
+        doc = runner(["api", "graphql", "-f", f"query={PARENTS_QUERY}", "-F", f"o={owner}", "-F", f"n={repo_name}"], cwd)
+    except (RuntimeError, ValueError):
+        return {}
+    nodes = (((doc.get("data") or {}).get("repository") or {}).get("issues") or {}).get("nodes") or []
+    return {x["number"]: x["parent"]["number"] for x in nodes
+            if isinstance(x, dict) and isinstance(x.get("number"), int)
+            and isinstance(x.get("parent"), dict) and isinstance(x["parent"].get("number"), int)}
+
+
+def with_parents(issues: list[dict], parents: dict[int, int]) -> list[dict]:
+    """issue に親の番号を足した新しい一覧(元は書き換えない)。"""
+    return [{**it, "parent": parents[it["number"]]} if it.get("number") in parents else it for it in issues]
+
+
+def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] = run_gh,
+             parents: Callable[[dict], dict[int, int]] | None = None) -> dict:
     repo = ["-R", conf["repo"]] if conf.get("repo") else []
     cwd = None if repo else conf.get("path")
     if not repo and not (cwd and Path(cwd).is_dir()):
@@ -90,7 +140,10 @@ def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] =
         prs = runner(["pr", "list", *repo, "--state", "all", "--limit", "100", "--json", PR_FIELDS], cwd)
     except (RuntimeError, ValueError) as exc:
         return {"error": str(exc)}
-    return {"issues": issues, "prs": prs}
+    # 親子は本物の gh のときだけ問い合わせる(テストの偽の runner では、渡された parents だけを使う)
+    pick = parents if parents is not None else (gh_parents if runner is run_gh else (lambda c: {}))
+    found = pick(conf)
+    return {"issues": with_parents(issues, found), "prs": prs}
 
 
 class GhCache:
@@ -132,11 +185,17 @@ class Collector:
     """実物の材料を集める。設定・置き場所は起動時の環境変数と設定ファイルから決める。"""
 
     def __init__(self, root: Path, grill_url: str, sessions_dir: Path | None = None,
-                 pane_reader: Callable[[str], str] | None = None, gh: GhCache | None = None):
+                 pane_reader: Callable[[str], str] | None = None, gh: GhCache | None = None,
+                 diagrams_dir: Path | None = None, slot_defaults: slots.WrapperDefaults | None = None,
+                 transcripts_dir: Path | None = None):
         self.root, self.grill_url = root, grill_url
+        self.slot_defaults = slot_defaults or slots.WrapperDefaults(root)
         self.sessions_dir = sessions_dir or Path(os.environ.get("BOARD_SESSIONS_DIR") or DEFAULT_SESSIONS_DIR)
+        self.diagrams_dir = diagrams_dir or Path(os.environ.get("BOARD_DIAGRAMS_DIR") or DEFAULT_DIAGRAMS_DIR)
         self.pane_reader = pane_reader
         self.gh = gh or GhCache()
+        self.talk = transcripts.Cache(transcripts_dir or Path(os.environ.get("BOARD_TRANSCRIPTS_DIR")
+                                                              or transcripts.DEFAULT_DIR))
 
     def projects(self) -> tuple[dict[str, dict], dict]:
         conf = config.load_config()
@@ -151,6 +210,25 @@ class Collector:
             if alive and self.pane_reader and target:
                 pane = self.pane_reader(target)
             out.append({**s, "alive": alive, "pane": pane})
+        return out
+
+    def hub_panes(self, projects: dict[str, dict]) -> dict[str, str]:
+        """hub の tmux の窓の表示(窓があるときだけ)。起動したのにまだセッションが無い(確認で止まっている)のを見分ける。"""
+        if not self.pane_reader:
+            return {}
+        out = {}
+        for name, conf in projects.items():
+            session = hub.tmux_session(name, conf or {})
+            if not records.KEY_RE.fullmatch(session):
+                continue
+            try:
+                res = subprocess.run(["tmux", "list-panes", "-t", f"{session}:{hub.HUB_WINDOW}", "-F", "#{pane_id}"],
+                                     capture_output=True, text=True, timeout=5, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            pane = res.stdout.split()[0] if res.returncode == 0 and res.stdout.split() else None
+            if pane:
+                out[name] = self.pane_reader(pane) or ""
         return out
 
     def github(self, projects: dict[str, dict]) -> dict[str, dict]:
@@ -182,16 +260,43 @@ class Collector:
             out[name] = sorted(set(folders))
         return out
 
+    def briefs(self) -> list[dict]:
+        """実装前の説明のページと、回答が届いたか(grill-visual の /api/state には出ないので、ファイルから)。"""
+        return briefs.scan(self.diagrams_dir)
+
+    def said(self, live: list[dict]) -> dict[str, list[dict]]:
+        """生きているセッションの、最近の発言(アシスタントの文)。セッション ID ごと。"""
+        return {str(s["sessionId"]): got for s in live
+                if s.get("alive") and s.get("sessionId") and (got := self.talk.get(str(s.get("cwd") or ""),
+                                                                                    str(s["sessionId"])))}
+
     def inputs(self) -> dict:
         projects, conf = self.projects()
+        live = self.sessions()
+        counts = {name: n for name in projects if (n := slots.read(self.root, name)) is not None}
         return {
             "now": time.time(),
             "projects": projects,
             "records": records.read_all(self.root),
             "grill": fetch_grill_state(self.grill_url),
             "gh": self.github(projects),
-            "sessions": self.sessions(),
+            "sessions": live,
+            "transcripts": self.said(live),
             "usage": read_json_files(self.root / "usage"),
             "worktrees": self.worktrees(projects),
+            "briefs": self.briefs(),
+            "diagrams_dir": str(self.diagrams_dir),
+            "answer_files": briefs.answer_files(self.diagrams_dir),
+            "chats": chats.read_all(self.diagrams_dir, time.time()),
+            "slots": counts,
+            # 概要とタブの表示は、設定ファイルのあるすべてのプロジェクトから読む(設定の無いプロジェクトのタブもあるため)
+            "about": {name: doc for name in about.projects(self.root) if (doc := about.read(self.root, name)) is not None},
+            "tab_visibility": {name: about.read_visibility(self.root, name) for name in about.projects(self.root)},
+            "tab_order": about.read_order(self.root),
+            "hub_panes": self.hub_panes(projects),
+            # 数が決まっていないプロジェクトだけ、ラッパーで効く数を読む(覚えておくので毎回は呼ばない)
+            "slots_default": {name: n for name, c in projects.items()
+                              if name not in counts and c.get("wrapper")
+                              and (n := self.slot_defaults.get(str(c["wrapper"]))) is not None},
             "config_error": conf.get("error"),
         }

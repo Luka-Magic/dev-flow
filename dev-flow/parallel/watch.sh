@@ -6,7 +6,7 @@
 #
 # 状態の見分け方と、入力待ちが続いた時間の数え方は state.sh に置いてある
 # （parallel.sh --status と同じ判定）。入力待ちが <停滞とみなす分> を超えた窓には
-# 「停滞★」が付く。中心セッションはこれをユーザーに報告する。
+# 「停滞★」が付く。hub セッションはこれをユーザーに報告する。
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=state.sh

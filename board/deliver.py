@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import unicodedata
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -66,8 +67,10 @@ def resolve_model(explicit: object = None, conf: dict | None = None) -> str:
 
 
 def clean_text(text: str) -> str:
-    """1 行にして長さを抑える(改行は tmux では送信の Enter になってしまうため)。"""
-    line = " ".join(str(text).split())
+    """1 行にして長さを抑える(改行は tmux では送信の Enter になってしまうため)。
+    制御文字(ESC・Ctrl-C など)は外す(子の書いた文が hub の窓の端末を操作しないように)。"""
+    kept = "".join(c if c.isspace() or unicodedata.category(c) != "Cc" else "" for c in str(text))
+    line = " ".join(kept.split())
     if not line:
         raise ValueError("送る文が空")
     return line[:MAX_TEXT]
@@ -86,11 +89,13 @@ class Courier:
 
     def command(self, name: str, text: str) -> list[str]:
         prompt = COURIER_PROMPT.format(name=name, text=clean_text(text))
-        return [self.claude, "-p", prompt, f"--model={self.model}", "--allowedTools", COURIER_TOOLS]
+        # --tools で使える道具そのものを 2 つに絞る(本文に何が書かれていても、ほかの操作はできない)。
+        return [self.claude, "-p", prompt, f"--model={self.model}", "--tools", COURIER_TOOLS,
+                "--allowedTools", COURIER_TOOLS, "--strict-mcp-config"]
 
     def send(self, target: str, text: str) -> Result:
         if not self._slots.acquire(blocking=False):
-            return Result(False, None, "配達係: ほかの配達の途中")
+            return Result(False, None, "配達係: ほかの配達の途中")  # redeliver.BUSY_ERROR と同じ文
         try:
             res = self.runner(self.command(target, text), capture_output=True, text=True, timeout=self.timeout)
         except (OSError, subprocess.TimeoutExpired) as exc:

@@ -4,12 +4,17 @@
   flow step <段階>             段階が変わった(計画 / 仕様 / … / レビュー / 完了)
   flow report "<1 行>"         報告(--link 名前=URL で成果物やプレビューを添えられる)
   flow stuck "<理由>"          詰まった
+  flow test-request <spec>     仕様ができたので、hub にテストケース(ルールと例)を頼む
   flow pr-draft <ファイル>     PR 案(1 行目がタイトル、残りが本文)
   flow issue-draft <ファイル>  issue 案(同じ形)
+  flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>]
+                               ユーザーへの確認(board の行に出て、答えは質問した本人のセッションへ届く)
+  flow answers                 自分の確認への答えを読む(届かなかったときの取り直し)
 
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
   プロジェクト … BOARD_PROJECT → git の共通ディレクトリ(worktree でも本体)の親フォルダ名
   題材         … BOARD_TOPIC → ブランチ名の #N → worktree のフォルダ名の先頭の番号 → ブランチ名
+                 (本体のフォルダ(hub)で --topic が無ければ hub の行 _hub。ブランチ名の main を題材にしない)
 置き場所は BOARD_ROOT(既定 ~/.agent/devflow)。
 """
 from __future__ import annotations
@@ -18,10 +23,12 @@ import argparse
 import hashlib
 import os
 import re
+import secrets
 import subprocess
 import sys
 from pathlib import Path
 
+import confirms
 import records
 import stages
 from records import LEADING_NUMBER_RE, sanitize_key
@@ -29,6 +36,9 @@ from records import LEADING_NUMBER_RE, sanitize_key
 MAX_TEXT = 500
 MAX_DRAFT_BYTES = 200_000
 ISSUE_IN_BRANCH_RE = re.compile(r"#(\d{1,6})(?!\d)")
+SESSION_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
+HUB_TOPIC = "_hub"  # hub.HUB_KEY と同じ(hub の記録)
+MAX_OPTIONS = 8
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -68,6 +78,53 @@ def detect_topic(cwd: Path, env: dict[str, str]) -> tuple[str, int | None]:
     branch = _git(cwd, "branch", "--show-current")
     top = _git(cwd, "rev-parse", "--show-toplevel")
     return topic_from(branch, Path(top).name if top else "")
+
+
+def work_tree(cwd: Path) -> Path:
+    """作業ツリーの根。git でなければ作業フォルダそのもの。"""
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    return Path(top) if top else cwd
+
+
+def in_main_folder(cwd: Path) -> bool:
+    """本体のフォルダ(worktree でない)か。hub はここで動く。"""
+    git_dir = _git(cwd, "rev-parse", "--path-format=absolute", "--git-dir")
+    common = _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return bool(git_dir) and git_dir == common
+
+
+def build_ask(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dict:
+    """確認 1 件。選択肢と推奨(1 から数える)、質問した本人(セッション ID と作業フォルダ)を添える。"""
+    options = [one_line(o) for o in args.option or []]
+    if len(options) > MAX_OPTIONS:
+        raise ValueError(f"選択肢は {MAX_OPTIONS} 個まで")
+    if args.recommend is not None and not 1 <= args.recommend <= len(options):
+        raise ValueError("--recommend は選択肢の番号(1 から)")
+    entry = {"kind": "ask", "ask_id": secrets.token_hex(4), "text": one_line(args.text), "options": options,
+             "recommend": args.recommend, "cwd": str(cwd)}
+    sid = env.get("CLAUDE_CODE_SESSION_ID", "")
+    return {**entry, "session_id": sid} if SESSION_ID_RE.fullmatch(sid) else entry
+
+
+def print_answers(root: Path, project: str, env: dict[str, str]) -> int:
+    """自分(このセッション)の確認と答え。セッション ID が分からなければ、そのプロジェクトの確認を全部。"""
+    sid = env.get("CLAUDE_CODE_SESSION_ID", "")
+    shown = 0
+    for (proj, _topic), lines in sorted(records.read_all(root).items()):
+        if proj != project:
+            continue
+        answers = {x.get("ask_id"): x for x in lines if x.get("kind") == "answer"}
+        for ask in (x for x in lines if x.get("kind") in ("ask", "stuck")):
+            if sid and ask.get("session_id") and ask["session_id"] != sid:
+                continue
+            key = ask.get("ask_id") or confirms.stuck_id(ask)
+            got = answers.get(key)
+            text = f"詰まった: {ask.get('text')}" if ask["kind"] == "stuck" else ask.get("text")
+            print(f"{key} {text} → {got.get('answer') if got else '(まだ答えが無い)'}")
+            shown += 1
+    if not shown:
+        print("flow: 確認の記録が無い")
+    return 0
 
 
 def read_draft(path: str) -> dict:
@@ -121,6 +178,16 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("stuck", help="詰まった")
     sp.add_argument("text")
     common(sp)
+    sp = sub.add_parser("test-request", help="仕様ができた。hub にテストケース(ルールと例)を頼む")
+    sp.add_argument("spec", help="spec のパス(作業ツリーからの相対)")
+    common(sp)
+    sp = sub.add_parser("ask", help="ユーザーへの確認(board で答えられる)")
+    sp.add_argument("text")
+    sp.add_argument("--option", action="append", metavar="選択肢", help="選択肢(何度でも)")
+    sp.add_argument("--recommend", type=int, metavar="番号", help="推奨する選択肢の番号(1 から)")
+    common(sp)
+    sp = sub.add_parser("answers", help="自分の確認への答えを読む")
+    sp.add_argument("--project", help="プロジェクト名(既定: 作業フォルダから)")
     for name in ("pr-draft", "issue-draft"):
         sp = sub.add_parser(name, help=f"{name.split('-')[0].upper()} 案(1 行目がタイトル)")
         sp.add_argument("file")
@@ -128,7 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def build_entry(args: argparse.Namespace) -> dict:
+def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dict:
     if args.cmd == "step":
         entry = {"kind": "step", "stage": stages.normalize(args.stage)}
         return {**entry, "title": one_line(args.title)} if args.title else entry
@@ -136,8 +203,14 @@ def build_entry(args: argparse.Namespace) -> dict:
         entry = {"kind": "report", "text": one_line(args.text)}
         links = parse_links(args.link)
         return {**entry, "links": links} if links else entry
-    if args.cmd == "stuck":
-        return {"kind": "stuck", "text": one_line(args.text)}
+    if args.cmd == "stuck":  # board で返事ができるように、名前と出したセッションを残す
+        return {"kind": "stuck", "stuck_id": f"stuck-{secrets.token_hex(5)}", "text": one_line(args.text),
+                "session_id": env.get("CLAUDE_CODE_SESSION_ID", "")}
+    if args.cmd == "test-request":  # hub が書く先(作業ツリー)と読む spec を残す
+        return {"kind": "test_request", "request_id": f"tr-{secrets.token_hex(5)}", "spec": one_line(args.spec),
+                "worktree": str(work_tree(cwd))}
+    if args.cmd == "ask":
+        return build_ask(args, cwd, env)
     kind = "pr_draft" if args.cmd == "pr-draft" else "issue_draft"
     return {"kind": kind, **read_draft(args.file)}
 
@@ -146,21 +219,26 @@ def main(argv: list[str] | None = None, cwd: Path | None = None, env: dict[str, 
     env = dict(os.environ) if env is None else env
     cwd = Path.cwd() if cwd is None else cwd
     args = build_parser().parse_args(argv)
+    root = Path(env.get("BOARD_ROOT") or records.DEFAULT_ROOT).expanduser()
     try:
         project = args.project or detect_project(cwd, env)
-        topic, issue = (args.topic, None) if args.topic else detect_topic(cwd, env)
-        if args.topic and args.topic.isdigit():
-            issue = int(args.topic)
+        if args.cmd == "answers":
+            return print_answers(root, records.check_key(project, "プロジェクト名"), env)
+        given = args.topic
+        if args.cmd != "answers" and not given and not env.get("BOARD_TOPIC") and in_main_folder(cwd):
+            given = HUB_TOPIC
+        topic, issue = (given, None) if given else detect_topic(cwd, env)
+        if given and given.isdigit():
+            issue = int(given)
         if args.issue is not None:
             issue = args.issue
         if not project or not topic:
             raise ValueError("プロジェクトか題材が決まらない。--project と --topic で渡してください")
-        entry = build_entry(args)
+        entry = build_entry(args, cwd, env)
         if issue is not None:
             entry = {**entry, "issue": issue}
         if env.get("BOARD_BY"):
             entry = {**entry, "by": env["BOARD_BY"]}
-        root = Path(env.get("BOARD_ROOT") or records.DEFAULT_ROOT).expanduser()
         records.append(root, project, topic, entry)
     except (ValueError, OSError) as exc:
         print(f"flow: {exc}", file=sys.stderr)

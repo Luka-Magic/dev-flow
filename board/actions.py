@@ -1,66 +1,145 @@
-"""画面からの操作: 指示を送る(R8)・案を承認する(R9)。結果は題材の記録に残す。"""
+"""画面からの操作を記録に書く(書くだけ。届けるのは配達係 courier.py)。
+
+指示・確認への答え・案の承認と「直して」・子の数は、deliver_id を付けて記録に足す。配達係はこの記録を見て、
+まだ届いていないものを宛先へ届ける。同じ確認に 2 回答えても、同じ案を 2 回承認しても 1 回分。
+"""
 from __future__ import annotations
 
+import secrets
 import threading
 from pathlib import Path
 
+import confirms
 import records
-from deliver import PaneSender, Sender, clean_text, deliver
-from rows import DRAFT_KINDS
+import slots
+from deliver import clean_text
+from rows import DRAFT_KINDS, Topic
 
-_APPROVE_LOCK = threading.Lock()
+_LOCK = threading.Lock()  # 読んでから書くあいだに、同じ答え・承認が重ならないように
+MAX_ANSWER = 1500  # 定型の前置きと質問を足しても、配達の上限(2000 字)で答えが切れないように
 
 
-def send_instruction(root: Path, project: str, topic: str, target: dict | None, text: str,
-                     courier: Sender | None, tmux: PaneSender | None) -> dict:
-    """指示を 1 件送り、送った文と結果を記録に足す。宛先が無くても記録は残す。"""
+def new_id(prefix: str) -> str:
+    return f"{prefix}-{secrets.token_hex(6)}"
+
+
+def _check(project: str, topic: str) -> None:
     records.check_key(project, "プロジェクト名")
     records.check_key(topic, "題材")
+
+
+def instruct(root: Path, project: str, topic: str, text: str) -> dict:
+    """指示を 1 件、記録に足す。"""
+    _check(project, topic)
     line = clean_text(text)
-    if target:
-        result = deliver(target, line, courier, tmux).to_dict()
-    else:
-        result = {"delivered": False, "via": None, "error": "この題材のセッションが見つからない"}
-    records.append(root, project, topic, {"kind": "sent", "text": line, **result})
-    return result
+    if not line:
+        raise ValueError("送る文が空")
+    return records.append(root, project, topic, {"kind": "instruct", "deliver_id": new_id("i"), "text": line})
 
 
-def approval_message(project: str, topic: str, draft: dict) -> str:
-    label = DRAFT_KINDS.get(str(draft.get("kind")), "案")
-    where = f"#{draft['issue']}" if isinstance(draft.get("issue"), int) else topic
-    return (f"board: {project} {where} の{label}「{draft.get('title', '')}」が承認された"
-            f"(draft {draft['draft_id']})。記録の全文で GitHub に作ってください")
+def compact(root: Path, project: str, topic: str) -> dict:
+    """セッションの会話を縮める(/compact)頼みを 1 件、記録に足す。届けるのは配達で、手が空いたときに tmux で打つ。"""
+    _check(project, topic)
+    return records.append(root, project, topic, {"kind": "compact", "deliver_id": new_id("c")})
 
 
-def approve(root: Path, project: str, topic: str, draft_id: str, hub: dict | None,
-            courier: Sender | None, tmux: PaneSender | None) -> dict:
-    """R9: 記録に承認を足し、中心へ知らせる。同じ案を 2 回承認しても 1 回分(2 回目は何もしない)。"""
-    records.check_key(project, "プロジェクト名")
-    records.check_key(topic, "題材")
-    with _APPROVE_LOCK:
+def stop(root: Path, project: str, topic: str) -> dict:
+    """セッションを終える(/exit)頼みを 1 件、記録に足す。届けるのは配達で、手が空いたときに tmux で打つ。"""
+    _check(project, topic)
+    return records.append(root, project, topic, {"kind": "stop", "deliver_id": new_id("x")})
+
+
+def _draft(lines: list[dict], draft_id: str) -> dict:
+    draft = next((x for x in reversed(lines) if x.get("kind") in DRAFT_KINDS and x.get("draft_id") == draft_id), None)
+    if draft is None:
+        raise ValueError(f"その案が記録に無い: {draft_id!r}")
+    return draft
+
+
+def _replied(lines: list[dict], draft_id: str) -> dict | None:
+    return next((x for x in lines if x.get("kind") in ("approve", "revise") and x.get("draft_id") == draft_id), None)
+
+
+def approve(root: Path, project: str, topic: str, draft_id: str, merge: bool = False) -> dict:
+    """案を承認する(hub へ届ける)。2 回押しても 1 回分。"""
+    _check(project, topic)
+    with _LOCK:
         lines = records.read(root, project, topic)
-        draft = next((x for x in reversed(lines) if x.get("kind") in DRAFT_KINDS and x.get("draft_id") == draft_id), None)
-        if draft is None:
-            raise ValueError(f"その案が記録に無い: {draft_id!r}")
-        already = any(x.get("kind") == "approve" and x.get("draft_id") == draft_id for x in lines)
-        if already and notice_delivered(lines, draft_id):
-            return {"ok": True, "already": True, "notified": None}
-        if not already:
-            records.append(root, project, topic, {"kind": "approve", "draft_id": draft_id, "draft_kind": draft["kind"],
-                                                  "title": str(draft.get("title", ""))})
-    # 承認は 1 回分だけ。中心への知らせが届いていなければ、もう一度押したときに送り直す
-    text = approval_message(project, topic, draft)
-    if hub:
-        notified = deliver(hub, text, courier, tmux).to_dict()
-    else:
-        notified = {"delivered": False, "via": None, "error": "中心のセッションが分からない"}
-    records.append(root, project, topic, {"kind": "sent", "to": "hub", "draft_id": draft_id, "text": text, **notified})
-    return {"ok": True, "already": already, "notified": notified}
+        draft = _draft(lines, draft_id)
+        done = _replied(lines, draft_id)
+        if done is not None:
+            return {"ok": True, "already": True, "reply": done["kind"]}
+        records.append(root, project, topic, {"kind": "approve", "draft_id": draft_id, "draft_kind": draft["kind"],
+                                              "title": str(draft.get("title", "")), "merge": merge,
+                                              "deliver_id": new_id("p")})
+    return {"ok": True, "already": False}
 
 
-def notice_delivered(lines: list[dict], draft_id: str) -> bool:
-    return any(x.get("kind") == "sent" and x.get("to") == "hub" and x.get("draft_id") == draft_id
-               and x.get("delivered") for x in lines)
+def revise(root: Path, project: str, topic: str, draft_id: str, text: str) -> dict:
+    """案を「直して」と返す(その行のセッションへ届ける)。承認か「直して」のどちらか 1 回分。"""
+    _check(project, topic)
+    why = clean_text(text)
+    if not why:
+        raise ValueError("直してほしい点が空")
+    with _LOCK:
+        lines = records.read(root, project, topic)
+        _draft(lines, draft_id)
+        done = _replied(lines, draft_id)
+        if done is not None:
+            return {"ok": True, "already": True, "reply": done["kind"]}
+        records.append(root, project, topic, {"kind": "revise", "draft_id": draft_id, "text": why[:MAX_ANSWER],
+                                              "deliver_id": new_id("r")})
+    return {"ok": True, "already": False}
+
+
+def answer_text(ask: dict, choice: object, text: object) -> str:
+    """答えの文: 選択肢(1 から数える)と自由記入。どちらも無ければ ValueError。"""
+    options = ask.get("options") if isinstance(ask.get("options"), list) else []
+    picked = None
+    if choice is not None:
+        if isinstance(choice, bool) or not isinstance(choice, int) or not 1 <= choice <= len(options):
+            raise ValueError("選択肢の番号が正しくない")
+        picked = str(options[choice - 1])
+    if text is not None and not isinstance(text, str):
+        raise ValueError("自由記入は文字列")
+    free = " ".join(text.split())[:MAX_ANSWER] if isinstance(text, str) else ""
+    if picked and free:
+        return f"{picked}({free})"
+    if picked or free:
+        return picked or free
+    raise ValueError("答えが空")
+
+
+def find_ask(lines: list[dict], ask_id: str) -> dict:
+    """答えられるもの: 確認(flow ask)か、詰まった(flow stuck)。確認ごとの形で返す。"""
+    found = next((c for c in confirms.items(Topic("", "", records=lines))
+                  if c["kind"] in ("ask", "stuck") and c["id"] == ask_id), None)
+    if found is None:
+        raise ValueError(f"その確認が記録に無い: {ask_id!r}")
+    return found
+
+
+def answer(root: Path, project: str, topic: str, ask_id: str, choice: object, text: object) -> dict:
+    """確認・詰まったに答える(質問した本人へ届ける)。2 回答えても 1 回分。"""
+    _check(project, topic)
+    records.check_key(ask_id, "確認の id")
+    with _LOCK:
+        lines = records.read(root, project, topic)
+        ask = find_ask(lines, ask_id)
+        done = next((x for x in lines if x.get("kind") == "answer" and x.get("ask_id") == ask_id), None)
+        if done is not None:
+            return {"ok": True, "already": True, "answer": done.get("answer")}
+        entry = records.append(root, project, topic, {"kind": "answer", "ask_id": ask_id,
+                                                      "answer": answer_text(ask, choice, text),
+                                                      "deliver_id": new_id("n")})
+    return {"ok": True, "already": False, "answer": entry["answer"]}
+
+
+def set_slots(root: Path, project: str, count: int, hub_key: str) -> dict:
+    """同時に動かす子の数: 設定ファイルに書き(parallel.sh が読む)、記録に残す(hub へは配達係が届ける)。"""
+    slots.write(root, project, count)
+    records.append(root, project, hub_key, {"kind": "slots", "max": count, "by": "board", "deliver_id": new_id("c")})
+    return {"ok": True, "max": count}
 
 
 def record_start(root: Path, project: str, topic: str, what: str, result: dict, arg: str | None = None) -> None:

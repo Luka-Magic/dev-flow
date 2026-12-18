@@ -1,17 +1,16 @@
 """server.py の結合テスト: 一時フォルダと見本を相手に、空きポートで起動して HTTP で叩く。"""
 from __future__ import annotations
 
+import outbox
+from deliver import clean_text
 import http.client
 import json
-import threading
 from pathlib import Path
 
 import pytest
-from fakes import FakeCourier, FakeTmux
-from samples import closed_port, inputs, issue, session
 
+import courier
 import records
-import server
 
 pytestmark = pytest.mark.integration
 
@@ -22,30 +21,6 @@ class FakeCollector:
 
     def inputs(self) -> dict:
         return {**self.data, "records": records.read_all(Path(self.root))}
-
-
-@pytest.fixture
-def app(board_root: Path):
-    collector = FakeCollector(inputs(
-        gh={"demo": {"issues": [issue(5)], "prs": []}},
-        sessions=[session("demo-5", "/work/demo/.claude/worktrees/5-export", pane="> \n"),
-                  session("demo_hub", "/work/demo")],
-    ))
-    collector.root = board_root
-    records.append(board_root, "demo", "5", {"kind": "step", "stage": "review", "issue": 5})
-    app = server.App(root=board_root, collector=collector, courier=FakeCourier(ok=True), tmux=FakeTmux(),
-                     grill_url=f"http://127.0.0.1:{closed_port()}", allowed_hosts=frozenset())
-    return app
-
-
-@pytest.fixture
-def base(app):
-    httpd = server.make_server(app, 0)
-    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
-    thread.start()
-    yield httpd.server_address[1]
-    httpd.shutdown()
-    httpd.server_close()
 
 
 def request(port: int, method: str, path: str, body: bytes | dict | None = None, headers: dict | None = None):
@@ -101,13 +76,35 @@ def test_r11_bad_topic_key_is_refused(base: int, board_root: Path):
     assert "題材" in json.loads(body)["error"]
 
 
-def test_send_goes_to_the_rows_session_and_is_recorded(base: int, app, board_root: Path):
+def deliver_now(app) -> list[dict]:
+    """配達係を 1 回まわす(テストのサーバーは見張りを動かさない)。"""
+    return courier.tick(app)
+
+
+def test_send_is_written_to_the_record_and_the_courier_delivers_it(base: int, app, board_root: Path):
+    woken = []
+    app.wake = lambda: woken.append(1)
+
     status, _, body = request(base, "POST", "/api/send", {"project": "demo", "topic": "5", "text": "CI を見て"})
 
-    assert status == 200
-    assert json.loads(body) == {"ok": True, "delivered": True, "via": "courier", "error": None}
-    assert app.courier.sent == [("demo-5", "CI を見て")]
-    assert records.read(board_root, "demo", "5")[-1]["kind"] == "sent"
+    doc = json.loads(body)
+    assert status == 200 and doc["ok"] is True and woken == [1]
+    assert app.courier.sent == []  # 画面は記録に書くだけ
+    entry = records.read(board_root, "demo", "5")[-1]
+    assert (entry["kind"], entry["text"], entry["deliver_id"]) == ("instruct", "CI を見て", doc["queued"])
+    deliver_now(app)
+    deliver_now(app)
+    assert app.courier.sent == [("demo-5", clean_text(outbox.instruction_message("CI を見て")))]  # 届いたものは二度と送らない
+    last = records.read(board_root, "demo", "5")[-1]
+    assert (last["kind"], last["for"], last["delivered"]) == ("sent", doc["queued"], True)
+
+
+def test_send_to_a_row_without_a_session_is_refused(base: int, app, board_root: Path):
+    records.append(board_root, "demo", "9", {"kind": "step", "stage": "plan", "issue": 9})
+
+    status = request(base, "POST", "/api/send", {"project": "demo", "topic": "9", "text": "続けて"})[0]
+
+    assert status == 409 and [x["kind"] for x in records.read(board_root, "demo", "9")] == ["step"]
 
 
 def test_approve_over_http_is_idempotent(base: int, app, board_root: Path):
@@ -118,8 +115,20 @@ def test_approve_over_http_is_idempotent(base: int, app, board_root: Path):
     second = json.loads(request(base, "POST", "/api/approve", body)[2])
 
     assert (first["already"], second["already"]) == (False, True)
+    deliver_now(app)
     assert app.courier.sent == [("demo_hub", first_text(board_root))]
 
 
 def first_text(root: Path) -> str:
     return next(e["text"] for e in records.read(root, "demo", "5") if e["kind"] == "sent" and e.get("to") == "hub")
+
+
+def test_about_is_saved_and_bad_links_are_refused(base: int, board_root: Path):
+    import about
+    status, _, body = request(base, "POST", "/api/about", {"project": "demo", "text": "見本のアプリ",
+                                                           "links": [{"name": "開発中", "url": "http://localhost:5390/"}]})
+    bad, _, _ = request(base, "POST", "/api/about", {"project": "demo", "text": "x", "links": [{"url": "file:///etc"}]})
+
+    assert status == 200 and json.loads(body)["ok"] is True
+    assert about.read(board_root, "demo")["links"] == [{"name": "開発中", "url": "http://localhost:5390/"}]
+    assert bad == 400

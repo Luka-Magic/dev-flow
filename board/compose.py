@@ -13,9 +13,13 @@ from __future__ import annotations
 
 import time
 
+import briefs
+import confirms
 import detail
 import hub
+import outbox
 import records
+import redeliver
 import rows
 import sessions
 import stages
@@ -36,7 +40,7 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         return t
 
     for (project, key), lines in sorted(data.get("records", {}).items()):
-        if key == hub.HUB_KEY:  # 中心の記録は行にしない(中心の 1 行に出す)
+        if key == hub.HUB_KEY:  # hub の記録は行にしない(hub の 1 行に出す)
             continue
         issue = rows.record_issue(key, lines)
         t = get(project, str(issue) if issue else key, issue)
@@ -69,6 +73,12 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         if where and where[1]:
             project, key, n = where
             get(project, key, n).sessions.append(sessions.session_view(s, now))
+    grill_base = data.get("grill_base", "/grill/")
+    sheet_list = grill.get("topics", []) if isinstance(grill, dict) else []
+    for b in data.get("briefs", []):
+        found = briefs.owner(b, data.get("worktrees", {}), sheet_list)
+        if found and (found[0], str(found[1])) in topics:  # ページだけでは行を作らない(古い説明で行を戻さない)
+            get(found[0], str(found[1]), found[1]).briefs.append({**b, "url": f"{grill_base}{b['file']}"})
     return topics
 
 
@@ -87,38 +97,59 @@ def alive_sessions(data: dict) -> list[dict]:
     return sorted(live, key=lambda s: -(s.get("statusUpdatedAt") or s.get("updatedAt") or 0))
 
 
-def status_of(stage: str) -> str:
-    """絞り込みの札の分類: 完了 / 未着手 / 進行中。"""
+REOPENING = ("ask", "stuck", *rows.DRAFT_KINDS)  # 完了の行を進行中へ戻す確認ごと(古い質問票やページでは戻さない)
+
+
+def status_of(stage: str, open_confirms: bool = False) -> str:
+    """絞り込みの札の分類: 完了 / 未着手 / 進行中。完了でも、答えを待つ確認ごとがあれば進行中(返事待ちが完了に埋もれない)。"""
     if stage == stages.DONE:
-        return "done"
+        return "active" if open_confirms else "done"
     return "todo" if stage == stages.TODO else "active"
 
 
-def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/") -> dict:
-    stage = rows.record_stage(t) or rows.fallback_stage(t)
+def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/",
+              diagrams_dir: str = "~/.agent/diagrams", horizon: float = redeliver.HORIZON,
+              answer_files: dict | None = None, said: dict | None = None, chat_logs: dict | None = None) -> dict:
+    stage, estimated = rows.stage_of(t)
     title = rows.title_of(t)
+    found = confirms.items(t, grill_base, answer_files)  # 確認ごと: 返事待ち・今見るもの・確認の箱・配達の元
+    waiting = detail.waiting(t, grill_base, found)
+    session = t.sessions[0] if t.sessions else None
+    utter = (said or {}).get(session["session_id"], []) if session else []
+    latest = detail.latest_report(t.records)
+    if session and waiting:
+        session = sessions.with_waiting(session)
     return {
         "id": f"{t.project or '_other'}/{t.key}",
         "project": t.project or None,
         "topic": t.key,
         "issue": t.issue,
+        "parent": (t.gh_issue or {}).get("parent") if isinstance((t.gh_issue or {}).get("parent"), int) else None,
         "title": title,
         "stage": stage,
         "stage_label": stages.LABELS[stage],
         "stage_index": stages.ORDER[stage],
-        "status": status_of(stage),
-        "mismatch": rows.mismatch(t),
-        "my_turn": rows.my_turn(t),
-        "session": t.sessions[0] if t.sessions else None,
+        "stage_estimated": estimated,  # 記録が無く、質問票・ページ・動いている子から推し量った段階
+        "status": status_of(stage, any(c["kind"] in REOPENING for c in confirms.pending(found))),
+        "waiting": waiting,
+        "session": session,
+        "can_send": bool(t.sessions) and bool(t.project),  # 送る相手(動いているセッション)がいる行だけ
         "context": usage.context_of(usage_by_sid.get(t.sessions[0]["session_id"]), now) if t.sessions else None,
         "started": rows.started_at(t),
-        "latest": detail.latest_report(t.records),
+        "latest": latest,
+        "said": None if latest else detail.first_line(utter),  # 報告が無い行は、最新の発言の 1 行目を淡く出す
+        "talk": detail.talk(t.records, utter),
         "links": detail.links(t, grill_base),
-        "history": detail.history(t.records),
+        "history": detail.history(t.records, utter),
         "artifacts": detail.artifacts(t, grill_base),
-        "focus": detail.focus(t, grill_base),
-        "drafts": [{"draft_id": d["draft_id"], "kind": d["kind"], "label": rows.DRAFT_KINDS[d["kind"]],
-                    "title": str(d.get("title", ""))} for d in rows.pending_drafts(t.records)],
+        "focus": detail.focus(t, grill_base, found),
+        "asks": [confirms.ask_view(c) for c in confirms.pending(found) if c["kind"] in ("ask", "stuck")],
+        "answers": detail.answers(t, diagrams_dir, now - horizon, answer_files, found),
+        "outbox": outbox.items(t.records, found, t.project, t.key, t.issue, is_hub=t.key == hub.HUB_KEY,
+                               chat_logs={s.get("topic"): (chat_logs or {}).get(s.get("topic"), []) for s in t.sheets
+                                          if isinstance(s.get("topic"), str)}, now=now),
+        "drafts": [{"draft_id": c["id"], "kind": c["kind"], "label": c["what"], "title": c["title"]}
+                   for c in confirms.open_drafts(found)],
     }
 
 
@@ -141,8 +172,38 @@ def tab_notes(project: str, data: dict) -> list[str]:
     return []
 
 
+def nest(ordered: list[dict]) -> list[dict]:
+    """GitHub の親子(sub-issue)に合わせて並べ直す: 子は親の直後に番号順で置き、depth 1 を付ける。
+    親には子の数と完了の数(kids)を付ける。親が表に無い子は、そのままの位置に置く。"""
+    by_issue = {r["issue"]: r for r in ordered if r["issue"] is not None}
+    kids: dict[int, list[dict]] = {}
+    for r in ordered:
+        if r.get("parent") in by_issue and r.get("parent") != r["issue"]:
+            kids.setdefault(r["parent"], []).append(r)
+    out: list[dict] = []
+    for r in ordered:
+        if r.get("parent") in kids and r in kids[r["parent"]]:
+            continue  # 親の直後に置く
+        mine = sorted(kids.get(r["issue"], []), key=lambda k: k["issue"])
+        if mine:
+            r = {**r, "kids": {"total": len(mine), "done": sum(1 for k in mine if k["status"] == "done")}}
+        out.append(r)
+        out.extend({**k, "depth": 1} for k in mine)
+    return out
+
+
+def hub_runs(r: dict) -> bool:
+    """hub が自分で進めている題材: issue でなく、子がおらず、終わっていない行(計画の質問票など)。"""
+    return r.get("issue") is None and not r.get("session") and r.get("status") != "done" and not r.get("can_send")
+
+
+def loose_pr(p: dict) -> dict:
+    return {"number": p.get("number"), "title": str(p.get("title") or ""), "url": str(p.get("url") or ""),
+            "ci": detail.ci_state(p)}
+
+
 def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> dict:
-    ordered = sorted(rs, key=sort_key)
+    ordered = nest(sorted(rs, key=sort_key))
     first_active = next((i for i, r in enumerate(ordered) if r["status"] != "done"), None)
     counts = {k: sum(1 for r in ordered if r["status"] == k) for k in ("active", "todo", "done")}
     return {
@@ -150,13 +211,13 @@ def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> d
         "label": project or OTHER_LABEL,
         "rows": ordered,
         "first_active": first_active,
-        "my_turn": sum(1 for r in ordered if r["my_turn"]),
         "counts": counts,
         "notes": notes or [],
-        "hub": None,  # 設定のあるプロジェクトだけ、compose が中心の 1 行を入れる
+        "hub": None,  # 設定のあるプロジェクトだけ、compose が hub の 1 行を入れる
     }
 
 
+OTHER_KEY = "_other"  # 「その他」のタブの設定の名前(設定ファイルの名前に使う)
 OTHERS_TOP = 3  # 上の帯に名前を出す数
 
 
@@ -195,6 +256,34 @@ def other_sessions(data: dict, shown: set[str], usage_by_sid: dict[str, dict]) -
     }
 
 
+def diagrams_of(data: dict) -> str:
+    """回答ファイルの置き場所(知らせる文に入れる)。"""
+    return str(data.get("diagrams_dir") or "~/.agent/diagrams")
+
+
+def approve_state(conf: dict | None, alive_names: set) -> dict:
+    """PR 案・issue 案の承認は hub へ届ける。hub がいなくても記録し、動いたら配達係が届ける(hub の名前は要る)。"""
+    name = (conf or {}).get("hub")
+    if not name:
+        return {"enabled": False, "reason": "hub の名前が分からないので、承認を届けられない"}
+    if name not in alive_names:
+        return {"enabled": True, "reason": f"hub({name})が動いていない。承認は記録し、hub が動いたら届ける"}
+    return {"enabled": True, "reason": None}
+
+
+def _resolve_outbox(tab: dict, live: list[dict], now: float) -> dict:
+    """配達するものの宛先: 行のセッション・hub・確認を出したセッション。"""
+    hub_row = (tab.get("hub") or {}).get("row")
+    hub_session = (hub_row or {}).get("session")
+
+    def one(row: dict) -> dict:
+        return {**row, "outbox": outbox.resolve(row.get("outbox", []), row.get("session"), hub_session, live, now)}
+
+    rows_ = [one(r) for r in tab["rows"]]
+    hub_view = {**tab["hub"], "row": one(hub_row)} if hub_row else tab.get("hub")
+    return {**tab, "rows": rows_, "hub": hub_view}
+
+
 def compose(data: dict) -> dict:
     topics = _gather(data)
     now = data["now"]
@@ -203,29 +292,63 @@ def compose(data: dict) -> dict:
     by_project: dict[str, list[dict]] = {p: [] for p in data.get("projects", {})}
     shown: set[str] = set()
     configured = data.get("projects", {})
-    for (project, _), t in topics.items():
-        row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"))
-        row["child_start"] = hub.child_button(row, configured.get(project), data.get("worktrees", {}).get(project, []),
-                                              hub.is_starting(data, project, now, row["issue"]))
+    alive_names = {s.get("name") for s in alive_sessions(data)}
+    loose: dict[str, list[dict]] = {}  # issue に紐付かない開いた PR(表の行にせず、表の下に 1 行で出す)
+    for (project, key), t in topics.items():
+        if key.startswith("pr-") and t.issue is None and not (t.records or t.sessions or t.sheets):
+            loose.setdefault(project, []).extend(loose_pr(p) for p in t.prs)
+            continue
+        row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"), diagrams_of(data),
+                        answer_files=data.get("answer_files"), said=data.get("transcripts"),
+                        chat_logs=data.get("chats"))
+        row["approve"] = approve_state(configured.get(project), alive_names)
         by_project.setdefault(project, []).append(row)
         shown.update(s["session_id"] for s in t.sessions[:1])
-    names = sorted(p for p, rs in by_project.items()
-                   if p != OTHER and (p in configured or any(r["status"] != "done" for r in rs)))
-    tabs = [build_tab(p, by_project[p], tab_notes(p, data)) for p in names]
+    order = {name: i for i, name in enumerate(data.get("tab_order") or [])}  # 画面で並べ替えた順。無いものは名前の順で後ろへ
+    names = sorted((p for p, rs in by_project.items()
+                    if p != OTHER and (p in configured or any(r["status"] != "done" for r in rs))),
+                   key=lambda p: (order.get(p, len(order)), p))
+    tabs = [{**build_tab(p, by_project[p], tab_notes(p, data)), "about": data.get("about", {}).get(p),
+             "loose_prs": sorted(loose.get(p, []), key=lambda x: x["number"]),
+             "visibility": data.get("tab_visibility", {}).get(p, "show")} for p in names]
     alive = alive_sessions(data)
     grill_base = data.get("grill_base", "/grill/")
     for tab in tabs:
         conf = configured.get(tab["project"])
         tab["hub"] = hub.hub_view(tab["project"], conf, data, alive,
-                                  lambda t: build_row(t, usage_by_sid, now, grill_base)) if conf is not None else None
+                                  lambda t: build_row(t, usage_by_sid, now, grill_base, diagrams_of(data),
+                                                      answer_files=data.get("answer_files"),
+                                                      said=data.get("transcripts"), chat_logs=data.get("chats"))
+                                  ) if conf is not None else None
+        if tab["hub"] is not None:  # hub の行の案(hub が出した issue 案など)も、同じ枠で承認できる
+            tab["hub"] = {**tab["hub"], "row": {**tab["hub"]["row"], "approve": approve_state(conf, alive_names)}}
+            running = sum(1 for r in tab["rows"] if r["session"])
+            view = hub.slots_view(conf, data.get("slots", {}).get(tab["project"]), running,
+                                  data.get("slots_default", {}).get(tab["project"]))
+            if view is not None:  # 見張りの「空きの知らせ」に使う: 動いている子の題材と、知らせ済みの空きの状態
+                hub_lines = data.get("records", {}).get((tab["project"], hub.HUB_KEY), [])
+                told = [str(x["redeliver"]) for x in hub_lines
+                        if x.get("kind") == "sent" and str(x.get("redeliver", "")).startswith("slots:")]
+                changed = [confirms.record_epoch(x) for x in hub_lines if x.get("kind") == "slots"]
+                view = {**view, "busy_topics": sorted(r["topic"] for r in tab["rows"] if r["session"]),
+                        "last_told": told[-1] if told else None,  # 最後に知らせた空きの状態
+                        "changed_at": next((e for e in reversed(changed) if e is not None), None)}
+            tab["hub"] = {**tab["hub"], "slots": view}
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])
+            # hub が自分で進めている題材(issue でなく、子もいない行)は、hub へ送れる
+            tab["rows"] = [{**r, "can_send": True, "send_to": "hub"} if hub_runs(r) else r for r in tab["rows"]]
+    wait = float(data.get("redeliver_wait") or redeliver.WAIT)
+    tabs = [{**tab, "rows": [redeliver.mark_stranded(r, tab["hub"], now, wait) for r in tab["rows"]]} for tab in tabs]
+    live = [sessions.session_view(s, now) for s in alive]
+    tabs = [_resolve_outbox(tab, live, now) for tab in tabs]
     if by_project.get(OTHER):
-        tabs.append(build_tab(OTHER, by_project[OTHER]))
+        # 「その他」(プロジェクトの無い質問票)は、既定で非表示。設定の名前は OTHER_KEY
+        tabs.append({**build_tab(OTHER, by_project[OTHER]), "setting_key": OTHER_KEY,
+                     "visibility": data.get("tab_visibility", {}).get(OTHER_KEY, "hide")})
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)),
         "limits": usage.limits(usage_docs, now),
         "other_sessions": other_sessions(data, shown, usage_by_sid),
-        "my_turn": sum(t["my_turn"] for t in tabs),
         "tabs": tabs,
     }

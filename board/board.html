@@ -10,187 +10,405 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* 色と書体は grill-visual の dashboard.html と同じトークン */
+/* Hallmark · checked: 2026-11-29 · genre: modern-minimal (inferred: a working tool) · scope: app · shape: app screen
+ * floor: fixed 39a 26b 24b 38iii 56 F3 F4 · dismissed 40: disabled controls (WCAG exempts them; the reason sits beside in --sub)
+ * built: the project · redesign: polish · v2.0.0 */
+/* 色と書体は grill-visual の dashboard.html と同じトークン。部品の型(.pairs、件数の札、番号の札、推奨の札、下線のタブ)も同じ */
 :root {
   --bg: #1c1a17; --panel: #24221e; --side: #201e1b; --line: #3a3730; --line2: #2e2b26;
   --text: #ebe6dc; --sub: #b0a99b; --mute: #9a9487;
-  --accent: #e27a52; --on-accent: #1c1a17; --sel-bg: rgba(226, 122, 82, 0.13); --hover: #2b2924; --input: #191714; --err: #f08a7a;
-  --s-wait: #95b283; --s-review: #93b6cc; --s-done: #e0736b;
+  --accent: #e27a52; --accent-hover: #eb9473; --accent-press: #d06a43; --on-accent: #1c1a17;
+  --sel-bg: rgba(226, 122, 82, 0.13); --hover: #2b2924; --active: #34312b; --input: #191714; --err: #f08a7a;
+  --done: #95b283; --s-wait: #95b283; --s-review: #93b6cc; --s-done: #e0736b;
   --field-line: #7a7468; --focus: #e27a52; --scrim: rgba(12, 11, 9, 0.6);
-  --seg-done: #7d9a6c; --seg-now: var(--accent); --seg-off: #3a3730;
+  --seg-done: #7d9a6c; --seg-now: var(--text); --seg-off: #3a3730;
   --sans: "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
   --mono: "IBM Plex Mono", "Consolas", "Menlo", monospace;
-  --top-h: 44px; --right-min: 280px; --fs: 13.5px; --fs-s: 12px; --fs-xs: 11.5px;
+  --top-h: 44px; --right-min: 280px;
+  /* 文字は 3 段(比 1.125) */
+  --fs-s: 12px; --fs: 13.5px; --fs-l: 15px;
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow-x: clip; }
 body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: var(--fs); line-height: 1.5; display: flex; flex-direction: column; height: 100dvh; }
 button, input, textarea { font: inherit; color: inherit; }
-a { color: var(--s-review); text-decoration: none; }
-a:hover { text-decoration: underline; }
+/* リンクは文字色と下線で示す(青はセッションの状態 Working だけに使う) */
+a { color: var(--text); text-decoration: underline; text-decoration-color: var(--mute); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--text); }
 :where(button, a, input, textarea, iframe, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:where(input, textarea):focus-visible { outline-offset: -2px; }
 button:disabled { cursor: not-allowed; color: var(--mute); }
 .ic { width: 14px; height: 14px; flex: none; }
 .mono { font-family: var(--mono); }
 .num { font-variant-numeric: tabular-nums; }
-.lead { display: inline-flex; align-items: center; gap: 6px; }
+.lead { display: inline-flex; align-items: center; gap: 4px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* 札: 件数・番号・控えめなラベルは薄いグレーの塗り(grill-visual の .grp .c と .q-num) */
+.tag { display: inline-block; font-size: var(--fs-s); font-weight: 500; line-height: 18px; padding: 0 4px; border-radius: 4px; background: var(--line); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+/* 状態の印は枠で囲んだ札(grill-visual の .rec-badge) */
+.badge { display: inline-flex; align-items: center; font-size: var(--fs-s); font-weight: 600; line-height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; white-space: nowrap; }
+.badge.rec { color: var(--done); }
+.badge.wait { color: var(--accent); }
 
 /* ---- 上の帯 ---- */
-#band { display: flex; align-items: center; gap: 20px; padding: 0 16px; min-height: var(--top-h); background: var(--side); border-bottom: 1px solid var(--line); font-size: var(--fs-s); color: var(--sub); flex: none; overflow: hidden; }
-#band b { color: var(--text); font-size: 15px; font-weight: 600; white-space: nowrap; flex: none; }
+#band { display: flex; align-items: center; gap: 16px; padding: 0 16px; min-height: var(--top-h); background: var(--side); border-bottom: 1px solid var(--line); font-size: var(--fs-s); color: var(--sub); flex: none; overflow: hidden; }
+#band b { color: var(--text); font-size: var(--fs-l); font-weight: 600; white-space: nowrap; flex: none; }
+#band { gap: 24px; }
+#band .when { color: var(--mute); }
+#others-more:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .meter { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .meter .bar { width: 72px; height: 6px; border-radius: 3px; background: var(--seg-off); overflow: hidden; }
-.meter .fill { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.meter .fill { display: block; height: 100%; background: var(--sub); transform-origin: left; }
 .meter .pct { color: var(--text); }
-#others { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; flex: 1 1 auto; position: relative; }
+#others { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; position: relative; }
 #others[hidden], #limits-none[hidden], .meter[hidden] { display: none; }
-#others .count { flex: none; }
-#others .top { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#others-more { font-size: var(--fs-s); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; line-height: 20px; background: none; color: var(--sub); cursor: pointer; flex: none; }
+#others-more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); border: none; border-radius: 6px; padding: 0 6px; min-height: 24px; background: none; color: var(--sub); cursor: pointer; flex: none; position: relative; }
+#others-more::after { content: ""; position: absolute; inset: -8px -4px; }
 #others-more:hover, #others-more[aria-expanded="true"] { color: var(--text); background: var(--hover); }
+#others-more:active { background: var(--active); }
 #others-list { position: fixed; z-index: 40; top: calc(var(--top-h) - 4px); min-width: 260px; max-width: min(420px, calc(100vw - 32px)); max-height: 60dvh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; list-style: none; font-size: var(--fs-s); color: var(--text); }
 #others-list[hidden] { display: none; }
 #others-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 4px 12px; }
 #others-list li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #others-list .num { color: var(--sub); }
 #band .right { margin-left: auto; display: inline-flex; gap: 12px; align-items: center; white-space: nowrap; }
-.badge { font-size: var(--fs-xs); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 4px; padding: 0 6px; line-height: 18px; }
-.badge.zero { background: var(--line); color: var(--sub); }
-#updated { color: var(--mute); }
+#updated { color: var(--mute); display: inline-flex; align-items: center; gap: 4px; }
 #updated.err { color: var(--err); }
 
-/* ---- タブと札 ---- */
-#tabs { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
-.tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; cursor: pointer; color: var(--sub); white-space: nowrap; }
-.tab:hover { color: var(--text); background: var(--hover); }
-.tab[aria-selected="true"] { color: var(--text); background: var(--panel); border-color: var(--line); }
+/* ---- タブ(grill-visual の .tab-btn と同じ下線式)と絞り込みの札 ---- */
+.tab.quiet { opacity: 0.45; }
+.tab.dragging { opacity: 0.3; }
+.tab.drop-before { box-shadow: inset 2px 0 var(--accent); }
+.tab.drop-after { box-shadow: inset -2px 0 var(--accent); }  /* 非表示にしたタブ(開いているときも薄く) */
+.tab.more { opacity: 0.6; }
+.tab.more:hover, .tab.more:focus-visible { opacity: 1; }
+.tab-sep { align-self: center; width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }  /* 表示中と非表示のタブの境 */
+.tab.more { color: var(--sub); font-weight: 400; }
+#tabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+.tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 4px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--mute); font-weight: 500; white-space: nowrap; }
+.tab:hover { color: var(--text); }
+.tab:active { color: var(--text); background: var(--hover); }
+.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 #bar2 { display: flex; align-items: center; gap: 8px; padding: 8px 16px; flex: none; flex-wrap: wrap; }
-.chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-s); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; background: none; cursor: pointer; color: var(--sub); }
-.chip:hover { background: var(--hover); color: var(--text); }
-.chip[aria-pressed="true"] { background: var(--sel-bg); color: var(--text); border-color: var(--accent); }
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-s); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px 0 12px; background: none; cursor: pointer; color: var(--text); }
+.chip:hover { background: var(--hover); }
+.chip:active { background: var(--active); }
+.chip[aria-pressed="false"] { color: var(--mute); border-color: var(--line2); }
+.chip[aria-pressed="false"] .tag { background: var(--line2); color: var(--mute); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .note { font-size: var(--fs-s); color: var(--err); }
+/* issue に紐付かない開いた PR は、表の行にせず、絞り込みの横に 1 行で出す */
+#loose-prs { display: inline-flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: var(--fs-s); color: var(--mute); }
+#loose-prs[hidden], #plans[hidden] { display: none; }
+#plans { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--fs-s); color: var(--mute); }
+#plans .plan { all: unset; cursor: pointer; color: var(--sub); text-decoration: underline; text-underline-offset: 3px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#plans .plan.live { color: var(--text); }
+#plans .plan.waits { color: var(--accent); display: inline-flex; gap: 4px; align-items: center; }
+#plans .plan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#loose-prs a { color: var(--sub); text-decoration: underline; text-underline-offset: 3px; }
 
-/* ---- 中心の 1 行 ---- */
+/* ---- hub の 1 行(項目の間は細い縦線) ---- */
+/* プロジェクトの概要: タブの下に説明とリンクを 1 帯で出し、その場で書き換える */
+#about { padding: 14px 16px; border-bottom: 1px solid var(--line); flex: none; }
+.btn.small { min-height: 28px; padding: 2px 10px; font-size: var(--fs-s); }
+#about[hidden], #about-view[hidden], #about-form[hidden] { display: none; }
+#about-view { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* 左の「概要」: 押すと書き直す。ボタンの枠は出さず、見出しの見た目にする */
+#about-edit { all: unset; cursor: pointer; font-size: var(--fs-s); font-weight: 600; color: var(--mute); padding: 2px 6px; margin-left: -6px; border-radius: 4px; flex: none; }
+#about-edit:hover { color: var(--text); background: var(--hover); }
+#about-edit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#about-text { margin: 0; color: var(--sub); white-space: pre-line; max-width: 80ch; overflow-wrap: anywhere; }
+#about-text a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+#about-text:empty { display: none; }
+#about-links { display: inline-flex; gap: 12px; flex-wrap: wrap; }
+#about-links a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+/* タブの右クリックのメニュー: タブの表示と、hub の開始・停止 */
+#tab-menu { position: fixed; z-index: 50; min-width: 200px; background: var(--panel); border: 1px solid var(--field-line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .35); padding: 4px; display: flex; flex-direction: column; }
+#tab-menu[hidden] { display: none; }
+#tab-menu button { all: unset; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: var(--fs-s); color: var(--text); display: flex; gap: 8px; align-items: center; }
+#tab-menu button:hover, #tab-menu button:focus-visible { background: var(--hover); }
+#tab-menu button[disabled] { color: var(--mute); cursor: default; background: none; }
+#tab-menu .mark { width: 1em; color: var(--accent); }
+#tab-menu .sep { height: 1px; background: var(--line); margin: 4px 0; }
+#tab-menu .head { padding: 6px 12px 2px; font-size: var(--fs-s); color: var(--mute); }
+#about-form { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
+#about-form textarea { background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); line-height: 1.5; resize: vertical; }
+#about-form .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#about-why.err { color: var(--err); }
 #hubline { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
 #hubline[hidden], #hub-start[hidden] { display: none; }
-#hub-open { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; text-align: left; min-width: 0; }
+#hub-open { display: inline-flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; text-align: left; min-width: 0; max-width: 100%; }
 #hub-open:hover { background: var(--hover); }
-#hub-open .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#hub-open .ses, #hub-open .ctx { font-size: var(--fs-s); white-space: nowrap; }
-#hub-open .ctx { color: var(--sub); }
+#hub-open:active { background: var(--active); }
+#hub-open .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#hub-open .ses, #hub-open .wt, #hub-open .slots, #hub-open .ctx { font-size: var(--fs-s); white-space: nowrap; border-left: 1px solid var(--line); padding-left: 12px; flex: none; }
+#hub-open .wt:empty, #hub-open .slots:empty, #hub-open .ctx:empty { display: none; }
+#hub-open .ctx, #hub-open .slots { color: var(--sub); }
+#hub-open .wt { font-weight: 600; color: var(--accent); }
 .ses.absent { color: var(--mute); } .ses.starting { color: var(--s-review); }
-.btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
-.btn:disabled, .btn.primary:disabled { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; opacity: 1; }
+#slots-box[hidden] { display: none; }
+#slots-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#slots-n { min-width: 2em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 同時に動かす子の数: 概要の帯の右端 */
+#slots-box { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+#slots-box[hidden] { display: none; }
+.vis-lab { font-size: var(--fs-s); color: var(--mute); }
 .why { font-size: var(--fs-s); color: var(--sub); }
 
 /* ---- 表 ---- */
 #scroller { flex: 1 1 auto; min-height: 0; overflow: auto; }
-table { width: 100%; border-collapse: collapse; }
-thead th { position: sticky; top: 0; z-index: 1; background: var(--bg); text-align: left; font-weight: 500; font-size: var(--fs-xs); color: var(--mute); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-tbody tr { border-bottom: 1px solid var(--line2); cursor: pointer; }
-tbody tr:hover { background: var(--hover); }
-tbody tr:focus-visible { outline-offset: -2px; }
-tbody tr.done { color: var(--sub); }
-tbody tr[aria-current="true"] { background: var(--sel-bg); }
-td { padding: 8px; vertical-align: middle; }
+#scroller table { width: 100%; border-collapse: collapse; }
+#scroller thead { position: sticky; top: 0; z-index: 1; }
+#scroller thead th { background: var(--bg); text-align: left; font-weight: 500; font-size: var(--fs-s); color: var(--mute); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#rows tr { border-bottom: 1px solid var(--line2); cursor: pointer; }
+#rows tr:hover { background: var(--hover); }
+/* いま手を付けている issue(子のセッションがいる行)は、淡い青で塗り、左端に青い帯を立てる */
+#rows tr.live { background: color-mix(in srgb, var(--s-review) 13%, transparent); }
+#rows tr.live > td:first-child { box-shadow: inset 3px 0 0 var(--s-review); }
+#rows tr.live:hover { background: color-mix(in srgb, var(--s-review) 19%, transparent); }
+#rows tr:active { background: var(--active); }
+#rows tr:focus-visible { outline-offset: -2px; }
+#rows tr.done { color: var(--sub); }
+#rows tr[aria-current="true"] { background: var(--sel-bg); }
+#rows td { padding: 8px; vertical-align: middle; }
+/* GitHub の親子: 子(sub-issue)は親の直後に、番号と題を字下げして、左に細い線を引く */
+#rows tr.kid .c-num { padding-left: 24px; }
+#rows tr.kid .c-title { padding-left: 24px; box-shadow: inset 2px 0 0 var(--line); }
+#rows tr.parent .t { font-weight: 600; }
+.tag.kids { margin-left: 8px; }
 td.c-num { width: 48px; color: var(--mute); }
-td.c-title { min-width: 200px; max-width: 360px; }
-td.c-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.c-latest { max-width: 320px; color: var(--sub); }
+td.c-title { min-width: 240px; max-width: 440px; }
+td.c-title .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.c-latest { max-width: 360px; color: var(--sub); }
 td.c-latest span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.c-ctx { width: 88px; }
 .stage { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.segs { display: inline-flex; gap: 3px; }
+.segs { display: inline-flex; gap: 4px; }
 .seg { width: 14px; height: 6px; border-radius: 2px; background: var(--seg-off); }
 .seg.on { background: var(--seg-done); }
 .seg.now { background: var(--seg-now); }
+.est { background: var(--line); color: var(--sub); }
 .warn { color: var(--err); display: inline-flex; }
-.turn { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 4px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.waits { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; }
+.wait { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); font-weight: 600; color: var(--accent); white-space: nowrap; min-height: 24px; }
+a.wait { text-decoration: underline; text-underline-offset: 3px; position: relative; }
+a.wait:hover { color: var(--text); }
+.links { display: inline-flex; gap: 12px; white-space: nowrap; }
+.links a { position: relative; }
+/* 押せる範囲だけを縦に広げる(見た目と行の高さは変えない) */
+a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4px; }
 .ses { white-space: nowrap; font-size: var(--fs-s); }
-.ses.running { color: var(--s-wait); } .ses.idle { color: var(--sub); } .ses.confirm { color: var(--s-done); }
-.links { display: inline-flex; gap: 10px; white-space: nowrap; }
-.age { color: var(--mute); font-size: var(--fs-xs); }
-#empty { padding: 32px 16px; color: var(--mute); text-align: center; }
+.ses.working { color: var(--s-review); } .ses.idle { color: var(--sub); } .ses.waiting { color: var(--accent); font-weight: 600; }
+.age { color: var(--mute); }
+#empty { padding: 40px 16px; color: var(--mute); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#empty[hidden], #empty-reset[hidden] { display: none; }
 
 /* ---- 重ねて開く枠 ---- */
 #scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; }
 #scrim[hidden], #sheet[hidden] { display: none; }
 #sheet { position: fixed; z-index: 30; inset: 56px 64px 32px 64px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
-.sh-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.sh-head h2 { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-head .meta { color: var(--sub); font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.btn { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-s); border-radius: 6px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--text); white-space: nowrap; }
+.sh-head { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.sh-head h2 { font-size: var(--fs-l); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-wrap: balance; min-width: 0; }
+#sh-proj { color: var(--mute); font-size: var(--fs-l); white-space: nowrap; flex: none; margin-right: -8px; }
+.sh-head h2 .tag { margin-right: 8px; }
+/* 項目名と値の組(grill-visual の .pairs) */
+.pairs { display: flex; gap: 16px; margin: 0; border-left: 1px solid var(--line); padding-left: 16px; font-size: var(--fs-s); white-space: nowrap; min-width: 0; }
+.pairs:empty { display: none; }
+.pairs div { display: flex; gap: 4px; min-width: 0; }
+.pairs div + div { border-left: 1px solid var(--line); padding-left: 16px; }
+.pairs dt { color: var(--mute); }
+.pairs dd { margin: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.pairs dd .age { margin-left: 4px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-s); border-radius: 6px; padding: 4px 12px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--text); white-space: nowrap; }
 .btn:hover:not(:disabled) { background: var(--hover); }
+.btn:active:not(:disabled) { background: var(--active); }
 .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-.btn.primary:hover:not(:disabled) { background: var(--accent); opacity: 0.9; }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.primary:active:not(:disabled) { background: var(--accent-press); border-color: var(--accent-press); }
+.btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
+.btn:disabled, .btn.primary:disabled { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; }
+#sh-sid { font-family: var(--mono); font-size: 11px; color: var(--mute); user-select: all; }
+#sh-sid:empty { display: none; }
+#compact { margin-left: auto; }
+#compact[hidden] { display: none; }
 #close { margin-left: auto; }
-.sh-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--right-min), 340px); }
-.sh-left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-.sh-right { display: flex; flex-direction: column; min-height: 0; min-width: var(--right-min); overflow: auto; padding: 12px 16px; gap: 16px; }
-.lab { font-size: var(--fs-xs); font-weight: 600; color: var(--sub); margin-bottom: 6px; }
-#focus { flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; }
+#compact:not([hidden]) + #close { margin-left: 0; }
+/* 右の欄(報告の履歴・成果物)は、見出しの右の山形で閉じる。閉じても細い帯が残り、山形で開け直せる */
+.side-body { display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; min-height: 0; }
+/* 報告の履歴は古い順(新しいものが下)。枠に収まらなければ履歴の中だけでスクロールし、成果物は下に残す */
+#history-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+#history li > span { min-width: 0; overflow-wrap: anywhere; }  /* 長い URL も折り返し、横にはみ出さない */
+.side-body > section:not(#history-scroll) { flex: none; max-height: 40%; overflow-y: auto; }
+.side-head .lab { margin-bottom: 0; }
+#sheet.side-closed #side-toggle .ic { transform: rotate(180deg); }
+#sheet.side-closed .sh-body { grid-template-columns: minmax(0, 1fr) 48px; }
+#sheet.side-closed .sh-right { min-width: 0; padding: 12px 8px; }
+#sheet.side-closed .side-body, #sheet.side-closed .side-head .lab { display: none; }
+.sh-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--right-min), 440px); }
+/* 左の列は 1 つのスクロール。今見るものがページ(iframe)のときだけ、iframe が残りの高さを取る */
+.sh-left { display: flex; flex-direction: column; min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
+.sh-left > * { flex: none; }
+.sh-right { display: flex; flex-direction: column; min-height: 0; min-width: var(--right-min); overflow: hidden; padding: 12px 16px; gap: 16px; }
+.lab { font-size: var(--fs-s); font-weight: 600; color: var(--sub); margin-bottom: 8px; }
+#focus { display: flex; flex-direction: column; }
+#focus[hidden] { display: none; }
+/* 今見るものは、下の欄が使わない高さを全部取る。下の欄は見出しの右の山形で閉じられ、閉じたぶんだけ広がる */
+.sh-left.has-page > #focus { flex: 1 1 auto; min-height: 320px; }
 #frame { flex: 1 1 auto; width: 100%; border: 0; background: var(--bg); }
 #frame[hidden], #focus-text[hidden] { display: none; }
-#focus-text { flex: 1 1 auto; overflow: auto; padding: 16px; }
-#focus-text h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
-#focus-text pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; color: var(--text); background: var(--input); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
-#focus-text p { color: var(--sub); margin-bottom: 8px; }
-#mismatch { margin: 0 16px; padding: 8px 12px; border: 1px solid var(--err); border-radius: 6px; color: var(--err); font-size: var(--fs-s); }
-#mismatch[hidden] { display: none; }
+#focus-text { padding: 16px; }
+#focus-text > p { color: var(--sub); }
+.draft-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#focus-text h3 { font-size: var(--fs-l); font-weight: 600; line-height: 1.4; margin: 8px 0 16px; text-wrap: balance; }
 .cmd { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 .cmd .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
-#msg { flex: 1 1 240px; min-height: 40px; max-height: 160px; resize: vertical; background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); }
-#msg:focus { border-color: var(--accent); }
-#msg::placeholder { color: var(--mute); }
+/* 入力欄は 1 行(40px)から始めて伸びる。隣のボタンと同じ高さ */
+#msg, .ask textarea { min-height: 40px; max-height: 160px; resize: none; field-sizing: content; background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); line-height: 1.5; }
+#msg { flex: 1 1 240px; }
+#msg::placeholder, .ask textarea::placeholder { color: var(--mute); }
 #result { font-size: var(--fs-s); color: var(--sub); min-height: 1.5em; }
 .start-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
-.start-box[hidden], #confirm[hidden], #start-out[hidden], #attach[hidden] { display: none; }
+.start-box[hidden], #attach[hidden], .cmd[hidden], #send-row[hidden], #send-lab[hidden] { display: none; }
 .start-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#slug { min-height: 40px; width: 16em; max-width: 100%; background: var(--input); border: 1px solid var(--field-line); border-radius: 6px; padding: 8px 12px; color: var(--text); font-family: var(--mono); }
-#slug:focus { border-color: var(--accent); }
-.kinds { display: inline-flex; gap: 12px; font-size: var(--fs-s); }
-.kinds label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; }
-#confirm { border: 1px solid var(--accent); border-radius: 8px; padding: 12px; background: var(--sel-bg); display: flex; flex-direction: column; gap: 8px; }
-#start-out { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; background: var(--input); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; max-height: 180px; overflow: auto; }
-#start-out.err { border-color: var(--err); color: var(--err); }
-#attach code { font-family: var(--mono); font-size: 12.5px; background: var(--input); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; user-select: all; }
-#result.err { color: var(--err); }
+#attach code { font-family: var(--mono); font-size: var(--fs-s); background: var(--input); border-radius: 4px; padding: 2px 8px; user-select: all; }
+#result.err, #slots-why.err { color: var(--err); }
+#asks-box { border-top: 1px solid var(--line); padding: 12px 16px 4px; display: flex; flex-direction: column; }
+#asks-box[hidden] { display: none; }
+#asks-box .lab { margin-bottom: 0; }
+/* 確認は箱にせず、細い線で区切って並べる */
+.ask { padding: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.ask + .ask { border-top: 1px solid var(--line2); }
+.ask .q { font-weight: 600; }
+.ask .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask .opt[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--accent); }
+.ask .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ask .msg { font-size: var(--fs-s); color: var(--sub); }
+.ask .msg.err { color: var(--err); }
+/* セッションの発言: 最新を Markdown で描き、前のものは畳んでおく。画面から送った指示は「送った」の札で並べる */
+#talk-box { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+#talk-box[hidden], #talk-old[hidden], #outbox[hidden] { display: none; }
+#talk-box .lab { margin-bottom: 0; }
+.new-talk { color: var(--s-review); }
+.new-talk[hidden] { display: none; }
+/* セッションが動いている(Working)間は、発言の欄のいちばん下に回るしるしと Writing... を出す */
+#talk-working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--s-review); }
+#talk-working[hidden] { display: none; }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--s-review); flex: none; }
+.to-opt[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--accent); }
+.sh-left.chat > #talk-box { flex: 1 1 auto; }
+.sh-left.chat #talk-old > summary { display: none; }
+.fold-head { display: flex; align-items: center; gap: 8px; }
+.fold-head .lab { flex: 1 1 auto; }
+.fold-btn { min-height: 28px; padding: 2px 8px; }
+.fold-btn .ic { margin: 0; }
+.folded .fold-btn .ic { transform: rotate(180deg); }
+.folded > :not(.fold-head):not(#talk-working) { display: none !important; }
+#asks-box.folded { padding-bottom: 12px; }
+#talk-old summary { cursor: pointer; font-size: var(--fs-s); color: var(--sub); }
+#talk-list { list-style: none; padding: 8px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.talk-item { display: flex; flex-direction: column; gap: 4px; }
+.talk-item + .talk-item { border-top: 1px solid var(--line2); padding-top: 12px; }
+.talk-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--mute); }
+/* 自分が送った指示は色つきの面にして、セッションの返事と見分ける */
+.talk-item.you { background: color-mix(in srgb, var(--accent) 12%, transparent); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 12px; }
+.talk-item.you + .talk-item, .talk-item + .talk-item.you { border-top: none; }
+.talk-item.you .talk-head .tag { color: var(--accent); }
+#outbox { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-s); color: var(--sub); }
+#outbox li.retry, #outbox li.gave_up { color: var(--err); }
+td.c-latest span.said { color: var(--mute); }
+.ci { font-size: var(--fs-s); margin-left: 4px; text-decoration: none; }
+.ci.passed { color: var(--done); }
+.ci.failed { color: var(--err); }
+.ci.running { color: var(--sub); }
 #history, #artifacts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-s); }
 #history li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 #history time { color: var(--mute); }
 #history li.none { display: block; }
-#artifacts li .st { color: var(--mute); font-size: var(--fs-xs); }
+/* 送った指示(自分)と、その返事(セッション)を色で見分ける */
+#history li.sent { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 var(--accent); border-radius: 4px; padding: 2px 6px 2px 0; }
+#history li.reply { background: color-mix(in srgb, var(--s-review) 10%, transparent); box-shadow: inset 3px 0 var(--s-review); border-radius: 4px; padding: 2px 6px 2px 0; }
+#history li.sent time, #history li.reply time { padding-left: 8px; }
+#artifacts li .st { color: var(--mute); }
 #artifacts li .items { display: flex; flex-direction: column; gap: 2px; }
-.artifact { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--s-review); }
-.artifact:hover { text-decoration: underline; }
+.artifact { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--text); text-decoration: underline; text-decoration-color: var(--mute); text-underline-offset: 3px; }
+.artifact:hover { text-decoration-color: var(--text); }
 .none { color: var(--mute); font-size: var(--fs-s); }
 
-/* ---- スマホ幅: 番号・題・段階・自分の番 だけ、枠は画面いっぱい ---- */
+/* ---- PR 案・issue 案の本文(Markdown を描いたもの)。等幅はコードだけ ---- */
+.md { max-width: 75ch; line-height: 1.6; color: var(--text); overflow-wrap: break-word; }
+.md > * + * { margin-top: 8px; }
+.md h4, .md h5, .md h6 { font-size: var(--fs); font-weight: 600; line-height: 1.4; }
+.md > h4:not(:first-child), .md > h5:not(:first-child), .md > h6:not(:first-child) { margin-top: 20px; }
+.md h6 { color: var(--sub); }
+.md ul, .md ol { padding-left: 24px; }
+.md li + li, .md li > ul, .md li > ol { margin-top: 4px; }
+.md li.task { list-style: none; margin-left: -20px; display: flex; gap: 8px; align-items: baseline; }
+.md li.task .ic { align-self: center; color: var(--mute); }
+.md li.task.checked .ic { color: var(--done); }
+.md strong { font-weight: 600; }
+.md code { font-family: var(--mono); font-size: var(--fs-s); background: var(--input); border-radius: 4px; padding: 0 4px; }
+.md pre { background: var(--input); border-radius: 6px; padding: 12px 16px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; white-space: pre; }
+.md .tbl { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: var(--fs-s); }
+.md th, .md td { text-align: left; padding: 4px 16px 4px 0; border-bottom: 1px solid var(--line2); vertical-align: top; }
+.md th { color: var(--sub); font-weight: 600; border-bottom-color: var(--line); }
+
+/* ---- スマホ幅: 番号・題(返事待ちのリンクつき)・段階 だけ、枠は画面いっぱい ---- */
 @media (max-width: 760px) {
   .c-ses, .c-ctx, .c-latest, .c-links { display: none; }
-  table { table-layout: fixed; }
-  th.c-num { width: 36px; } th.c-stage { width: 92px; } th.c-turn { width: 112px; }
-  td { padding: 8px 6px; }
+  #scroller table { table-layout: fixed; }
+  th.c-num { width: 40px; } th.c-stage { width: 104px; }
+  #rows td { padding: 8px 4px; }
   td.c-title { min-width: 0; max-width: none; }
-  td.c-title span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  td.c-title .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .wait { white-space: normal; }
   .seg { width: 8px; }
+  .segs { gap: 2px; }
   .stage { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .stage .name { font-size: var(--fs-xs); color: var(--sub); }
-  .turn { max-width: 100%; white-space: normal; line-height: 1.4; padding: 2px 6px; }
-  .sh-head { flex-wrap: wrap; row-gap: 2px; }
+  .stage .name { font-size: var(--fs-s); color: var(--sub); }
+  .sh-head { flex-wrap: wrap; row-gap: 4px; }
   .sh-head h2 { white-space: normal; flex: 1 1 calc(100% - 110px); }
-  .sh-head .meta { order: 3; flex: 1 1 100%; white-space: normal; }
-  #band { gap: 12px; flex-wrap: wrap; padding: 6px 16px; }
-  #others, #updated { display: none; }
+  #sh-proj { flex: 1 1 100%; font-size: var(--fs-s); margin-right: 0; }
+  .sh-head .pairs { order: 3; flex: 1 1 100%; flex-wrap: wrap; row-gap: 4px; border-left: 0; padding-left: 0; }
+  #band { gap: 4px 16px; flex-wrap: wrap; padding: 8px 16px; }
+  #band #m7 { border-left: 0; padding-left: 0; }
+  #others, #updated:not(.err) { display: none; }
+  #hub-open { flex-wrap: wrap; row-gap: 4px; }
+  #hub-open .who { flex: 1 1 calc(100% - 32px); }
+  #hub-open .ses { border-left: 0; padding-left: 0; }
+  #hub-open .ctx { display: none; }
   #sheet { inset: 0; border-radius: 0; border: 0; }
-  .sh-body { grid-template-columns: minmax(0, 1fr); overflow: auto; }
-  .sh-left { border-right: 0; min-height: 70dvh; }
+  .sh-body { display: block; overflow: auto; }
+  .sh-left { border-right: 0; overflow: visible; }
+  .sh-left.has-page > #focus { min-height: 70dvh; }
   .sh-right { overflow: visible; border-top: 1px solid var(--line); min-width: 0; }
+  #history-scroll { max-height: 60vh; }
+  /* スマホ: 上を詰め、枠の見出しと送る欄を画面に留める */
+  #band b { font-size: var(--fs-m, 15px); }
+  .meter .bar { width: 48px; }
+  #about { padding: 10px 16px; }
+  #about-view { gap: 4px 12px; }
+  #about-text { font-size: var(--fs-s); }
+  #slots-box { margin-left: 0; }
+  #bar2 { gap: 8px; }
+  .stage .est { display: none; }  /* 推定の札は場所を取るので、スマホでは出さない */
+  .sh-head { position: sticky; top: 0; z-index: 3; background: var(--panel); padding: 8px 12px; gap: 4px 8px; }
+  .sh-head h2 { font-size: var(--fs-m, 15px); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: 1 1 calc(100% - 96px); }
+  #sh-proj { display: none; }
+  .sh-head .pairs { font-size: var(--fs-s); flex: 1 1 0; min-width: 0; }
+  #compact, #close { min-height: 32px; padding: 0 10px; }
+  #close { order: 2; }
+  #compact { order: 4; margin-left: 0; }
+  #sh-sid, #side-toggle { display: none; }
+  #msg { font-size: 16px; }  /* 16px 未満だと iPhone が入力のたびに拡大する */
 }
 @media (prefers-reduced-motion: no-preference) {
   .meter .fill { transition: transform 0.3s ease-out; }
   #sheet:not([hidden]) { animation: rise 0.16s ease-out; }
+  .spin { animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -199,43 +417,64 @@ td.c-ctx { width: 88px; }
 </style>
 </head>
 <body>
-<header id="band" aria-label="利用枠とほかのセッション">
+<header id="band" aria-label="Usage and other sessions">
   <b>dev-flow</b>
-  <span class="meter" id="m5"><span>5 時間枠</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
-  <span class="meter" id="m7"><span>週</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
+  <span class="meter" id="m5"><span>5h</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
+  <span class="meter" id="m7"><span>Week</span><span class="bar"><span class="fill"></span></span><span class="pct num"></span><span class="when"></span></span>
   <span id="limits-none" hidden>利用枠: 未取得</span>
-  <span id="others" hidden><span class="count"></span><span class="top"></span><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list" hidden></button></span>
-  <ul id="others-list" aria-label="ほかのセッションの一覧" hidden></ul>
-  <span class="right"><span class="lead">自分の番 <span class="badge num" id="turn-total">0</span></span><span id="updated" class="num" aria-live="polite"></span></span>
+  <span id="others" hidden><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list" title="表に出ていない、動いているセッションの一覧"><span class="count num"></span> other sessions</button></span>
+  <ul id="others-list" aria-label="Other sessions" hidden></ul>
+  <span class="right"><span id="updated" class="num"></span></span>
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
+<div id="tab-menu" role="menu" hidden></div>
+<section id="about" aria-label="プロジェクトの概要" hidden>
+  <div id="about-view"><button type="button" id="about-edit" title="押すと概要を書き直せる">概要</button><p id="about-text"></p><span id="about-links"></span>
+    <span id="slots-box" role="group" aria-labelledby="slots-lab" hidden>
+      <span class="vis-lab" id="slots-lab">同時に動かす子の数</span>
+      <button type="button" class="btn small" id="slots-dec" aria-label="1 減らす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg></button>
+      <output id="slots-n" aria-live="polite"></output>
+      <button type="button" class="btn small" id="slots-inc" aria-label="1 増やす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></button>
+      <span class="why" id="slots-why" aria-live="polite"></span>
+    </span></div>
+  <form id="about-form" hidden>
+    <label class="sr-only" for="about-in">プロジェクトの概要</label>
+    <textarea id="about-in" rows="3" maxlength="1000" placeholder="例: 動画を AI と編集するツール。開発中 http://localhost:5390/"></textarea>
+    <div class="row"><button type="submit" class="btn primary">保存</button><button type="button" class="btn" id="about-cancel">やめる</button><span class="why" id="about-why" aria-live="polite"></span></div>
+  </form>
+</section>
 <div id="hubline" hidden>
-  <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="ctx num"></span></button>
-  <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>中心を始める</span></button>
+  <button type="button" id="hub-open"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v6" /><path d="M12 15v6" /><path d="m4.2 7.5 5.2 3" /><path d="m14.6 13.5 5.2 3" /><path d="m4.2 16.5 5.2-3" /><path d="m14.6 10.5 5.2-3" /></svg><span class="who"></span><span class="ses"></span><span class="wt"></span><span class="slots num"></span><span class="ctx num"></span></button>
+  <button type="button" class="btn primary big" id="hub-start" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>hub を始める</span></button>
   <span class="why" id="hub-why"></span>
 </div>
 <div id="bar2">
-  <button type="button" class="chip" data-status="active" aria-pressed="true">進行中 <span class="num" data-count="active">0</span></button>
-  <button type="button" class="chip" data-status="todo" aria-pressed="true">未着手 <span class="num" data-count="todo">0</span></button>
-  <button type="button" class="chip" data-status="done" aria-pressed="true">完了 <span class="num" data-count="done">0</span></button>
+  <button type="button" class="chip" data-status="active" aria-pressed="true">進行中 <span class="tag" data-count="active">0</span></button>
+  <button type="button" class="chip" data-status="todo" aria-pressed="true">未着手 <span class="tag" data-count="todo">0</span></button>
+  <button type="button" class="chip" data-status="done" aria-pressed="true">完了 <span class="tag" data-count="done">0</span></button>
+  <span id="plans" hidden></span>
+  <span id="loose-prs" hidden></span>
   <span class="note" id="notes"></span>
 </div>
 <main id="scroller">
   <table>
     <thead><tr>
-      <th class="c-num">#</th><th class="c-title">題</th><th class="c-stage">段階</th><th class="c-turn">自分の番</th>
+      <th class="c-num">#</th><th class="c-title">題</th><th class="c-stage">段階</th>
       <th class="c-ses">セッション</th><th class="c-ctx">コンテキスト</th><th class="c-latest">最新の報告</th><th class="c-links">リンク</th>
     </tr></thead>
     <tbody id="rows"></tbody>
   </table>
-  <p id="empty" hidden>このタブには行がありません。</p>
+  <div id="empty"><p id="empty-text">読み込み中</p><button type="button" class="btn" id="empty-reset" hidden>絞り込みを戻す</button></div>
 </main>
 
 <div id="scrim" hidden></div>
 <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title" hidden>
   <div class="sh-head">
+    <span id="sh-proj"></span>
     <h2 id="sh-title"></h2>
-    <span class="meta" id="sh-meta"></span>
+    <dl class="pairs" id="sh-meta"></dl>
+    <span id="sh-sid" class="num" title="セッション ID(押すと選択されるので、コピーできる)"></span>
+    <button type="button" class="btn" id="compact" hidden title="セッションの会話を縮める(/compact)。作業中なら、手が空いてから打つ">Compact</button>
     <button type="button" class="btn" id="close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>閉じる</button>
   </div>
   <div class="sh-body">
@@ -244,47 +483,32 @@ td.c-ctx { width: 88px; }
         <iframe id="frame" title="今見るもの" hidden></iframe>
         <div id="focus-text"></div>
       </div>
-      <p id="mismatch" role="note" hidden></p>
-      <div class="cmd">
-        <label class="lab" for="msg">この題材のセッションに送る</label>
-        <div class="row">
-          <textarea id="msg" rows="2" placeholder="例: テストを先に直してから push して"></textarea>
-          <button type="button" class="btn" id="send"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>送る</button>
+      <section id="asks-box" aria-labelledby="h-asks" hidden><h3 class="lab" id="h-asks">確認に答える</h3><div id="asks"></div></section>
+      <section id="talk-box" aria-labelledby="h-talk" hidden>
+        <h3 class="lab" id="h-talk">セッションの発言</h3>
+        <details id="talk-old" hidden><summary></summary><ol id="talk-list"></ol></details>
+        <div id="talk-last"></div>
+        <p id="talk-working" role="status" hidden><span class="spin" aria-hidden="true"></span>Writing...</p>
+      </section>
+      <div class="cmd" id="cmd">
+        <label class="sr-only" for="msg" id="send-lab">この題材のセッションに送る</label>
+        <div class="row" id="send-row">
+          <textarea id="msg" rows="1" placeholder="例: テストを先に直してから push して"></textarea>
+          <button type="button" class="btn big" id="send"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>送る</button>
         </div>
         <div class="row" id="draft-actions"></div>
         <p id="result" aria-live="polite"></p>
-      </div>
-      <div class="start-box" id="attach" hidden>
-        <span class="lab">中心の窓を開く</span>
-        <span><code id="attach-cmd"></code> の窓 <code id="attach-win"></code></span>
-      </div>
-      <div class="start-box" id="child-box" hidden>
-        <span class="lab">子を始める</span>
-        <div class="row">
-          <label for="slug" class="why">slug(英数字とハイフン)</label>
-          <input id="slug" type="text" inputmode="latin" autocomplete="off" spellcheck="false" placeholder="例: column-width">
-          <span class="kinds" role="radiogroup" aria-label="種類">
-            <label><input type="radio" name="kind" value="feat" checked>機能</label>
-            <label><input type="radio" name="kind" value="fix">修正</label>
-          </span>
-        </div>
-        <div class="row">
-          <button type="button" class="btn big" id="child-start"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z" /></svg><span>子を始める</span></button>
-          <span class="why" id="child-why"></span>
-        </div>
-        <div id="confirm" role="alertdialog" aria-labelledby="confirm-text" hidden>
-          <p id="confirm-text"></p>
-          <div class="row">
-            <button type="button" class="btn primary big" id="confirm-yes"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg><span>始める</span></button>
-            <button type="button" class="btn big" id="confirm-no"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg><span>やめる</span></button>
-          </div>
-        </div>
-        <pre id="start-out" aria-live="polite" hidden></pre>
+        <ul id="outbox" aria-label="送ったものの様子" hidden></ul>
       </div>
     </div>
-    <div class="sh-right">
-      <section aria-labelledby="h-history"><h3 class="lab" id="h-history">報告の履歴(新しい順)</h3><ol id="history"></ol></section>
-      <section aria-labelledby="h-art"><h3 class="lab" id="h-art">成果物</h3><ul id="artifacts"></ul></section>
+    <div class="sh-right" id="sh-right">
+      <div class="fold-head side-head"><h3 class="lab" id="h-history">報告の履歴</h3>
+        <button type="button" class="btn fold-btn" id="side-toggle" aria-controls="side-body" aria-expanded="true" aria-label="履歴を隠す" title="履歴を隠す"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
+      </div>
+      <div class="side-body" id="side-body">
+        <section aria-labelledby="h-history" id="history-scroll"><ol id="history"></ol></section>
+        <section aria-labelledby="h-art"><h3 class="lab" id="h-art">成果物</h3><ul id="artifacts"></ul></section>
+      </div>
     </div>
   </div>
 </section>
@@ -297,9 +521,14 @@ td.c-ctx { width: 88px; }
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />',
     bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />',
     check: '<path d="M20 6 9 17l-5-5" />',
+    merge: '<circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M6 21V9a9 9 0 0 0 9 9" />',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" />',
     pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" />',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />',
+    pause: '<rect x="14" y="3" width="5" height="18" rx="1" /><rect x="5" y="3" width="5" height="18" rx="1" />',
+    square: '<rect width="18" height="18" x="3" y="3" rx="2" />',
+    squareCheck: '<rect width="18" height="18" x="3" y="3" rx="2" /><path d="m9 12 2 2 4-4" />',
     activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />',
-    pause: '<circle cx="12" cy="12" r="10" /><line x1="10" x2="10" y1="15" y2="9" /><line x1="14" x2="14" y1="15" y2="9" />'
   };
   var $ = function (id) { return document.getElementById(id); };
   var board = null, currentTab = null, openId = null, scrolledTab = null, frameUrl = "", busy = false;
@@ -319,13 +548,131 @@ td.c-ctx { width: 88px; }
     if (text != null) e.textContent = text;
     return e;
   }
+  // 相対時刻は短い英語の略記(Waiting 9m と同じ書き方)
+  function ago(min) {
+    if (min == null) return "";
+    if (min < 60) return min + "m ago";
+    if (min < 1440) return Math.floor(min / 60) + "h ago";
+    return Math.floor(min / 1440) + "d ago";
+  }
+
+  // ---------------------------------------------------------------- Markdown(PR 案・issue 案の本文、確認の文)
+  // 本文は子が書いた信頼できない入力。innerHTML は使わず、要素を組んで textContent で入れる。リンクにするのは https:// だけ
+  // 各部分の長さに上限を付ける(長い 1 行で、探す時間が 2 乗に伸びないように)
+  // 4 つ目は文の中にそのまま書いた URL(http / https)。末尾の句読点や閉じかっこは URL に含めない
+  var MD_INLINE = "`([^`\\n]{1,500})`|\\*\\*([^*\\n]{1,500})\\*\\*|\\[([^\\]\\n]{1,200})\\]\\(([^)\\s]{1,500})\\)|(https?://[^\\s<>`\"'）」』、。]{1,500}[^\\s<>`\"'）」』、。.,;:!?)\\]])";
+  var WEB_URL = /^https?:\/\/[^\s]+$/;
+  function urlLink(text, url) {
+    var a = el("a", "", text); a.href = url; a.title = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }
+  function mdInline(parent, text) {
+    text = text == null ? "" : String(text);
+    var re = new RegExp(MD_INLINE, "g"), last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      if (m[1] != null) {  // `URL` だけのコードは、押せるリンクにする(見た目はコードのまま)
+        var code = el("code", "", m[1]);
+        if (WEB_URL.test(m[1])) { var ca = urlLink("", m[1]); ca.appendChild(code); parent.appendChild(ca); }
+        else parent.appendChild(code);
+      }
+      else if (m[5] != null) parent.appendChild(urlLink(m[5], m[5]));
+      else if (m[2] != null) { var b = el("strong"); mdInline(b, m[2]); parent.appendChild(b); }
+      else if (WEB_URL.test(m[4])) parent.appendChild(urlLink(m[3], m[4]));
+      else parent.appendChild(document.createTextNode(m[0]));  // http / https 以外のリンクは文字のまま
+      last = re.lastIndex;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+  var MD_LIST = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  function mdTableSep(line) { return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line); }
+  function mdCells(line) { return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (c) { return c.trim(); }); }
+  // 箇条書き・番号つき・チェックボックス。入れ子は 1 段まで
+  function mdList(root, lines, i) {
+    var stack = [];
+    while (i < lines.length) {
+      var m = MD_LIST.exec(lines[i]);
+      if (!m) break;
+      var indent = m[1].replace(/\t/g, "  ").length, ordered = /\d/.test(m[2]);
+      var level = stack.length && indent > stack[0].indent ? 1 : 0;
+      if (level === 0) {
+        if (!stack.length || stack[0].ordered !== ordered) {
+          var l0 = el(ordered ? "ol" : "ul"); root.appendChild(l0);
+          stack = [{ list: l0, indent: indent, ordered: ordered }];
+        } else stack.length = 1;
+      } else if (stack.length < 2 || stack[1].ordered !== ordered) {
+        var l1 = el(ordered ? "ol" : "ul"); stack[0].list.lastElementChild.appendChild(l1);
+        stack[1] = { list: l1, indent: indent, ordered: ordered };
+      }
+      var li = el("li"), t = /^\[([ xX])\]\s+(.*)$/.exec(m[3]);
+      if (t) {
+        var checked = t[1] !== " ";
+        li.className = "task" + (checked ? " checked" : "");
+        li.appendChild(icon(checked ? "squareCheck" : "square"));
+        var sp = el("span"); sp.appendChild(el("span", "sr", checked ? "済み: " : "未: ")); mdInline(sp, t[2]); li.appendChild(sp);
+      } else mdInline(li, m[3]);
+      stack[level].list.appendChild(li);
+      i++;
+    }
+    return i;
+  }
+  function renderMarkdown(text) {
+    var root = el("div", "md");
+    var lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+    var i = 0, para = null;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^\s*```[^`]*$/.test(line)) {  // コードブロック(閉じが無ければ最後まで)
+        para = null;
+        var code = []; i++;
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { code.push(lines[i]); i++; }
+        i++;
+        var pre = el("pre"); pre.appendChild(el("code", "", code.join("\n"))); root.appendChild(pre);
+        continue;
+      }
+      if (!line.trim()) { para = null; i++; continue; }
+      var h = /^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line);
+      if (h) {  // 本文の見出しは枠の見出し(h2)と題(h3)より下の段にする
+        para = null;
+        var hd = el(h[1].length <= 2 ? "h4" : h[1].length === 3 ? "h5" : "h6"); mdInline(hd, h[2]); root.appendChild(hd);
+        i++; continue;
+      }
+      if (line.indexOf("|") >= 0 && i + 1 < lines.length && mdTableSep(lines[i + 1])
+          && mdCells(lines[i + 1]).length === mdCells(line).length) {  // 見出しと区切りの列数がそろうときだけ表
+        para = null;
+        var head = mdCells(line), wrap = el("div", "tbl"), table = el("table"), thead = el("thead"), htr = el("tr"), tbody = el("tbody");
+        head.forEach(function (c) { var th = el("th"); mdInline(th, c); htr.appendChild(th); });
+        thead.appendChild(htr); table.appendChild(thead); table.appendChild(tbody);
+        i += 2;
+        while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") >= 0) {
+          var cs = mdCells(lines[i]), tr = el("tr");
+          if (cs.length > head.length) cs = cs.slice(0, head.length - 1).concat(cs.slice(head.length - 1).join(" | "));  // 多い列は最後のセルにまとめる
+          head.forEach(function (_, k) { var td = el("td"); mdInline(td, cs[k] || ""); tr.appendChild(td); });
+          tbody.appendChild(tr); i++;
+        }
+        wrap.appendChild(table); root.appendChild(wrap);
+        continue;
+      }
+      if (MD_LIST.test(line)) { para = null; i = mdList(root, lines, i); continue; }
+      if (!para) { para = el("p"); root.appendChild(para); } else para.appendChild(el("br"));
+      mdInline(para, line.trim());
+      i++;
+    }
+    return root;
+  }
+
   function safeUrl(u) { return typeof u === "string" && /^(https?:\/\/|\/(?![\/\\]))/.test(u) ? u : null; }
+  var CI_WORDS = { passed: "CI 通過", failed: "CI 失敗", running: "CI 実行中" };
   function link(item) {
     var url = safeUrl(item.url);
     var a = el("a", "", item.label);
     if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
     a.addEventListener("click", function (e) { e.stopPropagation(); });
-    return a;
+    if (!CI_WORDS[item.ci]) return a;
+    var wrap = el("span", "lead");  // PR の隣に CI の状態(色だけに頼らず語で)
+    wrap.appendChild(a);
+    wrap.appendChild(el("span", "ci " + item.ci, CI_WORDS[item.ci]));
+    return wrap;
   }
   function tabKey(t) { return t.project === null ? "" : t.project; }
   function tabOf(key) { return (board.tabs || []).filter(function (t) { return tabKey(t) === key; })[0] || null; }
@@ -343,27 +690,23 @@ td.c-ctx { width: 88px; }
     var m = $(id);
     m.querySelector(".fill").style.transform = "scaleX(" + (part ? Math.min(part.pct, 100) / 100 : 0) + ")";
     m.querySelector(".pct").textContent = part ? part.pct + "%" : "未取得";
-    m.querySelector(".when").textContent = part && part.resets_text ? part.resets_text + " に戻る" : "";
+    var when = m.querySelector(".when");
+    when.textContent = part && part.resets_text ? resetsLabel(part) : "";
+    m.title = part && part.resets_text ? "resets " + part.resets_text : "";
   }
-  function sessionText(s) { return s.name + " " + s.context.pct + "%(" + s.context.age_min + " 分前)"; }
   function renderOthers() {
     var o = board.other_sessions;  // 出すかどうか・並び・まとめ方は /api/board が決める
     $("others").hidden = !o;
     if (!o) { closeOthers(); return; }
-    $("others").querySelector(".count").textContent = "ほかのセッション " + o.count;
-    $("others").querySelector(".top").textContent = o.top.map(sessionText).join("、");
-    var more = $("others-more");
-    more.hidden = !o.rest_label;
-    more.textContent = o.rest_label || "";
+    $("others").querySelector(".count").textContent = String(o.count);  // 名前の並びは「一覧」の中だけに出す
     var list = $("others-list");
     list.textContent = "";
     o.top.concat(o.rest).forEach(function (s) {
       var li = el("li");
       li.appendChild(el("span", "", s.name + (s.project ? "(" + s.project + ")" : "")));
-      li.appendChild(el("span", "num", s.context.pct + "%  " + s.context.age_min + " 分前"));
+      li.appendChild(el("span", "num", s.context.pct + "%  " + ago(s.context.age_min)));
       list.appendChild(li);
     });
-    if (!o.rest_label) closeOthers();
   }
   function openOthers() {
     var r = $("others-more").getBoundingClientRect();
@@ -378,24 +721,79 @@ td.c-ctx { width: 88px; }
     $("m5").hidden = !lim; $("m7").hidden = !lim; $("limits-none").hidden = !!lim;
     if (lim) { meter("m5", lim.five_hour); meter("m7", lim.seven_day); }
     renderOthers();
-    var total = $("turn-total");
-    total.textContent = String(board.my_turn || 0);
-    total.classList.toggle("zero", !board.my_turn);
   }
 
   // ---------------------------------------------------------------- タブ
+  // タブはすべて出す。右クリックのメニューで Hide にしたものだけ「ほか n」に畳む
+  var showQuietTabs = false;
+  try { showQuietTabs = localStorage.getItem("board.quietTabs") === "1"; } catch (e) { showQuietTabs = false; }
+  // ドラッグで並べ替え: 落とした位置に入れ、並び全体を保存する(どの端末でも同じ順)
+  var draggingTab = null;
+  function dragTab(b, t) {
+    b.draggable = true;
+    b.addEventListener("dragstart", function (e) { draggingTab = t.project; b.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t.project); });
+    b.addEventListener("dragend", function () { draggingTab = null; b.classList.remove("dragging"); clearDrop(); });
+    b.addEventListener("dragover", function (e) {
+      if (!draggingTab || draggingTab === t.project) return;
+      e.preventDefault();
+      var r = b.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+      clearDrop(); b.classList.add(after ? "drop-after" : "drop-before");
+    });
+    b.addEventListener("dragleave", function () { b.classList.remove("drop-before", "drop-after"); });
+    b.addEventListener("drop", function (e) {
+      e.preventDefault();
+      var after = b.classList.contains("drop-after"), moving = draggingTab;
+      clearDrop();
+      if (!moving || moving === t.project) return;
+      var names = (board.tabs || []).map(function (x) { return x.project; }).filter(function (x) { return x && x !== moving; });
+      names.splice(names.indexOf(t.project) + (after ? 1 : 0), 0, moving);
+      var byName = {}; (board.tabs || []).forEach(function (x) { byName[x.project] = x; });
+      board.tabs = names.map(function (n) { return byName[n]; }).concat((board.tabs || []).filter(function (x) { return !x.project; }));
+      renderTabs();  // 保存を待たずに並べ替えて見せる
+      post("/api/tab-order", { order: names }).then(function (x) {
+        if (!(x.status === 200 && x.doc.ok)) $("hub-why").textContent = "並びを保存できなかった: " + (x.doc.error || x.status);
+        fetchBoard();
+      }).catch(function () { $("hub-why").textContent = "並びを保存できなかった(サーバーにつながらない)"; });
+    });
+  }
+  function clearDrop() { Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab"), function (x) { x.classList.remove("drop-before", "drop-after"); }); }
   function renderTabs() {
     var nav = $("tabs");
     nav.textContent = "";
-    (board.tabs || []).forEach(function (t) {
+    var all = board.tabs || [];
+    // Hide にしたものだけ「ほか」へ(開いているタブは出したまま)
+    var quiet = all.filter(function (t) { return tabKey(t) !== currentTab && t.visibility === "hide"; });
+    // 非表示のタブは、出すときも表示中のタブの右(「非表示 n」の手前)にまとめる
+    var shown = all.filter(function (t) { return quiet.indexOf(t) < 0; });
+    var list = showQuietTabs ? shown.concat(quiet) : shown;
+    list.forEach(function (t, i) {
+      if (showQuietTabs && i === shown.length && quiet.length) {  // 非表示のタブを出しているときだけ、境に縦線
+        var sep = el("span", "tab-sep"); sep.setAttribute("aria-hidden", "true"); nav.appendChild(sep);
+      }
       var b = el("button", "tab");
       b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tabKey(t) === currentTab));
       b.appendChild(el("span", "", t.label));
-      if (t.my_turn) { var c = el("span", "badge num", String(t.my_turn)); c.setAttribute("aria-label", "自分の番 " + t.my_turn + " 件"); b.appendChild(c); }
+      if (t.visibility === "hide") b.classList.add("quiet");
       b.addEventListener("click", function () { currentTab = tabKey(t); scrolledTab = null; render(); });
+      b.addEventListener("contextmenu", function (e) { e.preventDefault(); openTabMenu(t, e.clientX, e.clientY); });
+      if (t.project) dragTab(b, t);
+      b.title = "右クリックで、タブの表示と hub の開始・停止";
       nav.appendChild(b);
     });
+    if (quiet.length) {
+      // 「非表示 n」: 押すたびに、Hide にしたタブを薄い色で並べる・畳むを切り替える(しまうボタンは別に置かない)
+      var more = el("button", "tab more", "非表示 " + quiet.length);
+      more.type = "button";
+      more.setAttribute("aria-pressed", String(showQuietTabs));
+      more.title = showQuietTabs ? "非表示のタブを畳む" : "非表示にしたタブを出す(タブを右クリックで切り替え)";
+      more.addEventListener("click", function () {
+        showQuietTabs = !showQuietTabs;
+        try { localStorage.setItem("board.quietTabs", showQuietTabs ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
+        renderTabs();
+      });
+      nav.appendChild(more);
+    }
   }
 
   // ---------------------------------------------------------------- 表
@@ -411,128 +809,256 @@ td.c-ctx { width: 88px; }
     }
     wrap.appendChild(segs);
     wrap.appendChild(el("span", "name", r.stage_label));
-    if (r.mismatch) {
-      var w = el("span", "warn"); w.title = r.mismatch; w.appendChild(icon("alert"));
-      w.appendChild(el("span", "sr", r.mismatch)); wrap.appendChild(w);
+    if (r.stage_estimated) {  // 記録が無く、質問票・ページ・動いている子から推し量った段階
+      var est = el("span", "est", "推定"); est.title = "記録より先へ進んだ証拠(質問票の回答・PR など)や、動いている子から推し量った段階";
+      wrap.appendChild(est);
     }
     return wrap;
   }
   function sessionCell(s) {
     if (!s) return el("span", "ses idle", "");
     var span = el("span", "ses lead " + s.state);
-    span.appendChild(icon(s.state === "running" ? "activity" : s.state === "confirm" ? "bell" : "pause"));
+    var ic = { working: "activity", waiting: "bell", idle: "pause" }[s.state];
+    if (ic) span.appendChild(icon(ic));
     span.appendChild(el("span", "", s.label));
     return span;
+  }
+  // 返事待ちのもの: 印だけ。押すと行と同じく枠が開き、そこでページに答える(別のタブは開かない)
+  function waitCell(r) {
+    var list = r.waiting || [];
+    if (!list.length) return null;
+    var box = el("span", "waits");
+    var w = list[0], a = el("span", "wait");
+    if (w.title) a.title = w.title;
+    a.appendChild(icon("bell")); a.appendChild(el("span", "", w.label));
+    box.appendChild(a);
+    if (list.length > 1) { var more = el("span", "tag", "+" + (list.length - 1)); more.title = "ほか " + (list.length - 1) + " 件"; box.appendChild(more); }
+    return box;
+  }
+  // 表は issue だけ。issue でない題材(hub が進めている計画など)は、絞り込みの横に「Plans」として題だけ並べる
+  function issueRows(tab) { return tab.rows.filter(function (r) { return r.issue != null; }); }
+  function renderPlans(tab) {
+    var box = $("plans"), plans = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done"; });
+    box.textContent = ""; box.hidden = !plans.length;
+    if (!plans.length) return;
+    box.appendChild(el("span", "", "Plans"));
+    plans.forEach(function (r) {
+      var w = (r.waiting || [])[0];  // 答えるものがある計画は、題の前に印(押すと枠で答えられる)
+      var b = el("button", "plan" + (r.session ? " live" : "") + (w ? " waits" : ""));
+      if (w) b.appendChild(icon("bell"));
+      b.appendChild(el("span", "", r.title));
+      b.type = "button"; b.title = (w ? w.label + " / " : "") + "開く(" + r.stage_label + ")";
+      b.addEventListener("click", function () { openSheet(r.id); });
+      box.appendChild(b);
+    });
   }
   function renderRows(tab) {
     var body = $("rows");
     body.textContent = "";
-    var visible = tab.rows.filter(function (r) { return show[r.status]; });
+    renderPlans(tab);
+    tab = Object.assign({}, tab, { rows: issueRows(tab) });
+    // 親(sub-issue を持つ issue)は、自分か子のどれかが見えていれば出す
+    var shown = function (r) { return show[r.status] !== false; };
+    var kidShown = {};
+    tab.rows.forEach(function (r) { if (r.depth && r.parent != null && shown(r)) kidShown[r.parent] = true; });
+    var visible = tab.rows.filter(function (r) { return shown(r) || (r.kids && kidShown[r.issue]); });
     visible.forEach(function (r) {
-      var tr = el("tr", r.status);
+      var tr = el("tr", r.status + (r.depth ? " kid" : "") + (r.kids ? " parent" : "") + (r.session ? " live" : ""));
       tr.tabIndex = 0;
       tr.dataset.id = r.id;
       if (r.id === openId) tr.setAttribute("aria-current", "true");
       var cells = [
-        ["c-num num", r.issue == null ? "" : String(r.issue)], ["c-title", null], ["c-stage", null], ["c-turn", null],
+        ["c-num num", r.issue == null ? "" : String(r.issue)], ["c-title", null], ["c-stage", null],
         ["c-ses", null], ["c-ctx num", null], ["c-latest", null], ["c-links", null]
       ].map(function (c) { var td = el("td", c[0], c[1]); tr.appendChild(td); return td; });
-      cells[1].appendChild(el("span", "", r.title));
+      cells[1].appendChild(el("span", "t", r.title));
+      if (r.kids) { var k = el("span", "tag kids", "子 " + r.kids.done + " / " + r.kids.total + " 完了"); k.title = "GitHub の sub-issue のうち、完了した数"; cells[1].appendChild(k); }
+      var waits = waitCell(r);
+      if (waits) cells[1].appendChild(waits);
       cells[2].appendChild(stageCell(r));
-      if (r.my_turn) { var t = el("span", "turn"); t.appendChild(icon("bell")); t.appendChild(el("span", "", r.my_turn)); cells[3].appendChild(t); }
-      cells[4].appendChild(sessionCell(r.session));
-      if (r.context) { cells[5].textContent = r.context.pct + "%"; cells[5].title = r.context.age_min + " 分前の値"; }
-      cells[6].appendChild(el("span", "", r.latest || ""));
+      cells[3].appendChild(sessionCell(r.session));
+      if (r.context) { cells[4].textContent = r.context.pct + "%"; cells[4].title = ago(r.context.age_min); }
+      // 報告が無い行は、セッションの最新の発言の 1 行目を淡く出す
+      var latest = el("span", r.latest ? "" : "said", r.latest || r.said || ""); if (r.latest || r.said) latest.title = r.latest || r.said;
+      cells[5].appendChild(latest);
       var links = el("span", "links");
       (r.links || []).forEach(function (l) { links.appendChild(link(l)); });
-      cells[7].appendChild(links);
+      cells[6].appendChild(links);
       tr.addEventListener("click", function () { openSheet(r.id); });
-      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(r.id); } });
+      // 行の中のリンクで押した Enter はリンクのもの(行の枠を開かない)
+      tr.addEventListener("keydown", function (e) { if (e.target === tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSheet(r.id); } });
       body.appendChild(tr);
     });
+    // 空の表: 行が無いのか、絞り込みで隠れているのかを分けて言う
+    var filtered = tab.rows.length > 0;
     $("empty").hidden = visible.length > 0;
-    Object.keys(show).forEach(function (k) { document.querySelector('[data-count="' + k + '"]').textContent = String(tab.counts[k] || 0); });
+    $("empty-text").textContent = filtered ? "絞り込みで全部隠れています" : "このタブには行がありません";
+    $("empty-reset").hidden = !filtered;
+    Object.keys(show).forEach(function (k) {  // 数えるのも表に出す issue だけ
+      document.querySelector('[data-count="' + k + '"]').textContent = String(tab.rows.filter(function (r) { return r.status === k; }).length);
+    });
     $("notes").textContent = (tab.notes || []).join(" ");
+    var lp = $("loose-prs"), loose = tab.loose_prs || [];
+    lp.textContent = ""; lp.hidden = !loose.length;
+    if (loose.length) {
+      lp.appendChild(el("span", "", "Other PRs"));
+      loose.forEach(function (x) {
+        var url = /^https:\/\//.test(x.url) ? x.url : null;
+        var a = el(url ? "a" : "span", "", "#" + x.number + " " + x.title + (x.ci ? " (" + (CI_WORDS[x.ci] || x.ci) + ")" : ""));
+        if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+        lp.appendChild(a);
+      });
+    }
   }
   function scrollToFirstActive(tab) {
     if (scrolledTab === currentTab) return;  // タブを開いた最初の 1 回だけ。あとは利用者のスクロールを保つ
     scrolledTab = currentTab;
-    var first = tab.first_active == null ? null : tab.rows[tab.first_active];
+    var first = issueRows(tab).filter(function (r) { return r.status !== "done"; })[0] || null;
     var tr = first ? document.querySelector('#rows tr[data-id="' + CSS.escape(first.id) + '"]') : null;
-    var head = document.querySelector("thead").offsetHeight;
+    var head = document.querySelector("#scroller thead").offsetHeight;
     $("scroller").scrollTop = tr ? tr.offsetTop - head : 0;
   }
 
   // ---------------------------------------------------------------- 重ねて開く枠
+  function setPage(on) {
+    document.querySelector(".sh-left").classList.toggle("has-page", on);
+    $("focus").hidden = false;
+    $("frame").hidden = !on; $("focus-text").hidden = on;
+  }
+  // PR 案・issue 案: 種類の札と「承認待ち」の札、題、Markdown を描いた本文
+  function draftView(f) {
+    var frag = document.createDocumentFragment(), head = el("div", "draft-head");
+    head.appendChild(el("span", "tag", f.label));
+    head.appendChild(el("span", "badge wait", "承認待ち"));
+    frag.appendChild(head);
+    frag.appendChild(el("h3", "", f.title));
+    frag.appendChild(renderMarkdown(f.body));
+    return frag;
+  }
+  var focusKey = "";
   function setFocus(r) {
     var f = r.focus, box = $("focus-text"), frame = $("frame");
+    var key = r.id + "|" + JSON.stringify(f || null) + "|" + (r.asks || []).length + "|" + !!(r.talk || []).length + "|" + !!r.can_send;
+    if (key === focusKey) return;  // 取り直しのたびに描き直すと、読んでいる位置と選んだ文字が飛ぶ
+    focusKey = key;
     box.textContent = "";
     if (f && f.type === "page" && safeUrl(f.url)) {
       if (frameUrl !== f.url) { frame.src = f.url; frameUrl = f.url; }
-      frame.hidden = false; box.hidden = true;
+      setPage(true);
+      setChat(false);
       return;
     }
-    frame.hidden = true; box.hidden = false;
+    setPage(false);
+    var chat = false;
     if (frameUrl) { frame.removeAttribute("src"); frameUrl = ""; }
-    if (f && f.type === "draft") {
-      box.appendChild(el("p", "", f.label + "(承認待ち)"));
-      box.appendChild(el("h3", "", f.title));
-      box.appendChild(el("pre", "", f.body));
-    } else if (f && f.type === "confirm") {
-      box.appendChild(el("p", "", "確認の選択肢で止まっています。答えるのはその窓で行います(この画面からは答えません)。"));
-      box.appendChild(el("pre", "", f.text));
-    } else {
-      box.appendChild(el("p", "", "今見るものはありません。右の成果物から開けます。"));
-    }
+    if (f && f.type === "draft") box.appendChild(draftView(f));
+    else if ((r.asks || []).length) $("focus").hidden = true;  // 確認の箱がすぐ下にあるので、ここには何も置かない
+    else if ((r.talk || []).length || r.can_send) chat = true;  // 見るものが無ければ、発言と送る欄をチャットのように出す
+    else box.appendChild(el("p", "", "今見るものはありません"));
+    setChat(chat);
+  }
+  // チャットの形: 今見るものを畳み、発言の欄が残りの高さを取り、前の発言も開いて、最新(いちばん下)を見せる
+  var chatMode = false;
+  function setChat(on) {
+    if (on) $("focus").hidden = true;
+    if (on === chatMode) return;
+    chatMode = on; talkKey = "";
+    document.querySelector(".sh-left").classList.toggle("chat", on);
   }
   function openInFrame(url) {
+    setChat(false);
     var frame = $("frame");
-    frame.src = url; frameUrl = url; frame.hidden = false; $("focus-text").hidden = true;
+    frame.src = url; frameUrl = url; setPage(true);
   }
   function renderSheet() {
     var r = openId && board ? rowOf(openId) : null;
     if (!r) return;
-    $("sh-title").textContent = (r.project || "その他") + (r.issue != null ? " #" + r.issue : "") + "  " + r.title;
-    var meta = r.is_hub ? [] : [r.stage_label];
-    if (r.session) meta.push(r.session.label);
-    if (r.context) meta.push("コンテキスト " + r.context.pct + "%(" + r.context.age_min + " 分前)");
-    $("sh-meta").textContent = meta.join(" / ");
+    var h2 = $("sh-title");
+    h2.textContent = "";
+    $("sh-proj").textContent = r.project || "その他";
+    if (r.issue != null) h2.appendChild(el("span", "tag", "#" + r.issue));
+    h2.appendChild(el("span", "", r.title));
+    // 項目名と値の組
+    var pairs = r.is_hub ? [] : [["段階", r.stage_label]];
+    if (r.session) pairs.push(["セッション", r.session.label]);
+    if (r.context) pairs.push(["コンテキスト", r.context.pct + "%", ago(r.context.age_min)]);
+    // Compact: tmux の窓があるセッションだけ。頼んだあとは、打つまで押せない
+    // tmux の窓が無いセッション(tmux の外で動いているもの)には打てないので、押せない形で理由を出す
+    var cb = $("compact"), live = !!(r.can_send && r.session), inTmux = !!(live && r.session.tmux);
+    var compacting = (r.outbox || []).some(function (o) { return o.kind === "compact" && o.state !== "expired" && o.state !== "gave_up"; });
+    cb.hidden = !live;
+    cb.disabled = compacting || !inTmux;
+    cb.textContent = compacting ? "Compact (waiting)" : "Compact";
+    cb.title = !inTmux ? "このセッションは tmux の外で動いているので、board からは縮められない"
+      : "セッションの会話を縮める(/compact)。作業中なら、手が空いてから打つ";
+    $("sh-sid").textContent = r.session && r.session.session_id ? r.session.session_id : "";
+    var dl = $("sh-meta");
+    dl.textContent = "";
+    pairs.forEach(function (p) {
+      var d = el("div"), dd = el("dd", "num", p[1]);
+      if (p[2]) dd.appendChild(el("span", "age", p[2]));
+      d.appendChild(el("dt", "", p[0])); d.appendChild(dd); dl.appendChild(d);
+    });
     if (!frameUrl || !r.focus || r.focus.url !== frameUrl) {
       if (!($("frame").dataset.manual === "1")) setFocus(r);
     }
-    $("mismatch").hidden = !r.mismatch;
-    $("mismatch").textContent = r.mismatch || "";
-    var canSend = r.project !== null;
-    $("send").disabled = !canSend;
-    $("msg").disabled = !canSend;
-    renderStartBox(r);
+    // 送る欄は、相手のいる行(動いている hub・子)にだけ出す。判定は /api/board(can_send)
+    // 送る先はその行のセッションだけ(子の行なら子、hub の行なら hub)
+    var isHub = r.topic === "_hub", canSend = !!r.can_send;
+    $("send-lab").hidden = !canSend; $("send-row").hidden = !canSend;
+    $("send-lab").textContent = isHub || r.send_to === "hub" ? "hub に送る" : "この題材の子に送る";
+    $("msg").placeholder = r.send_to === "hub" ? "この題材は hub が進めています。hub に送ります" : "例: テストを先に直してから push して";
+    $("send").disabled = !canSend; $("msg").disabled = !canSend;
+    var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
+    $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
     var acts = $("draft-actions");
-    var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",");
+    var ap = r.approve || { enabled: false, reason: null };
+    var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",") + (canSend ? "|send" : "") + "|" + ap.enabled;
     if (acts.dataset.key !== key) {
       acts.dataset.key = key; acts.textContent = "";
-      (r.drafts || []).forEach(function (d) {
-        var ok = el("button", "btn primary"); ok.type = "button";
-        ok.appendChild(icon("check")); ok.appendChild(el("span", "", d.label + "を承認"));
-        ok.addEventListener("click", function () { approve(r, d, ok); });
-        var fix = el("button", "btn"); fix.type = "button";
+      (r.drafts || []).forEach(function (d, di) {
+        var ok = el("button", di === 0 && ap.enabled ? "btn primary big" : "btn big"); ok.type = "button";
+        ok.appendChild(icon("check")); ok.appendChild(el("span", "", d.kind === "pr_draft" ? "承認する(PR を作る)" : d.label + "を承認"));
+        ok.disabled = !ap.enabled;
+        ok.addEventListener("click", function () { approve(r, d, ok, false); });
+        acts.appendChild(ok);
+        if (d.kind === "pr_draft") {
+          var merge = el("button", "btn big"); merge.type = "button";
+          merge.appendChild(icon("merge")); merge.appendChild(el("span", "", "承認して、マージまで頼む"));
+          merge.disabled = !ap.enabled;
+          merge.addEventListener("click", function () { approve(r, d, merge, true); });
+          acts.appendChild(merge);
+        }
+        var fix = el("button", "btn big"); fix.type = "button";
         fix.appendChild(icon("pencil")); fix.appendChild(el("span", "", "直して"));
         fix.addEventListener("click", function () {
           var why = $("msg").value.trim();
           if (!why) { showResult("直してほしい点を上の欄に書いてから押してください", true); $("msg").focus(); return; }
-          send(r, d.label + "を直して: " + why);
+          revise(r, d, why, fix);
         });
-        acts.appendChild(ok); acts.appendChild(fix);
+        if (canSend) acts.appendChild(fix);  // 直してもらう相手(子)がいるときだけ
+        if (ap.reason) acts.appendChild(el("span", "why", ap.reason));
       });
     }
-    var hist = $("history");
+    renderAsks(r);
+    renderTalk(r);
+    renderOutbox(r);
+    var hist = $("history"), scroller = $("history-scroll");
+    // 描き直しても、下端を見ていたら下端へ、遡って読んでいたらその位置を保つ。別の行を開いたら下端から
+    var atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+    var keepTop = scroller.dataset.row === r.id && !atBottom ? scroller.scrollTop : null;
+    scroller.dataset.row = r.id;
     hist.textContent = "";
-    (r.history || []).forEach(function (h) {
-      var li = el("li");
+    (r.history || []).slice().reverse().forEach(function (h) {  // 届くのは新しい順。古い順に並べる
+      var li = el("li", h.kind === "sent" || h.kind === "reply" ? h.kind : "");
       var t = el("time", "num", (h.ts || "").slice(11, 16)); t.dateTime = h.ts || ""; t.title = h.ts || "";
-      li.appendChild(t); li.appendChild(el("span", "", h.text));
+      var tx = el("span"); mdInline(tx, h.text || "");
+      li.appendChild(t); li.appendChild(tx);
       hist.appendChild(li);
     });
     if (!hist.children.length) hist.appendChild(el("li", "none", "まだ報告はありません"));
+    // 枠を開いた直後は大きさが決まっていないので、描き終わってから位置を合わせる
+    requestAnimationFrame(function () { scroller.scrollTop = keepTop != null ? keepTop : scroller.scrollHeight; });
     var art = $("artifacts");
     art.textContent = "";
     (r.artifacts || []).forEach(function (g) {
@@ -552,68 +1078,124 @@ td.c-ctx { width: 88px; }
     });
     if (!art.children.length) art.appendChild(el("li", "none", "まだありません"));
   }
-  // ---------------------------------------------------------------- 枠の中: 中心の窓を開くコマンド・子を始める
-  function renderStartBox(r) {
-    var tab = tabOf(currentTab);
-    var attach = r.is_hub && tab && tab.hub ? tab.hub.attach : null;
-    $("attach").hidden = !attach;
-    if (attach) { $("attach-cmd").textContent = attach.command; $("attach-win").textContent = attach.window; }
-    var c = r.child_start;
-    var box = $("child-box");
-    box.hidden = !c;
-    if (!c) return;
-    var key = r.id;
-    if (box.dataset.key !== key) {  // 行を開いた最初だけ初期値を入れる(取り直しで入力中の文を消さない)
-      box.dataset.key = key;
-      $("slug").value = c.slug || "";
-      box.querySelector('input[value="' + (c.fix ? "fix" : "feat") + '"]').checked = true;
-      $("confirm").hidden = true;
-      $("start-out").hidden = true;
-    }
-    $("child-start").disabled = !c.enabled || childBusy;
-    $("child-why").textContent = c.reason || "";
-    $("confirm-text").textContent = c.confirm;
+  // ---------------------------------------------------------------- 枠の中: セッションの発言と配達の様子
+  // 最新の発言を Markdown で描き、前のものは畳む。画面から送った指示も時刻の順に並ぶ。返事は transcript が増えたら出る
+  var talkKey = "";
+  function talkItem(t) {
+    var li = el("li", "talk-item " + t.who), head = el("div", "talk-head");
+    head.appendChild(el("span", t.who === "you" ? "tag" : "", t.who === "you" ? "送った指示" : "セッション"));
+    var tm = el("time", "num", t.ts.slice(11, 16)); tm.dateTime = t.ts; tm.title = t.ts;
+    head.appendChild(tm);
+    li.appendChild(head);
+    li.appendChild(renderMarkdown(t.text));
+    return li;
   }
-  var childBusy = false;
-  function askChild() {
-    var r = rowOf(openId);
-    if (!r || !r.child_start || !r.child_start.enabled) return;
-    if (!$("slug").value.trim()) { showStartOut("slug を書いてください(英数字とハイフン)", true); $("slug").focus(); return; }
-    $("start-out").hidden = true;
-    $("confirm").hidden = false;
-    $("confirm-yes").focus();
+  // 発言の欄を閉じているあいだにセッションが新しく発言したら、見出しの横に「New reply」を出す
+  var talkSeen = {};
+  function markNewTalk(r) {
+    var raw = r.talk || [], lastMsg = raw[raw.length - 1];
+    var lastAt = lastMsg ? lastMsg.at : 0, folded = $("talk-box").classList.contains("folded");
+    if (!folded || !(r.id in talkSeen)) talkSeen[r.id] = Math.max(talkSeen[r.id] || 0, folded ? lastAt : lastAt);
+    var badge = $("talk-new");
+    if (badge) badge.hidden = !(folded && lastMsg && lastMsg.who === "session" && lastAt > talkSeen[r.id]);
   }
-  function showStartOut(text, isErr) {
-    var o = $("start-out"); o.hidden = false; o.textContent = text; o.classList.toggle("err", !!isErr);
+  function renderTalk(r) {
+    var talk = (r.talk || []).map(function (t) { return { who: t.who, text: t.text, ts: localTs(t.at) }; });
+    var working = !!(r.session && r.session.state === "working");
+    $("talk-working").hidden = !working;
+    markNewTalk(r);
+    var key = r.id + "|" + JSON.stringify(talk) + "|" + chatMode;
+    if (!talk.length && working) $("talk-box").hidden = false;  // 発言がまだ無くても、書いている最中は欄を出す
+    if (key === talkKey) return;  // 取り直しのたびに描き直すと、読んでいる位置と開いた畳みが戻る
+    var wasOpen = $("talk-old").open && talkKey.split("|")[0] === r.id;
+    talkKey = key;
+    $("talk-box").hidden = !talk.length && !working;
+    var last = $("talk-last"), list = $("talk-list");
+    last.textContent = ""; list.textContent = "";
+    if (!talk.length) return;
+    var lastLi = talkItem(talk[talk.length - 1]);
+    last.className = talk[talk.length - 1].who === "you" ? "talk-item you" : "";
+    last.appendChild(lastLi.firstChild); last.appendChild(lastLi.firstChild);
+    var older = talk.slice(0, -1);
+    $("talk-old").hidden = !older.length;
+    $("talk-old").open = wasOpen || chatMode;
+    if (chatMode) { var left = document.querySelector(".sh-left"); requestAnimationFrame(function () { left.scrollTop = left.scrollHeight; }); }
+    $("talk-old").querySelector("summary").textContent = "前の " + older.length + " 件";
+    older.forEach(function (t) { list.appendChild(talkItem(t)); });
   }
-  function startChild() {
-    var r = rowOf(openId);
-    if (!r || childBusy) return;
-    childBusy = true;
-    $("confirm").hidden = true;
-    $("child-start").disabled = true;
-    showStartOut("起動中");
-    var fix = document.querySelector('#child-box input[name="kind"]:checked').value === "fix";
-    post("/api/start", { project: r.project, kind: "child", issue: r.issue, slug: $("slug").value.trim(), fix: fix })
-      .then(function (x) {
-        var d = x.doc;
-        if (x.status !== 200) showStartOut("始められなかった: " + (d.error || x.status), true);
-        else if (d.code === null) showStartOut("始められなかった\n" + (d.output || ""), true);
-        else showStartOut((d.ok ? "始めた(終了コード " : "断られた(終了コード ") + d.code + ")\n" + (d.output || ""), !d.ok);
-      }).catch(function () { showStartOut("始められなかった(サーバーにつながらない)", true); })
-      .then(function () { childBusy = false; fetchBoard(); });
+  function localTs(at) {
+    var d = new Date(at * 1000), p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
   }
+  // 画面の操作は記録に書かれ、配達係が届ける。まだ届いていないものだけ、その様子を出す(自動の知らせは出さない)
+  function renderOutbox(r) {
+    var ul = $("outbox"), items = (r.outbox || []).filter(function (o) { return !o.auto && o.state !== "expired"; });
+    ul.textContent = "";
+    ul.hidden = !items.length;
+    items.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
+  }
+  // 同時に動かす子の数: −と+で変えると、少し待ってから 1 回だけ保存する(続けて押しても hub へ届く文は 1 通)
+  var SLOTS_SETTLE_MS = 1500;
+  var slotsPending = null, slotsTimer = null, slotsBusy = false;
+  function showSlots(v, limit) {
+    $("slots-n").textContent = String(v);
+    $("slots-dec").disabled = v <= 0;
+    $("slots-inc").disabled = v >= limit;  // 上限は押せなくなることで示す
+  }
+  function renderSlots(tab) {
+    var s = tab && tab.hub ? tab.hub.slots : null;
+    var box = $("slots-box");
+    box.hidden = !s;
+    if (!s) return;
+    if (box.dataset.key !== tab.project) { box.dataset.key = tab.project; $("slots-why").textContent = ""; }
+    if (!slotsPending && !slotsBusy) showSlots(s.effective, s.limit);  // 変えている途中は、取り直しで数を戻さない
+  }
+  function stepSlots(d) {
+    var tab = tabOf(currentTab), s = tab && tab.hub && tab.hub.slots;
+    if (!s || slotsBusy) return;
+    var cur = slotsPending ? slotsPending.value : s.effective;
+    var v = Math.max(0, Math.min(s.limit, cur + d));
+    if (v === cur) return;
+    slotsPending = { project: tab.project, value: v, start: slotsPending ? slotsPending.start : s.effective, limit: s.limit };
+    showSlots(v, s.limit);
+    $("slots-why").textContent = "";
+    $("slots-why").classList.remove("err");
+    clearTimeout(slotsTimer);
+    slotsTimer = setTimeout(flushSlots, SLOTS_SETTLE_MS);
+  }
+  function slotsSaid(text, isErr) { var w = $("slots-why"); w.textContent = text; w.classList.toggle("err", !!isErr); }
+  function currentSlots() { var tab = tabOf(currentTab); return tab && tab.hub && tab.hub.slots; }
+  function flushSlots(leaving) {
+    clearTimeout(slotsTimer); slotsTimer = null;
+    var p = slotsPending;
+    slotsPending = null;
+    if (!p || p.value === p.start) return;  // 押して戻しただけなら、何も保存しない
+    slotsBusy = true;
+    $("slots-dec").disabled = true; $("slots-inc").disabled = true;  // 保存が終わるまで押せない
+    post("/api/slots", { project: p.project, max: p.value }, leaving).then(function (x) {
+      var d = x.doc;
+      if (x.status !== 200) { slotsSaid("変えられなかった: " + (d.error || x.status), true); return; }
+      slotsSaid("保存した。hub に伝えます", false);
+    }).catch(function () { slotsSaid("変えられなかった(サーバーにつながらない)", true); })
+      .then(function () {
+        slotsBusy = false;
+        var s = currentSlots();
+        if (s) showSlots(s.effective, s.limit);  // 失敗したときも、保存されている数に戻す
+        fetchBoard();
+      });
+  }
+  window.addEventListener("pagehide", function () { flushSlots(true); });  // 待つあいだにタブを閉じても保存する
+  $("slots-dec").addEventListener("click", function () { stepSlots(-1); });
+  $("slots-inc").addEventListener("click", function () { stepSlots(1); });
   $("hub-open").addEventListener("click", function () { if (this.dataset.id) openSheet(this.dataset.id); });
   $("hub-start").addEventListener("click", startHub);
-  $("child-start").addEventListener("click", askChild);
-  $("confirm-yes").addEventListener("click", startChild);
-  $("confirm-no").addEventListener("click", function () { $("confirm").hidden = true; $("child-start").focus(); });
 
   var BEHIND = ["band", "tabs", "hubline", "bar2", "scroller"];  // 枠を開いている間は操作できなくする(Tab で外へ出ない)
   function setBehindInert(on) {
     BEHIND.forEach(function (id) { if (on) $(id).setAttribute("inert", ""); else $(id).removeAttribute("inert"); });
   }
   function openSheet(id) {
+    if (openId !== id) { flushSlots(); focusKey = ""; }
     if (openId !== id) { $("msg").value = ""; $("result").textContent = ""; $("frame").dataset.manual = ""; frameUrl = ""; $("draft-actions").dataset.key = "-"; }
     openId = id;
     closeOthers();
@@ -624,6 +1206,8 @@ td.c-ctx { width: 88px; }
     render();
   }
   function closeSheet() {
+    flushSlots();
+    focusKey = "";
     var was = openId;
     openId = null;
     $("sheet").hidden = true; $("scrim").hidden = true;
@@ -680,34 +1264,124 @@ td.c-ctx { width: 88px; }
   });
 
   // ---------------------------------------------------------------- 操作
-  function post(path, body) {
-    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (res) { return res.json().then(function (doc) { return { status: res.status, doc: doc }; }); });
+  function post(path, body, keepalive) {
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: !!keepalive })
+      .then(function (res) {
+        // JSON でない応答(HTTP のエラーなど)は「つながらない」と区別して、状態の番号で返す
+        return res.json().catch(function () { return { error: "HTTP " + res.status }; })
+          .then(function (doc) { return { status: res.status, doc: doc || {} }; });
+      });
   }
   function showResult(text, isErr) { var p = $("result"); p.textContent = text; p.classList.toggle("err", !!isErr); }
   function send(r, text) {
     if (busy) return;
     if (!text.trim()) { showResult("送る文を書いてください", true); $("msg").focus(); return; }
     busy = true; $("send").disabled = true;
-    post("/api/send", { project: r.project, topic: r.topic, text: text }).then(function (x) {
+    var body = { project: r.project, topic: r.topic, text: text };
+    post("/api/send", body).then(function (x) {
       var d = x.doc;
-      if (d.delivered) { showResult("届いた(" + (d.via === "courier" ? "配達係" : "tmux") + ")"); $("msg").value = ""; }
-      else showResult("届かなかった: " + (d.error || x.status), true);
+      if (x.status === 200 && d.ok) { showResult(d.to === "hub" ? "hub に送りました(返事は hub の行に出ます)" : "送りました"); $("msg").value = ""; }
+      else showResult("送れなかった: " + (d.error || x.status), true);
       fetchBoard();
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
       .then(function () { busy = false; $("send").disabled = false; });
   }
-  function approve(r, d, btn) {
+  function approve(r, d, btn, merge) {
     btn.disabled = true;
-    post("/api/approve", { project: r.project, topic: r.topic, draft_id: d.draft_id }).then(function (x) {
+    post("/api/approve", { project: r.project, topic: r.topic, draft_id: d.draft_id, merge: !!merge }).then(function (x) {
       var res = x.doc;
       if (x.status !== 200) { showResult("承認できなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
-      var n = res.notified;
-      var head = res.already ? "承認は済んでいます" : "承認した";
-      if (!n) showResult(head);
-      else showResult(head + "。中心へ" + (n.delivered ? "知らせた" : "知らせられなかった(もう一度押すと送り直す): " + n.error), !n.delivered);
+      showResult(res.already ? "この案には答えてあります" : (merge ? "承認して、マージまで頼みました" : "承認しました"));
       fetchBoard();
     }).catch(function () { showResult("承認できなかった(サーバーにつながらない)", true); btn.disabled = false; });
+  }
+
+  function revise(r, d, why, btn) {
+    btn.disabled = true;
+    post("/api/revise", { project: r.project, topic: r.topic, draft_id: d.draft_id, text: why }).then(function (x) {
+      var res = x.doc;
+      if (x.status !== 200) { showResult("返せなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
+      showResult(res.already ? "この案には答えてあります" : "「直して」と返しました");
+      if (!res.already) $("msg").value = "";
+      fetchBoard();
+    }).catch(function () { showResult("返せなかった(サーバーにつながらない)", true); btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 確認に答える(flow ask と詰まった)
+  var askState = {};  // ask_id → {choice, text, msg, err, busy}。取り直しで入力中の文を消さない
+  function renderAsks(r) {
+    var asks = r.asks || [];
+    var box = $("asks-box"), list = $("asks");
+    box.hidden = !asks.length;
+    var key = asks.map(function (a) { return a.ask_id; }).join(",");
+    // 承認できる PR 案があれば、塗りはその「承認する」。無ければ最初の確認の「答える」
+    var hasDraft = (r.drafts || []).length > 0 && !!(r.approve && r.approve.enabled);
+    key = r.id + "|" + key + "|" + hasDraft;
+    if (list.dataset.key === key) { asks.forEach(updateAsk); return; }
+    list.dataset.key = key;
+    var act = document.activeElement, keep = null;
+    if (act && list.contains(act) && act.tagName === "TEXTAREA") {
+      keep = { ask: act.closest(".ask").dataset.ask, start: act.selectionStart, end: act.selectionEnd };
+    }
+    list.textContent = "";
+    asks.forEach(function (a, ai) {
+      var st = askState[a.ask_id] = askState[a.ask_id] || { choice: null, text: "" };
+      var card = el("div", "ask"); card.dataset.ask = a.ask_id;
+      var q = el("p", "q"); mdInline(q, a.text); card.appendChild(q);
+      if (a.options.length) {
+        var opts = el("div", "opts"); opts.setAttribute("role", "group"); opts.setAttribute("aria-label", "選択肢");
+        a.options.forEach(function (o, i) {
+          var b = el("button", "btn big opt"); b.type = "button";
+          b.appendChild(el("span", "", o));
+          if (a.recommend === i + 1) b.appendChild(el("span", "badge rec", "推奨"));
+          b.setAttribute("aria-pressed", String(st.choice === i + 1));
+          b.addEventListener("click", function () { st.choice = st.choice === i + 1 ? null : i + 1; updateAsk(a); });
+          opts.appendChild(b);
+        });
+        card.appendChild(opts);
+      }
+      var ta = el("textarea"); ta.rows = 1; ta.placeholder = a.options.length ? "メモ" : (a.kind === "stuck" ? "返事を書く(子へ届く)" : "答えを書く");
+      ta.setAttribute("aria-label", "自由記入: " + a.text); ta.value = st.text;
+      ta.addEventListener("input", function () { st.text = ta.value; });
+      card.appendChild(ta);
+      var row = el("div", "row");
+      var go = el("button", !hasDraft && ai === 0 ? "btn primary big go" : "btn big go"); go.type = "button";
+      go.appendChild(icon("check")); go.appendChild(el("span", "", a.kind === "stuck" ? "返事する" : "答える"));
+      go.addEventListener("click", function () { answerAsk(r, a); });
+      row.appendChild(go); row.appendChild(el("span", "msg"));
+      card.appendChild(row);
+      list.appendChild(card);
+      updateAsk(a);
+    });
+    if (keep) {
+      var back = list.querySelector('.ask[data-ask="' + CSS.escape(keep.ask) + '"] textarea');
+      if (back) { back.focus(); back.setSelectionRange(keep.start, keep.end); }
+    }
+  }
+  function updateAsk(a) {
+    var card = document.querySelector('#asks .ask[data-ask="' + CSS.escape(a.ask_id) + '"]');
+    var st = askState[a.ask_id];
+    if (!card || !st) return;
+    card.querySelectorAll(".opt").forEach(function (b, i) { b.setAttribute("aria-pressed", String(st.choice === i + 1)); });
+    card.querySelector(".go").disabled = !!st.busy;
+    var m = card.querySelector(".msg"); m.textContent = st.msg || ""; m.classList.toggle("err", !!st.err);
+  }
+  function answerAsk(r, a) {
+    var st = askState[a.ask_id];
+    if (st.busy) return;
+    if (st.choice === null && !st.text.trim()) { st.msg = "選ぶか、書いてから答えてください"; st.err = true; updateAsk(a); return; }
+    st.busy = true; st.msg = "送っている"; st.err = false; updateAsk(a);
+    var body = { project: r.project, topic: r.topic, ask_id: a.ask_id };
+    if (st.choice !== null) body.choice = st.choice;
+    if (st.text.trim()) body.text = st.text.trim();
+    post("/api/answer", body).then(function (x) {
+      var d = x.doc;
+      if (x.status !== 200) { st.msg = "答えられなかった: " + (d.error || x.status); st.err = true; return; }
+      showResult(d.already ? "この確認には答えてあります" : (a.kind === "stuck" ? "返事をしました" : "確認に答えました"));
+      delete askState[a.ask_id];
+      fetchBoard();
+    }).catch(function () { st.msg = "答えられなかった(サーバーにつながらない)"; st.err = true; })
+      .then(function () { if (askState[a.ask_id]) { st.busy = false; updateAsk(a); } });
   }
 
   // ---------------------------------------------------------------- 取得と描画
@@ -715,19 +1389,51 @@ td.c-ctx { width: 88px; }
     if (!board) return;
     renderBand();
     if (currentTab === null || !tabOf(currentTab)) {
-      var withTurn = (board.tabs || []).filter(function (t) { return t.my_turn; })[0];
-      var first = withTurn || (board.tabs || [])[0];
+      var first = (board.tabs || []).filter(function (t) { return t.visibility !== "hide"; })[0] || (board.tabs || [])[0];  // 最初は隠していないタブから
       currentTab = first ? tabKey(first) : null;
     }
     renderTabs();
     var tab = currentTab === null ? null : tabOf(currentTab);
-    if (!tab) { $("rows").textContent = ""; $("empty").hidden = false; return; }
+    if (!tab) { $("rows").textContent = ""; $("empty").hidden = false; $("empty-text").textContent = "このタブには行がありません"; $("empty-reset").hidden = true; return; }
+    renderAbout(tab);
     renderHub(tab);
     renderRows(tab);
     scrollToFirstActive(tab);
   }
-  // ---------------------------------------------------------------- 中心の 1 行(状態・ボタン・押せない理由は /api/board が決める)
+  // ---------------------------------------------------------------- hub の 1 行(状態・ボタン・押せない理由は /api/board が決める)
   var hubBusy = {};
+  // ---------------------------------------------------------------- プロジェクトの概要
+  var aboutEditing = false, aboutTab = null;
+  function renderAbout(tab) {
+    var box = $("about");
+    box.hidden = !tab.project;
+    if (aboutEditing && aboutTab !== tabKey(tab)) { aboutEditing = false; $("about-view").hidden = false; $("about-form").hidden = true; }  // 別のタブへ移ったら書きかけをやめる
+    aboutTab = tabKey(tab);
+    renderSlots(tab);
+    if (!tab.project || aboutEditing) return;
+    var a = tab.about || { text: "", links: [] };
+    var tx = $("about-text"); tx.textContent = "";
+    mdInline(tx, a.text || "");  // 文の中の URL は押せるリンクになる
+    var links = $("about-links"); links.textContent = "";
+    (a.links || []).forEach(function (l) {
+      var url = /^https?:\/\//.test(l.url) ? l.url : null;  // 外から来た URL は http/https だけ
+      if (!url) return;
+      var x = el("a", "", l.name); x.href = url; x.target = "_blank"; x.rel = "noopener noreferrer"; x.title = url;
+      links.appendChild(x);
+    });
+  }
+  function aboutOpen(open) {
+    aboutEditing = open;
+    $("about-view").hidden = open; $("about-form").hidden = !open; $("about-why").textContent = "";
+    var tab = tabOf(currentTab);
+    if (open && tab) {
+      var a = tab.about || { text: "", links: [] };
+      // 前の版で別に書いたリンクは、説明の続きに入れて 1 つの欄で直す
+      var old = (a.links || []).map(function (l) { return (l.name && l.url.indexOf(l.name) < 0 ? l.name + " " : "") + l.url; /* 名前が URL の一部(自動で付けた名前)なら省く */ });
+      $("about-in").value = [a.text || ""].concat(old).filter(Boolean).join("\n");
+      $("about-in").focus();
+    } else if (tab) renderAbout(tab);
+  }
   function renderHub(tab) {
     var h = tab.hub;
     $("hubline").hidden = !h;
@@ -739,8 +1445,11 @@ td.c-ctx { width: 88px; }
     ses.className = "ses " + h.state;
     ses.textContent = h.label;
     open.querySelector(".ctx").textContent = h.context ? "コンテキスト " + h.context.pct + "%" : "";
+    open.querySelector(".slots").textContent = h.slots ? h.slots.label : "";
+    var hw = h.row.waiting || [];  // hub の確認(flow ask)などの返事待ち。押すと枠で答えられる
+    open.querySelector(".wt").textContent = hw.length ? hw.map(function (w) { return w.label; }).join("、") : "";
     var b = $("hub-start");
-    b.hidden = !h.start;
+    b.hidden = !h.start || h.state === "starting";  // 起動の途中はボタンを消し、状態(Starting / Waiting for you)と案内だけ出す
     b.disabled = !h.start || !h.start.enabled || !!hubBusy[tab.project];
     $("hub-why").textContent = [h.start && h.start.reason, h.note].filter(Boolean).join(" / ");
   }
@@ -763,17 +1472,42 @@ td.c-ctx { width: 88px; }
       if (!res.ok) throw new Error(String(res.status));
       return res.text();
     }).then(function (text) {
-      $("updated").classList.remove("err");
       if (text !== lastText) {
-        lastText = text; board = JSON.parse(text);
+        board = JSON.parse(text);
         render();
         if (openId) renderSheet();
+        lastText = text;  // 描き終えてから覚える(途中で失敗したら、次の取得で描き直す)
       }
-      $("updated").textContent = (board.generated_at || "").slice(11, 19) + " 更新";
-    }).catch(function () {
-      $("updated").textContent = "取り直せない(サーバーが止まっている?)";
-      $("updated").classList.add("err");
+      setUpdated(false, (board.generated_at || "").slice(11, 19));
+    }).catch(function (err) {
+      // 描く途中の失敗をサーバーの停止と取り違えないように、原因を分けて出す
+      var drawing = !(err instanceof TypeError && /fetch/i.test(err.message)) && !/^\d+$/.test(err && err.message);
+      if (drawing) console.error("board: 描けなかった", err);
+      var msg = drawing ? "画面を描けなかった(画面の不具合)" : "取り直せない(サーバーが止まっている?)";
+      setUpdated(true, msg);
+      if (!board) $("empty-text").textContent = msg;
     });
+  }
+  // 「更新」は毎回同じ語なのでアイコンにし、時刻だけを文字で出す
+  // 利用枠が戻るまでの残り: "resets in 4d 17h 26m (Sun 12:00)"。残りが分からなければ時刻だけ
+  function resetsLabel(part) {
+    var at = typeof part.resets_at === "number" ? part.resets_at * 1000 : Date.parse(part.resets_at);
+    var left = Math.round((at - Date.now()) / 60000);
+    if (!isFinite(left) || left < 0) return "resets " + part.resets_text;
+    var d = Math.floor(left / 1440), h = Math.floor((left % 1440) / 60), mi = left % 60;
+    var span = d ? d + "d " + h + "h " + mi + "m" : h ? h + "h " + mi + "m" : mi + "m";
+    return "· " + span;
+  }
+  function setUpdated(isErr, text) {
+    var u = $("updated");
+    if (u.dataset.text === text) return;
+    u.dataset.text = text;
+    u.setAttribute("aria-live", isErr ? "polite" : "off");  // 読み上げるのは取り直せないときだけ
+    u.textContent = "";
+    u.classList.toggle("err", isErr);
+    u.appendChild(icon(isErr ? "alert" : "refresh"));
+    if (!isErr) u.appendChild(el("span", "sr", "Updated"));
+    u.appendChild(el("span", "", text));
   }
 
   document.querySelectorAll("#bar2 .chip").forEach(function (b) {
@@ -782,9 +1516,136 @@ td.c-ctx { width: 88px; }
       b.setAttribute("aria-pressed", String(show[k])); render();
     });
   });
+  $("empty-reset").addEventListener("click", function () {
+    Object.keys(show).forEach(function (k) { show[k] = true; });
+    document.querySelectorAll("#bar2 .chip").forEach(function (b) { b.setAttribute("aria-pressed", "true"); });
+    render();
+    document.querySelector("#bar2 .chip").focus();
+  });
+  // 右の欄(報告の履歴・成果物)の開け閉め。閉じたかどうかはこのブラウザにだけ覚える
+  var SIDE_KEY = "board.sideClosed";
+  function setSide(closed) {
+    $("sheet").classList.toggle("side-closed", closed);
+    $("side-toggle").setAttribute("aria-expanded", String(!closed));
+    var word = closed ? "履歴を出す" : "履歴を隠す";
+    $("side-toggle").setAttribute("aria-label", word); $("side-toggle").title = word;
+    try { localStorage.setItem(SIDE_KEY, closed ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
+  }
+  (function () {
+    var closed = false;
+    try { closed = localStorage.getItem(SIDE_KEY) === "1"; } catch (e) { closed = false; }
+    setSide(closed);
+  })();
+  $("side-toggle").addEventListener("click", function () { setSide(!$("sheet").classList.contains("side-closed")); });
+  // 下の欄(確認に答える・セッションの発言)を見出しの右の山形で閉じる。閉じたかはこのブラウザにだけ覚える
+  var CHEVRON = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
+  ["asks-box", "talk-box"].forEach(function (id) {
+    var box = $(id), lab = box.querySelector(".lab"), key = "board.fold." + id;
+    var head = document.createElement("div");
+    head.className = "fold-head";
+    box.insertBefore(head, lab);
+    head.appendChild(lab);
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn fold-btn"; btn.innerHTML = CHEVRON;  // 固定の SVG だけ(外のデータは入れない)
+    head.appendChild(btn);
+    function set(folded) {
+      box.classList.toggle("folded", folded);
+      btn.setAttribute("aria-expanded", String(!folded));
+      btn.setAttribute("aria-label", (folded ? "開く: " : "閉じる: ") + lab.textContent);
+      try { localStorage.setItem(key, folded ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
+    }
+    var start = false;
+    try { start = localStorage.getItem(key) === "1"; } catch (e) { start = false; }
+    set(start);
+    btn.addEventListener("click", function () { set(!box.classList.contains("folded")); var r = rowOf(openId); if (r && id === "talk-box") markNewTalk(r); });
+    if (id === "talk-box") { var nb = el("span", "tag new-talk", "New reply"); nb.id = "talk-new"; nb.hidden = true; head.insertBefore(nb, btn); }
+  });
+  $("about-edit").addEventListener("click", function () { aboutOpen(true); });
+  // ---------------------------------------------------------------- タブの右クリックのメニュー
+  function closeTabMenu() { $("tab-menu").hidden = true; }
+  function menuItem(menu, text, mark, enabled, onPick, title) {
+    var b = el("button", ""); b.type = "button"; b.setAttribute("role", "menuitem");
+    if (mark) b.appendChild(el("span", "mark", mark));
+    b.appendChild(el("span", "", text));
+    if (title) b.title = title;
+    b.disabled = !enabled;
+    b.addEventListener("click", function () { closeTabMenu(); onPick(); });
+    menu.appendChild(b);
+  }
+  function openTabMenu(t, x, y) {
+    var menu = $("tab-menu"); menu.textContent = "";
+    menu.appendChild(el("div", "head", t.label));
+    var hidden = t.visibility === "hide";  // 非表示にする / 表示する の 1 項目だけ
+    menuItem(menu, hidden ? "表示する" : "非表示にする", "", !!(t.project || t.setting_key), function () { setVisibility(t, hidden ? "show" : "hide"); });
+    var h = t.hub;
+    if (h) {
+      menu.appendChild(el("div", "sep"));
+      if (h.start) {
+        menuItem(menu, "hub を始める", "", !!h.start.enabled && !hubBusy[t.project], function () {
+          currentTab = tabKey(t); render(); startHub();
+        }, h.start.reason || "");
+      }
+      var live = h.row && h.row.session;
+      if (live) {
+        var inTmux = !!live.tmux;
+        menuItem(menu, "hub を止める", "", inTmux, function () { stopHub(t); },
+          inTmux ? "手が空いたら /exit で終える(会話は残る)" : "tmux の外で動いているので、board からは止められない");
+      }
+    }
+    menu.hidden = false;
+    var r = menu.getBoundingClientRect();
+    menu.style.left = Math.min(x, innerWidth - r.width - 8) + "px";
+    menu.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
+    var first = menu.querySelector("button:not([disabled])"); if (first) first.focus();
+  }
+  function setVisibility(t, value) {
+    post("/api/tab", { project: t.project || t.setting_key, visibility: value }).then(function (x) {
+      if (x.status === 200 && x.doc.ok) { t.visibility = x.doc.visibility; renderTabs(); }
+      else $("hub-why").textContent = "タブの表示を変えられなかった: " + (x.doc.error || x.status);
+    }).catch(function () { $("hub-why").textContent = "タブの表示を変えられなかった(サーバーにつながらない)"; });
+  }
+  function stopHub(t) {
+    currentTab = tabKey(t); render();
+    $("hub-why").textContent = "hub を止めるよう頼んでいます";
+    post("/api/stop", { project: t.project }).then(function (x) {
+      $("hub-why").textContent = x.status === 200 && x.doc.ok ? "hub を止めるよう頼みました。手が空いたら終わります"
+        : "止められなかった: " + (x.doc.error || x.status);
+      fetchBoard();
+    }).catch(function () { $("hub-why").textContent = "止められなかった(サーバーにつながらない)"; });
+  }
+  document.addEventListener("click", function (e) { if (!$("tab-menu").contains(e.target)) closeTabMenu(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeTabMenu(); });
+  window.addEventListener("blur", closeTabMenu);
+  $("about-cancel").addEventListener("click", function () { aboutOpen(false); });
+  $("about-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var tab = tabOf(currentTab); if (!tab) return;
+    var body = { project: tab.project, text: $("about-in").value, links: [] };
+    $("about-why").classList.remove("err"); $("about-why").textContent = "保存しています";
+    post("/api/about", body).then(function (x) {
+      if (x.status === 200 && x.doc.ok) { tab.about = x.doc.about; aboutOpen(false); fetchBoard(); }
+      else { $("about-why").classList.add("err"); $("about-why").textContent = "保存できなかった: " + (x.doc.error || x.status); }
+    }).catch(function () { $("about-why").classList.add("err"); $("about-why").textContent = "保存できなかった(サーバーにつながらない)"; });
+  });
+  $("compact").addEventListener("click", function () {
+    var r = openId && rowOf(openId);
+    if (!r || $("compact").disabled) return;
+    $("compact").disabled = true;
+    post("/api/compact", { project: r.project, topic: r.topic }).then(function (x) {
+      if (x.status === 200 && x.doc.ok) showResult("会話を縮めるよう頼みました。手が空いたら縮めます");
+      else { showResult("頼めなかった: " + (x.doc.error || x.status), true); $("compact").disabled = false; }
+      fetchBoard();
+    }).catch(function () { showResult("頼めなかった(サーバーにつながらない)", true); $("compact").disabled = false; });
+  });
   $("close").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);
   $("send").addEventListener("click", function () { var r = rowOf(openId); if (r) send(r, $("msg").value); });
+  // Enter で送信、Shift+Enter で改行(日本語の変換中の Enter は送らない)
+  $("msg").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (!$("send").disabled) $("send").click();
+  });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !$("others-list").hidden) { closeOthers(); $("others-more").focus(); return; }
     trapTab(e);
