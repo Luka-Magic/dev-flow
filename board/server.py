@@ -25,11 +25,14 @@ POST は JSON だけを受け、Origin が同じ出所のものだけ通す。Ho
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import functools
 import http.client
 import json
 import os
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -37,6 +40,7 @@ from urllib.parse import urlsplit
 
 import about
 import actions
+import bugs
 import compose
 import courier
 import hub
@@ -51,7 +55,12 @@ BIND = "127.0.0.1"
 DEFAULT_PORT = 8792
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "board.html"
+BUG_SCRIPT = HERE / "bug.js"
 MAX_BODY_BYTES = 1_000_000
+MAX_B64_IMAGE = -(-bugs.MAX_IMAGE_BYTES * 4 // 3) + 64  # 1 枚の base64(data URL の頭を含む)の上限
+# バグ報告は画像を base64 で載せる(bugs.MAX_IMAGES 枚 × 上限 + 本文と包み)
+MAX_BUG_BODY_BYTES = bugs.MAX_IMAGES * MAX_B64_IMAGE + bugs.MAX_TEXT * 4 + 64_000
+BUG_SLOTS = threading.BoundedSemaphore(2)  # 大きな本文を同時に抱えるのは 2 件まで(メモリを使い切らないように)
 LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 GRILL_PREFIX = "/grill/"
 GRILL_PASSTHROUGH = ("/submit", "/api/chat")  # 質問票の JS が絶対パスで叩くもの
@@ -118,18 +127,18 @@ class Handler(BaseHTTPRequestHandler):
         if not origin or urlsplit(origin).netloc.lower() != self.headers.get("Host", "").strip().lower():
             raise HttpError(403, "同じ出所からの要求だけを受け付ける")
 
-    def _read_body(self) -> bytes:
+    def _read_body(self, limit: int = MAX_BODY_BYTES) -> bytes:
         try:
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError as exc:
             raise HttpError(400, "Content-Length が数でない") from exc
-        if not 0 <= length <= MAX_BODY_BYTES:
+        if not 0 <= length <= limit:
             raise HttpError(413, "本文が大きすぎる")
         return self.rfile.read(length) if length else b""
 
-    def _read_json(self) -> dict:
+    def _read_json(self, limit: int = MAX_BODY_BYTES) -> dict:
         try:
-            doc = json.loads(self._read_body() or b"null")
+            doc = json.loads(self._read_body(limit) or b"null")
         except ValueError as exc:
             raise HttpError(400, "JSON として読めない") from exc
         if not isinstance(doc, dict):
@@ -164,7 +173,8 @@ class Handler(BaseHTTPRequestHandler):
             self._error(500, "サーバーの中で失敗した")
 
     def do_GET(self) -> None:
-        self._dispatch({"/": self._page, "/index.html": self._page, "/api/board": self._board})
+        self._dispatch({"/": self._page, "/index.html": self._page, "/api/board": self._board,
+                        "/bug.js": self._bug_script, "/api/bugs": self._bugs})
 
     def do_HEAD(self) -> None:
         self.do_GET()
@@ -175,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/answer": self._post_answer, "/api/slots": self._post_slots,
                         "/api/about": self._post_about, "/api/compact": self._post_compact,
                         "/api/tab": self._post_tab, "/api/stop": self._post_stop,
-                        "/api/tab-order": self._post_tab_order})
+                        "/api/tab-order": self._post_tab_order, "/api/bug": self._post_bug})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -193,6 +203,43 @@ class Handler(BaseHTTPRequestHandler):
         if self.app.ui_comments_port is not None:  # 差し込むのは board の画面だけ(中継する質問票には入れない)
             body = ui_inject.inject_before_body_end(body, ui_inject.tag(ui_inject.PROJECT))
         self._send(200, body, "text/html; charset=utf-8")
+
+    def _bug_script(self) -> None:
+        try:
+            body = BUG_SCRIPT.read_bytes()
+        except OSError as exc:
+            raise HttpError(500, "bug.js が無い") from exc
+        self._send(200, body, "text/javascript; charset=utf-8")
+
+    def _bugs(self) -> None:
+        self._json({"ok": True, **bugs.listing(self.app.root)})
+
+    def _post_bug(self) -> None:
+        """dev-flow へのバグ報告。画像は base64(data URL でもよい)。残して、dev-flow の hub へ届ける。"""
+        if not BUG_SLOTS.acquire(blocking=False):
+            raise HttpError(429, "ほかの報告を受けている。少し待って送り直してください")
+        try:
+            self._take_bug()
+        finally:
+            BUG_SLOTS.release()
+
+    def _take_bug(self) -> None:
+        doc = self._read_json(MAX_BUG_BODY_BYTES)
+        raw = doc.get("images") or []
+        if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
+            raise HttpError(400, "images は文字列(base64)の並び")
+        if len(raw) > bugs.MAX_IMAGES:
+            raise HttpError(400, f"画像は {bugs.MAX_IMAGES} 枚まで")
+        if any(len(x) > MAX_B64_IMAGE for x in raw):  # 読み解く前に大きさで断る
+            raise HttpError(400, f"画像が大きすぎる(1 枚 {bugs.MAX_IMAGE_BYTES // (1024 * 1024)} MB まで)")
+        try:
+            images = [base64.b64decode(x.split(",", 1)[1] if x.startswith("data:") else x, validate=True) for x in raw]
+        except (binascii.Error, IndexError) as exc:
+            raise HttpError(400, "画像を base64 として読めない") from exc
+        project = doc.get("project")
+        source = {"via": "board", "project": records.check_key(project, "プロジェクト名") if project else None}
+        report = bugs.report(self.app.root, doc.get("text"), images, source)
+        self._written({"ok": True, "id": report["id"], "images": len(report["images"])})
 
     def _inputs(self) -> dict:
         return app_inputs(self.app)

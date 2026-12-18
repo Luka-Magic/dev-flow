@@ -429,7 +429,7 @@ td.c-latest span.said { color: var(--mute); }
   <span id="limits-none" hidden>利用枠: 未取得</span>
   <span id="others" hidden><button type="button" id="others-more" aria-expanded="false" aria-controls="others-list" title="表に出ていない、動いているセッションの一覧"><span class="count num"></span> other sessions</button></span>
   <ul id="others-list" aria-label="Other sessions" hidden></ul>
-  <span class="right"><span id="updated" class="num"></span></span>
+  <span class="right"><span id="updated" class="num"></span><span id="bug-slot"></span></span>
 </header>
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
 <div id="tab-menu" role="menu" hidden></div>
@@ -778,6 +778,7 @@ td.c-latest span.said { color: var(--mute); }
       var b = el("button", "tab");
       b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tabKey(t) === currentTab));
+      b.dataset.project = t.project || "";  // バグ報告(bug.js)が「いま開いているタブ」を読む
       b.appendChild(el("span", "", t.label));
       if (t.visibility === "hide") b.classList.add("quiet");
       b.addEventListener("click", function () { currentTab = tabKey(t); scrolledTab = null; render(); });
@@ -1686,5 +1687,6 @@ td.c-latest span.said { color: var(--mute); }
   fetchBoard();
 })();
 </script>
+<script src="bug.js" defer></script>
 </body>
 </html>

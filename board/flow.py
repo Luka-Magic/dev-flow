@@ -31,6 +31,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import bug_cli
 import confirms
 import persona
 import records
@@ -235,8 +236,11 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
 def main(argv: list[str] | None = None, cwd: Path | None = None, env: dict[str, str] | None = None) -> int:
     env = dict(os.environ) if env is None else env
     cwd = Path.cwd() if cwd is None else cwd
-    args = build_parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
     root = Path(env.get("BOARD_ROOT") or records.DEFAULT_ROOT).expanduser()
+    if argv and argv[0] in bug_cli.COMMANDS:  # dev-flow へのバグ報告(題材の記録ではない)
+        return bug_cli.run(argv, root, detect_project(cwd, env), env.get("BOARD_TOPIC") or None, cwd)
+    args = build_parser().parse_args(argv)
     try:
         project = args.project or detect_project(cwd, env)
         if args.cmd == "answers":
