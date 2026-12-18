@@ -60,7 +60,14 @@ flow step 計画 --title "README の誤字を直す"      # issue の無い題�
 flow ask "PR を作ってマージしてよいか" --option はい --option まだ --recommend 1   # ユーザーへの確認(子も hub も)
 flow ask "#16 の色はどちらにするか" --topic 16     # hub が子の題材について聞く(その行に出る)
 flow answers                                    # 自分の確認への答えを読む(届かなかったときの取り直し)
+flow persona cheerful -- "明るく前に進む。困ったら素直に頼る"   # 子の性格(起動直後に 1 回。説明は省ける)
+flow say -- "テストを足したよ、見てね!"              # 性格に寄せたひとこと(報告のたびに。60 字まで)
 ```
+
+`flow persona` の口調は `polite` / `cheerful` / `cool` / `careful` のどれか(ほかは断る)。説明は 120 字まで。
+説明とひとことは、制御文字を除いて空白を 1 つにまとめてから数える。`--` のあとに置けば `-` で始まる文も渡せる。
+`flow say` は 60 字までで、書いた時点のその題材の記録の最後の `step` の段階(無ければ `null`)を添える。
+どちらも子の並列起動で `PARALLEL_PERSONA` を渡したときだけ使う(`dev-flow/parallel/README.md`)。
 
 `flow` は `python3 board/flow.py` のこと。使いやすくするなら `~/bin/flow` に
 `exec python3 <このリポジトリ>/board/flow.py "$@"` の 1 行を置く。
@@ -84,6 +91,7 @@ flow answers                                    # 自分の確認への答えを
 - 記録の段階が、質問票や PR の有無から導ける段階より手前なら、段階の横に印を出す。
 - プロジェクトの分からない質問票は「その他」のタブに入る。
 - `gh` が無い・失敗する・GitHub を使わないプロジェクトでも、記録と質問票だけで表は出る。
+- 行の `persona` は最後の `flow persona` の記録 `{tone, note}`(口調が 4 つのどれでもない記録は飛ばす。説明が無ければ `note: null`)、`line` は最後の `flow say` の記録 `{text, stage}`。読むときも同じようにまとめ、説明は 120 字・ひとことは 60 字で切る。記録が無ければどちらも `null`。性格とひとことの記録は、回答の届け直しで「回答のあと子が進んだ」印には数えない。board の画面には出さず、API(`/api/board`)で使う側(pixel-agents の字幕)が読む。
 
 ## 設定ファイル
 
@@ -302,7 +310,7 @@ uvx pytest -q board/tests
 | `ui_inject.py` | ui-comments の差し込み |
 | `compose.py` `rows.py` `detail.py` `sessions.py` `liveness.py` `usage.py` | 表の合成(純粋関数) |
 | `collect.py` `config.py` | 集め役(記録・質問票・`gh`・セッション・使用量)と設定 |
-| `records.py` `stages.py` `flow.py` | 記録と `flow` コマンド |
+| `records.py` `stages.py` `flow.py` `persona.py` | 記録と `flow` コマンド(`persona.py` は性格とひとことの検めと、行に載せる形) |
 | `deliver.py` `actions.py` | 配達の手段(配達係・tmux)と、画面の操作を記録に書くこと |
 | `hub.py` `start.py` `demo_launcher.py` | hub の 1 行と開始の判定、起動の部品(本物と見本の偽物) |
 | `briefs.py` | 実装前の説明のページと回答の有無を、置き場所のファイルから見つける |

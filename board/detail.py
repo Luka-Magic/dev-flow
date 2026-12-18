@@ -65,6 +65,7 @@ def start_text(line: dict) -> str:
     return f"{what}を始めた{arg}" + (f"({who})" if who else "")
 
 
+NOT_PROGRESS = ("persona", "say")  # 回答を受け取って進んだ印にしない記録(性格とひとこと)
 REPLY_WINDOW = 1800.0  # 指示への返事として拾う範囲(秒)
 
 
@@ -190,13 +191,13 @@ SAFE_PATH_RE = re.compile(r"[A-Za-z0-9~/._-]{1,300}")
 def answers(t: Topic, diagrams_dir: str, since: float, answer_files: dict | None = None,
             found: list[dict] | None = None) -> list[dict]:
     """回答の届いたページ(since より新しく、まだ処理されていないもの)と、届け直した記録。見張り(redeliver.py)が使う。
-    回答のあとに題材の記録が 1 件でもあれば(届け直しの記録を除く)、受け取って進んだとみなして入れない。
+    回答のあとに題材の記録が 1 件でもあれば(届け直しの記録と、性格・ひとことを除く)、受け取って進んだとみなして入れない。
     名前が決まった形でないページと、置き場所が安全な文字でないときは入れない(届け直す文に入るため)。"""
     if not SAFE_PATH_RE.fullmatch(diagrams_dir):
         return []
     sent = [x for x in t.records if x.get("kind") == "sent" and x.get("redeliver")]
-    own = [e for e in (record_epoch(x) for x in t.records if not (x.get("kind") == "sent" and x.get("redeliver")))
-           if e is not None]
+    own = [e for e in (record_epoch(x) for x in t.records if not (x.get("kind") == "sent" and x.get("redeliver"))
+                       and x.get("kind") not in NOT_PROGRESS) if e is not None]
     out = []
     pages = found if found is not None else confirms.items(t, answer_files=answer_files)
     for c in pages:

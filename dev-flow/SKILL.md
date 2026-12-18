@@ -67,7 +67,7 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
 - [references/ticket-size.md](references/ticket-size.md): チケットをまとめる条件・分ける条件、その場で進める変更の条件と進め方
 - [references/mock-in-plan.md](references/mock-in-plan.md): 計画の grill にモックを埋め込む段階と見せ方
 - [references/pre-implementation-brief.md](references/pre-implementation-brief.md): 実装前の説明文書の中身と回答欄
-- [parallel/README.md](parallel/README.md): worktree と tmux で複数 issue を同時に進める運用(強制の仕組みは parallel/enforcement.md)
+- [parallel/README.md](parallel/README.md): worktree と tmux で複数 issue を同時に進める運用(強制の仕組みは parallel/enforcement.md)。子に性格を付けるプロジェクト(pixel-agents)では、hub が issue の内容から性格(口調 1 つと 1〜2 文の説明)を作り、`PARALLEL_PERSONA="<口調>:<説明>"` を付けて子を起動してよい(任意。使わないプロジェクトでは付けない。説明は hub が自分の言葉でまとめ、issue の本文を写さない)
 - `docs/2026-11-28-research-ticket-size.md`(このリポジトリ): チケットを切りすぎない理由と、その場で進める基準の根拠
 - `docs/2026-10-17-research-test-review-and-mocks.md`(このリポジトリ): ルールと例の形と、早いモックの根拠
 - `~/projects/playground/reports/2026-09-21-test-review-research.md`: 完了条件を実装する側に書かせない理由(reward hacking の実証データ)

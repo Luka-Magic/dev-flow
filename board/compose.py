@@ -20,6 +20,7 @@ import detail
 import hub
 import liveness
 import outbox
+import persona
 import records
 import redeliver
 import rows
@@ -153,6 +154,8 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "started": rows.started_at(t),
         "latest": latest,
         "said": None if latest else detail.first_line(utter),  # 報告が無い行は、最新の発言の 1 行目を淡く出す
+        "persona": persona.persona_of(t.records),  # 子の性格 {tone, note}(flow persona)
+        "line": persona.line_of(t.records),  # 性格に寄せたひとこと {text, stage}(flow say)
         "talk": detail.talk(t.records, utter),
         "links": detail.links(t, grill_base),
         "history": detail.history(t.records, utter),
