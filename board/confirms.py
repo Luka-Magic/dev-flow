@@ -85,7 +85,8 @@ def _pages(t: Topic, grill_base: str, answer_files: dict) -> list[dict]:
     for b in t.briefs:
         answer = {"text": None, "at": b.get("answered_at")} if b.get("answered") else None
         out.append(_item("brief", f"brief:{b['topic']}:{int(b.get('round') or 1)}", str(b["topic"]), "実装前の説明",
-                         str(b.get("title") or ""), None, b.get("url"), answer=answer, round=int(b.get("round") or 1)))
+                         str(b.get("title") or ""), None, b.get("url"), answer=answer, round=int(b.get("round") or 1),
+                         closed=b.get("form") is False))
     link = briefing_link(t)
     if link and embed_url(link, grill_base) not in {x["url"] for x in out}:
         out.append(_item("brief", f"brief-link:{t.key}", t.key, "実装前の説明", "", None, embed_url(link, grill_base)))
@@ -143,12 +144,14 @@ def points_to_page(c: dict) -> bool:
     return c["kind"] == "ask" and any(w in c["text"] for w in PAGE_WORDS)
 
 
-def items(t: Topic, grill_base: str = "/grill/", answer_files: dict | None = None) -> list[dict]:
+def items(t: Topic, grill_base: str = "/grill/", answer_files: dict | None = None, done: bool = False) -> list[dict]:
     """確認ごとの一覧: ページ(質問票 → 実装前の説明)→ 記録の順(古い順)。
 
     行にページがあれば、そのページに答えるよう促すだけの確認は出さない(答える前は二重、答えたあとは残り続けるので)。
+    完了した題材(done)の、答えの無いページはもう待たない(確認・詰まった・案は待つ。完了の行を進行中へ戻す)。
     """
-    pages = _pages(t, grill_base, answer_files or {})
+    pages = [{**c, "closed": True} if done and c["answer"] is None else c
+             for c in _pages(t, grill_base, answer_files or {})]
     recs = [{**c, "closed": True} if pages and c["answer"] is None and points_to_page(c) else c
             for c in _from_records(t)]
     return [*pages, *recs]

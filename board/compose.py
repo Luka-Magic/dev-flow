@@ -122,7 +122,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
               acts: dict | None = None, states: dict | None = None) -> dict:
     stage, estimated = rows.stage_of(t)
     title = rows.title_of(t)
-    found = confirms.items(t, grill_base, answer_files)  # 確認ごと: 返事待ち・今見るもの・確認の箱・配達の元
+    found = confirms.items(t, grill_base, answer_files, done=stage == stages.DONE)  # 確認ごと: 返事待ち・今見るもの・確認の箱・配達の元
     waiting = detail.waiting(t, grill_base, found)
     session = t.sessions[0] if t.sessions else None
     utter = (said or {}).get(session["session_id"], []) if session else []

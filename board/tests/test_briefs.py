@@ -21,7 +21,7 @@ def test_unanswered_brief_page_is_found_with_its_topic_round_and_title(tmp_path:
 
     assert found == [{"file": "20261128-plan-56-sticky-header.html", "topic": "plan-56-sticky-header", "round": 1,
                       "project": None, "answered": False, "answered_at": None, "title": "#56 こうします",
-                      "date": "20261128"}]
+                      "date": "20261128", "form": True}]
 
 
 def test_brief_is_answered_only_when_the_answer_for_its_current_round_arrived(tmp_path: Path):

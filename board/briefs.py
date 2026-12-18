@@ -56,19 +56,20 @@ def answered_rounds(folder: Path) -> dict[str, tuple[int, float]]:
     return out
 
 
-def _parse(path: Path, default_topic: str) -> tuple[str, int, str]:
-    """ページの回答欄の題材・ラウンドと題。変わっていないページは読み直さない。"""
+def _parse(path: Path, default_topic: str) -> tuple[str, int, str, bool]:
+    """ページの回答欄の題材・ラウンドと題、回答欄があるか。変わっていないページは読み直さない。"""
     try:
         st = path.stat()
     except OSError:
-        return default_topic, 1, ""
+        return default_topic, 1, "", False
     key = (str(path), st.st_mtime_ns, st.st_size)
     if key not in _PARSED:
         text = _read(path)
         topic_m, round_m, title_m = TOPIC_ATTR_RE.search(text), ROUND_ATTR_RE.search(text), TITLE_RE.search(text)
         _PARSED[key] = (topic_m.group(1) if topic_m else default_topic,
                         int(round_m.group(1)) if round_m else 1,
-                        " ".join(html.unescape(title_m.group(1)).split()) if title_m else "")
+                        " ".join(html.unescape(title_m.group(1)).split()) if title_m else "",
+                        topic_m is not None)
     return _PARSED[key]
 
 
@@ -86,7 +87,7 @@ def scan(folder: Path) -> list[dict]:
         m = BRIEF_FILE_RE.fullmatch(path.name)
         if not m or not path.is_file():
             continue
-        topic, round_, title = _parse(path, m.group(2))
+        topic, round_, title, form = _parse(path, m.group(2))
         out.append({
             "file": rel,
             "project": project,
@@ -96,6 +97,7 @@ def scan(folder: Path) -> list[dict]:
             "answered_at": rounds[topic][1] if rounds.get(topic, (0, 0.0))[0] >= round_ else None,
             "title": title,
             "date": m.group(1),
+            "form": form,  # 回答欄(data-topic)があるか。無いページは読むだけで、答えを待たない
         })
     return out
 
