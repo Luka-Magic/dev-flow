@@ -29,6 +29,11 @@ def pane_state(text: str | None) -> str | None:
     return "idle"
 
 
+def permission_prompt(text: str | None) -> bool:
+    """窓に許可の選択肢(❯ Yes / 1. など)が出ていて、動いていない(esc to interrupt が無い)。"""
+    return bool(text) and not RUNNING_RE.search(text) and bool(CHOICE_RE.search(text))
+
+
 def _minutes(now: float, ms: object) -> int | None:
     if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms > 0:
         return max(0, int((now - ms / 1000) // 60))
@@ -78,6 +83,8 @@ def session_view(s: dict, now: float) -> dict:
         "since": stamp / 1000 if minutes is not None else None,  # 今の状態になった時刻(エポック秒)
         "tmux": tmux_target(s.get("tmux")),
         "cwd": s.get("cwd") or "",
+        "permission": (s.get("status") == "waiting" and "permission" in str(s.get("waitingFor") or ""))
+                      or permission_prompt(s.get("pane")),
     }
 
 

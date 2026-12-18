@@ -17,6 +17,7 @@ import briefs
 import confirms
 import detail
 import hub
+import liveness
 import outbox
 import records
 import redeliver
@@ -73,6 +74,12 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         if where and where[1]:
             project, key, n = where
             get(project, key, n).sessions.append(sessions.session_view(s, now))
+    for c in data.get("child_panes", []):  # 子の窓があるのにセッションがまだ無い = 起動の途中か、確認で止まっている
+        where = sessions.locate(str(c.get("cwd", "")), data.get("projects", {}))
+        if where and where[1] and where[0] == c.get("project"):
+            t = get(*where)
+            if not t.sessions:
+                t.launch = liveness.launching(c.get("pane"))
     grill_base = data.get("grill_base", "/grill/")
     sheet_list = grill.get("topics", []) if isinstance(grill, dict) else []
     for b in data.get("briefs", []):
@@ -109,7 +116,8 @@ def status_of(stage: str, open_confirms: bool = False) -> str:
 
 def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/",
               diagrams_dir: str = "~/.agent/diagrams", horizon: float = redeliver.HORIZON,
-              answer_files: dict | None = None, said: dict | None = None, chat_logs: dict | None = None) -> dict:
+              answer_files: dict | None = None, said: dict | None = None, chat_logs: dict | None = None,
+              acts: dict | None = None, states: dict | None = None) -> dict:
     stage, estimated = rows.stage_of(t)
     title = rows.title_of(t)
     found = confirms.items(t, grill_base, answer_files)  # 確認ごと: 返事待ち・今見るもの・確認の箱・配達の元
@@ -117,6 +125,9 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
     session = t.sessions[0] if t.sessions else None
     utter = (said or {}).get(session["session_id"], []) if session else []
     latest = detail.latest_report(t.records)
+    acts = acts or {}
+    if session:  # いましていること(会話記録から)と許可待ち
+        session = liveness.with_activity(session, acts.get(session["session_id"]), now)
     if session and waiting:
         session = sessions.with_waiting(session)
     return {
@@ -133,6 +144,8 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "status": status_of(stage, any(c["kind"] in REOPENING for c in confirms.pending(found))),
         "waiting": waiting,
         "session": session,
+        "launch": t.launch if not session else None,
+        "receipts": liveness.receipts(t.records, acts, states or {}, now),
         "can_send": bool(t.sessions) and bool(t.project),  # 送る相手(動いているセッション)がいる行だけ
         "context": usage.context_of(usage_by_sid.get(t.sessions[0]["session_id"]), now) if t.sessions else None,
         "started": rows.started_at(t),
@@ -293,6 +306,8 @@ def compose(data: dict) -> dict:
     shown: set[str] = set()
     configured = data.get("projects", {})
     alive_names = {s.get("name") for s in alive_sessions(data)}
+    acts = data.get("activity") or {}
+    states = {v["session_id"]: v for v in (sessions.session_view(s, now) for s in alive_sessions(data))}
     loose: dict[str, list[dict]] = {}  # issue に紐付かない開いた PR(表の行にせず、表の下に 1 行で出す)
     for (project, key), t in topics.items():
         if key.startswith("pr-") and t.issue is None and not (t.records or t.sessions or t.sheets):
@@ -300,7 +315,7 @@ def compose(data: dict) -> dict:
             continue
         row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"), diagrams_of(data),
                         answer_files=data.get("answer_files"), said=data.get("transcripts"),
-                        chat_logs=data.get("chats"))
+                        chat_logs=data.get("chats"), acts=acts, states=states)
         row["approve"] = approve_state(configured.get(project), alive_names)
         by_project.setdefault(project, []).append(row)
         shown.update(s["session_id"] for s in t.sessions[:1])
@@ -318,7 +333,8 @@ def compose(data: dict) -> dict:
         tab["hub"] = hub.hub_view(tab["project"], conf, data, alive,
                                   lambda t: build_row(t, usage_by_sid, now, grill_base, diagrams_of(data),
                                                       answer_files=data.get("answer_files"),
-                                                      said=data.get("transcripts"), chat_logs=data.get("chats"))
+                                                      said=data.get("transcripts"), chat_logs=data.get("chats"),
+                                                      acts=acts, states=states)
                                   ) if conf is not None else None
         if tab["hub"] is not None:  # hub の行の案(hub が出した issue 案など)も、同じ枠で承認できる
             tab["hub"] = {**tab["hub"], "row": {**tab["hub"]["row"], "approve": approve_state(conf, alive_names)}}

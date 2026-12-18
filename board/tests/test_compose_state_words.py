@@ -26,12 +26,25 @@ def test_session_states_are_working_or_idle():
     assert _row(status="idle", minutes_ago=986)["session"]["label"] == "Idle 16h"
 
 
-def test_a_permission_prompt_is_not_told_apart():
+def test_a_permission_prompt_is_shown_as_its_own_state():
     pane = "Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"
     row = _row(status="waiting", minutes_ago=3, pane=pane, waiting_for="permission prompt")
 
-    assert (row["session"]["state"], row["session"]["label"], row["waiting"]) == ("idle", "Idle 3m", [])
+    assert (row["session"]["state"], row["session"]["label"], row["waiting"]) == ("permission", "許可待ち", [])
+    assert "窓で答える" in row["session"]["detail"]
     assert row["focus"] is None
+
+
+def test_the_session_file_alone_tells_a_permission_prompt():
+    row = _row(status="waiting", minutes_ago=3, waiting_for="permission prompt")
+
+    assert row["session"]["state"] == "permission"
+
+
+def test_a_running_pane_with_choices_on_screen_is_not_a_permission_prompt():
+    pane = "❯ 1. Yes\n  2. No\n· Thinking… (esc to interrupt)\n"
+
+    assert _row(status="busy", pane=pane)["session"]["state"] == "working"
 
 
 def test_idle_session_with_something_waiting_for_the_user_says_waiting():

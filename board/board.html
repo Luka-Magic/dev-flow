@@ -200,6 +200,11 @@ a.wait:hover { color: var(--text); }
 a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4px; }
 .ses { white-space: nowrap; font-size: var(--fs-s); }
 .ses.working { color: var(--s-review); } .ses.idle { color: var(--sub); } .ses.waiting { color: var(--accent); font-weight: 600; }
+.ses.permission { color: var(--err); font-weight: 600; }
+/* いましていること(会話記録から)。長く何も書いていないときは赤く */
+.ses-detail { display: block; max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-s); color: var(--sub); }
+.ses-detail.quiet { color: var(--err); }
+#outbox li.queued { color: var(--s-review); } #outbox li.read { color: var(--sub); }
 .age { color: var(--mute); }
 #empty { padding: 40px 16px; color: var(--mute); display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #empty[hidden], #empty-reset[hidden] { display: none; }
@@ -488,7 +493,7 @@ td.c-latest span.said { color: var(--mute); }
         <h3 class="lab" id="h-talk">セッションの発言</h3>
         <details id="talk-old" hidden><summary></summary><ol id="talk-list"></ol></details>
         <div id="talk-last"></div>
-        <p id="talk-working" role="status" hidden><span class="spin" aria-hidden="true"></span>Writing...</p>
+        <p id="talk-working" role="status" hidden><span class="spin" aria-hidden="true"></span><span id="talk-doing">Writing...</span></p>
       </section>
       <div class="cmd" id="cmd">
         <label class="sr-only" for="msg" id="send-lab">この題材のセッションに送る</label>
@@ -815,13 +820,21 @@ td.c-latest span.said { color: var(--mute); }
     }
     return wrap;
   }
-  function sessionCell(s) {
-    if (!s) return el("span", "ses idle", "");
-    var span = el("span", "ses lead " + s.state);
-    var ic = { working: "activity", waiting: "bell", idle: "pause" }[s.state];
+  // s はセッションの欄、無ければ launch(子の窓はあるのにセッションがまだ無い: Starting / Waiting for you)
+  function sessionCell(s, launch) {
+    var v = s || launch;
+    if (!v) return el("span", "ses idle", "");
+    var wrap = el("span", "");
+    var span = el("span", "ses lead " + v.state);
+    var ic = { working: "activity", waiting: "bell", idle: "pause", permission: "alert", starting: "activity" }[v.state];
     if (ic) span.appendChild(icon(ic));
-    span.appendChild(el("span", "", s.label));
-    return span;
+    span.appendChild(el("span", "", v.label));
+    wrap.appendChild(span);
+    if (v.detail) {  // いましていること・最後の出力からの時間(長く無言なら赤)
+      var d = el("span", "ses-detail" + (v.quiet ? " quiet" : ""), v.detail);
+      d.title = v.detail; wrap.appendChild(d);
+    }
+    return wrap;
   }
   // 返事待ちのもの: 印だけ。押すと行と同じく枠が開き、そこでページに答える(別のタブは開かない)
   function waitCell(r) {
@@ -876,7 +889,7 @@ td.c-latest span.said { color: var(--mute); }
       var waits = waitCell(r);
       if (waits) cells[1].appendChild(waits);
       cells[2].appendChild(stageCell(r));
-      cells[3].appendChild(sessionCell(r.session));
+      cells[3].appendChild(sessionCell(r.session, r.launch));
       if (r.context) { cells[4].textContent = r.context.pct + "%"; cells[4].title = ago(r.context.age_min); }
       // 報告が無い行は、セッションの最新の発言の 1 行目を淡く出す
       var latest = el("span", r.latest ? "" : "said", r.latest || r.said || ""); if (r.latest || r.said) latest.title = r.latest || r.said;
@@ -1010,7 +1023,7 @@ td.c-latest span.said { color: var(--mute); }
     $("msg").placeholder = r.send_to === "hub" ? "この題材は hub が進めています。hub に送ります" : "例: テストを先に直してから push して";
     $("send").disabled = !canSend; $("msg").disabled = !canSend;
     var waitingOut = (r.outbox || []).some(function (o) { return !o.auto && o.state !== "expired"; });
-    $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut;
+    $("cmd").hidden = !canSend && !(r.drafts || []).length && !waitingOut && !(r.receipts || []).length;
     var acts = $("draft-actions");
     var ap = r.approve || { enabled: false, reason: null };
     var key = (r.drafts || []).map(function (d) { return d.draft_id; }).join(",") + (canSend ? "|send" : "") + "|" + ap.enabled;
@@ -1103,6 +1116,7 @@ td.c-latest span.said { color: var(--mute); }
     var talk = (r.talk || []).map(function (t) { return { who: t.who, text: t.text, ts: localTs(t.at) }; });
     var working = !!(r.session && r.session.state === "working");
     $("talk-working").hidden = !working;
+    $("talk-doing").textContent = working && r.session.detail ? r.session.detail : "Writing...";
     markNewTalk(r);
     var key = r.id + "|" + JSON.stringify(talk) + "|" + chatMode;
     if (!talk.length && working) $("talk-box").hidden = false;  // 発言がまだ無くても、書いている最中は欄を出す
@@ -1127,12 +1141,15 @@ td.c-latest span.said { color: var(--mute); }
     var d = new Date(at * 1000), p = function (n) { return String(n).padStart(2, "0"); };
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
   }
-  // 画面の操作は記録に書かれ、配達係が届ける。まだ届いていないものだけ、その様子を出す(自動の知らせは出さない)
+  // 画面の操作は記録に書かれ、配達係が届ける。まだ届いていないものはその様子を、
+  // 届いたもの(receipts)は行方(届いた・読んだ・読んで作業中)を出す(自動の知らせは出さない)
   function renderOutbox(r) {
     var ul = $("outbox"), items = (r.outbox || []).filter(function (o) { return !o.auto && o.state !== "expired"; });
+    var done = r.receipts || [];
     ul.textContent = "";
-    ul.hidden = !items.length;
+    ul.hidden = !items.length && !done.length;
     items.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
+    done.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
   }
   // 同時に動かす子の数: −と+で変えると、少し待ってから 1 回だけ保存する(続けて押しても hub へ届く文は 1 通)
   var SLOTS_SETTLE_MS = 1500;
@@ -1443,7 +1460,9 @@ td.c-latest span.said { color: var(--mute); }
     open.querySelector(".who").textContent = h.row.title;
     var ses = open.querySelector(".ses");
     ses.className = "ses " + h.state;
-    ses.textContent = h.label;
+    var hd = (h.row.session || {}).detail || "";  // いましていること(長いものは詰める)
+    ses.textContent = h.label + (hd ? " · " + (hd.length > 40 ? hd.slice(0, 40) + "…" : hd) : "");
+    ses.title = hd;
     open.querySelector(".ctx").textContent = h.context ? "コンテキスト " + h.context.pct + "%" : "";
     open.querySelector(".slots").textContent = h.slots ? h.slots.label : "";
     var hw = h.row.waiting || [];  // hub の確認(flow ask)などの返事待ち。押すと枠で答えられる
