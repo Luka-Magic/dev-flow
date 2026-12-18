@@ -65,6 +65,17 @@ exec ~/.claude/skills/dev-flow/parallel/parallel.sh "$@"
 <repo>-parallel.sh 11-create-trip 6-hide@fix    # 起動する(窓名は issue 番号。衝突したら <番号>-<slug>)
 ```
 
+子に性格を付けるとき(任意。使うプロジェクトだけ。今は pixel-agents が字幕の口調に使う):
+
+```bash
+PARALLEL_PERSONA="cheerful:明るく前に進む。困ったら素直に頼る" <repo>-parallel.sh 24-persona
+```
+
+- 形は `<口調>:<性格の説明>`。口調は `polite`(丁寧)/ `cheerful`(元気)/ `cool`(クール)/ `careful`(慎重)のどれか。説明(1〜2 文、120 字まで)は省ける(`PARALLEL_PERSONA=cool`)。説明に `"` `` ` `` `$` `\` と改行は使えない。違う口調や使えない文字なら起動せずに止まる。
+- hub が issue の内容から性格を作って渡す。1 回の起動の子すべてに同じ性格が付くので、子ごとに変えるなら 1 本ずつ起動する。
+- あるときだけ、子への指示の末尾に「起動直後に `flow persona <口調> "<説明>"` を 1 回」「報告のたびに、その口調で `flow say "<ひとこと>"`(60 字まで)」を足す。無いときの指示は今までと 1 バイトも変わらない。
+- 記録は board の行の `persona` / `line` に載る(`board/README.md`)。
+
 起動したら、次を確かめる。
 
 - 各窓のステータス行の `Model:` が Opus になっている。Fable なら、その窓で `/model opus[1m]` を打つ。

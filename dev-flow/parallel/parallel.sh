@@ -24,6 +24,9 @@
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
 #   PARALLEL_LEAN       1（既定）なら子を軽く起動する: MCP を読まない・下の設定で要らないプラグインを切る・下のツールを外す。0 で素の起動
 #   PARALLEL_CHILD_SETTINGS 子に --settings で渡す設定（既定: この隣の child-settings.json。要らないプラグインの enabledPlugins: false）
+#   PARALLEL_PERSONA    子の性格 "<口調>:<性格の説明>"（口調は polite / cheerful / cool / careful。説明は省けて、" ` $ \ は使えない）。
+#                       あるときだけ、指示の末尾に flow persona / flow say の決まりを足す（無ければ指示は今までと同じ）。
+#                       1 回の起動の子すべてに同じ性格が付くので、性格を変えるなら 1 本ずつ起動する
 #   PARALLEL_CHILD_DISALLOW 子から外すツール（カンマ区切り。既定 Artifact 系と Workflow。
 #                       MCP を切ると claude-artifacts の代わりに組み込みの Artifact（定義が大きい）が出るため）
 #
@@ -65,6 +68,18 @@ if [[ "$LEAN" == 1 ]]; then
   [[ -f "$CHILD_SETTINGS" ]] || { echo "子の設定が見つかりません: $CHILD_SETTINGS（PARALLEL_LEAN=0 で素の起動）" >&2; exit 1; }
   lean_flags="--strict-mcp-config --settings $(printf '%q' "$CHILD_SETTINGS")"
   [[ -n "$CHILD_DISALLOW" ]] && lean_flags="$lean_flags --disallowedTools $(printf '%q' "$CHILD_DISALLOW")"
+fi
+PERSONA="${PARALLEL_PERSONA:-}"
+PERSONA_TONE="${PERSONA%%:*}"; PERSONA_NOTE=""
+[[ "$PERSONA" == *:* ]] && PERSONA_NOTE="${PERSONA#*:}"
+if [[ -n "$PERSONA" ]]; then
+  case "$PERSONA_TONE" in
+    polite|cheerful|cool|careful) ;;
+    *) echo "PARALLEL_PERSONA の口調が違います: '$PERSONA_TONE'（使えるもの: polite / cheerful / cool / careful）" >&2; exit 1 ;;
+  esac
+  if [[ "$PERSONA_NOTE" == *[\"\`\$\\]* || "$PERSONA_NOTE" == *$'\n'* ]]; then
+    echo "PARALLEL_PERSONA の性格の説明に \" \` \$ \\ と改行は使えません" >&2; exit 1
+  fi
 fi
 DRY=false; FORCE=false
 while [[ "${1:-}" == --* ]]; do
@@ -216,6 +231,18 @@ HUB
 PROMPT
 }
 
+# 子の性格とひとことの決まり。PARALLEL_PERSONA があるときだけ、指示の末尾に足す（無ければ何も出さない）
+persona_for() {
+  [[ -n "$PERSONA" ]] || return 0
+  local cmd="flow persona $PERSONA_TONE"
+  [[ -n "$PERSONA_NOTE" ]] && cmd="$cmd \"$PERSONA_NOTE\""
+  cat <<PERSONA
+あなたの性格: 口調 $PERSONA_TONE$( [[ -n "$PERSONA_NOTE" ]] && echo "／$PERSONA_NOTE" )
+  起動したら最初に 1 回だけ $cmd を実行して記録する
+  flow report で報告するたびに、この性格の口調で 1〜2 文のひとこと（60 字まで）を flow say "<ひとこと>" で記録する（報告に無いことは書かない）
+PERSONA
+}
+
 tmux has-session -t "$SESSION" 2>/dev/null && EXISTS=true || EXISTS=false
 
 for arg in "$@"; do
@@ -236,11 +263,11 @@ for arg in "$@"; do
 
   if $DRY; then
     echo "  + tmux 窓 '$win' で $launch を起動"
-    echo "---- 渡す指示 ----"; $gen "$name" "$dir" "$branch" | sed '/^$/N;/^\n$/D'; echo "------------------"
+    echo "---- 渡す指示 ----"; { $gen "$name" "$dir" "$branch"; persona_for; } | sed '/^$/N;/^\n$/D'; echo "------------------"
     continue
   fi
 
-  msg="$(mktemp)"; $gen "$name" "$dir" "$branch" | sed '/^$/N;/^\n$/D' > "$msg"
+  msg="$(mktemp)"; { $gen "$name" "$dir" "$branch"; persona_for; } | sed '/^$/N;/^\n$/D' > "$msg"
   if $EXISTS; then tmux new-window -t "$SESSION" -n "$win" -c "$dir"
   else tmux new-session -d -s "$SESSION" -n "$win" -c "$dir"; EXISTS=true; fi
   # 指示ファイルは読み終わったその場で消す（$( ) の中で cat → rm の順に走る）

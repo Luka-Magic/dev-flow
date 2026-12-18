@@ -10,6 +10,9 @@
   flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>]
                                ユーザーへの確認(board の行に出て、答えは質問した本人のセッションへ届く)
   flow answers                 自分の確認への答えを読む(届かなかったときの取り直し)
+  flow persona <口調> ["<性格の説明>"]
+                               子の性格(口調は polite / cheerful / cool / careful)。起動直後に 1 回
+  flow say "<ひとこと>"        性格に寄せたひとこと(60 字まで)。書いたときの段階を添える
 
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
   プロジェクト … BOARD_PROJECT → git の共通ディレクトリ(worktree でも本体)の親フォルダ名
@@ -29,7 +32,9 @@ import sys
 from pathlib import Path
 
 import confirms
+import persona
 import records
+import rows
 import stages
 from records import LEADING_NUMBER_RE, sanitize_key
 
@@ -39,6 +44,7 @@ ISSUE_IN_BRANCH_RE = re.compile(r"#(\d{1,6})(?!\d)")
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
 HUB_TOPIC = "_hub"  # hub.HUB_KEY と同じ(hub の記録)
 MAX_OPTIONS = 8
+MAX_PERSONA_NOTE = persona.MAX_NOTE
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -186,6 +192,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--option", action="append", metavar="選択肢", help="選択肢(何度でも)")
     sp.add_argument("--recommend", type=int, metavar="番号", help="推奨する選択肢の番号(1 から)")
     common(sp)
+    sp = sub.add_parser("persona", help="子の性格(口調と説明)")
+    sp.add_argument("tone", help=f"口調({' / '.join(persona.TONES)})")
+    sp.add_argument("note", nargs="?", help=f"性格の説明({persona.MAX_NOTE} 字まで)")
+    common(sp)
+    sp = sub.add_parser("say", help=f"性格に寄せたひとこと({persona.MAX_SAY} 字まで)")
+    sp.add_argument("text")
+    common(sp)
     sp = sub.add_parser("answers", help="自分の確認への答えを読む")
     sp.add_argument("--project", help="プロジェクト名(既定: 作業フォルダから)")
     for name in ("pr-draft", "issue-draft"):
@@ -211,6 +224,10 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
                 "worktree": str(work_tree(cwd))}
     if args.cmd == "ask":
         return build_ask(args, cwd, env)
+    if args.cmd == "persona":
+        return {"kind": "persona", "tone": persona.check_tone(args.tone), "note": persona.check_note(args.note)}
+    if args.cmd == "say":  # 段階は main で添える(記録を読むため)
+        return {"kind": "say", "text": persona.check_say(args.text)}
     kind = "pr_draft" if args.cmd == "pr-draft" else "issue_draft"
     return {"kind": kind, **read_draft(args.file)}
 
@@ -235,6 +252,8 @@ def main(argv: list[str] | None = None, cwd: Path | None = None, env: dict[str, 
         if not project or not topic:
             raise ValueError("プロジェクトか題材が決まらない。--project と --topic で渡してください")
         entry = build_entry(args, cwd, env)
+        if entry["kind"] == "say":  # 書いた時点の段階 = この題材の記録の最後の step(無ければ null)
+            entry = {**entry, "stage": rows.last_step(records.read(root, project, topic))}
         if issue is not None:
             entry = {**entry, "issue": issue}
         if env.get("BOARD_BY"):
