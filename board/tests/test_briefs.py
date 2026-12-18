@@ -20,7 +20,8 @@ def test_unanswered_brief_page_is_found_with_its_topic_round_and_title(tmp_path:
     found = briefs.scan(tmp_path)
 
     assert found == [{"file": "20261128-plan-56-sticky-header.html", "topic": "plan-56-sticky-header", "round": 1,
-                      "answered": False, "answered_at": None, "title": "#56 こうします", "date": "20261128"}]
+                      "project": None, "answered": False, "answered_at": None, "title": "#56 こうします",
+                      "date": "20261128"}]
 
 
 def test_brief_is_answered_only_when_the_answer_for_its_current_round_arrived(tmp_path: Path):
@@ -56,3 +57,23 @@ def test_unchanged_pages_are_not_read_again(tmp_path: Path, monkeypatch):
     again = briefs.scan(tmp_path)
 
     assert reads == [] and again[0]["topic"] == "plan-56-sticky-header"
+
+
+def test_brief_pages_in_a_project_folder_are_found_with_the_project(tmp_path: Path):
+    folder = tmp_path / "p" / "demo"
+    folder.mkdir(parents=True)
+    _page(folder, "20261219-plan-56-sticky-header.html", "plan-56-sticky-header")
+    (tmp_path / "p" / "bad name").mkdir()
+
+    found = briefs.scan(tmp_path)
+
+    assert [(b["file"], b["project"]) for b in found] == [("p/demo/20261219-plan-56-sticky-header.html", "demo")]
+
+
+def test_a_brief_in_a_project_folder_belongs_to_that_project_by_the_folder_name():
+    brief = {"topic": "plan-56-sticky-header", "project": "dev-flow"}
+    paths = {"dev-flow-board": "/home/u/ai_agent/dev-flow", "demo": "/work/demo"}
+
+    assert briefs.owner(brief, {}, [], paths) == ("dev-flow-board", 56)
+    assert briefs.owner({**brief, "project": "demo"}, {}, [], paths) == ("demo", 56)
+    assert briefs.owner({**brief, "project": "unknown"}, {}, [], paths) is None

@@ -7,7 +7,8 @@
 ## 作り方
 
 - html スキルの規範で書く。
-- 保存先は `~/.agent/diagrams/{yyyymmdd}-plan-<チケットslug>.html`。grill-visual と同じサーバーで配信され、`./design-system/` を共有する。URL は質問票と同じホスト名で出す。
+- 保存先は `~/.agent/diagrams/p/<プロジェクト>/{yyyymmdd}-plan-<チケットslug>.html`。`<プロジェクト>` はリポジトリ本体のフォルダ名(worktree の中でも本体の名前。`basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`)。grill-visual と同じサーバーで配信され、`./design-system/` を共有する(サーバーがプロジェクトのフォルダからも共有の部品につなぐ)。
+- ユーザーに渡す URL は、プロジェクトの説明の固定のページ `<質問票の URL の根>p/<プロジェクト>/#{yyyymmdd}-plan-<チケットslug>`(左に一覧、右にこの説明が開く)。質問票と同じホスト名で出す。
 
 ## 中身(この順)
 

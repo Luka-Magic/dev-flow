@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import PurePosixPath
 
 import briefs
 import confirms
@@ -83,7 +84,8 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
     grill_base = data.get("grill_base", "/grill/")
     sheet_list = grill.get("topics", []) if isinstance(grill, dict) else []
     for b in data.get("briefs", []):
-        found = briefs.owner(b, data.get("worktrees", {}), sheet_list)
+        found = briefs.owner(b, data.get("worktrees", {}), sheet_list,
+                             {n: str(c.get("path", "")) for n, c in data.get("projects", {}).items()})
         if found and (found[0], str(found[1])) in topics:  # ページだけでは行を作らない(古い説明で行を戻さない)
             get(found[0], str(found[1]), found[1]).briefs.append({**b, "url": f"{grill_base}{b['file']}"})
     return topics
@@ -215,6 +217,13 @@ def loose_pr(p: dict) -> dict:
             "ci": detail.ci_state(p)}
 
 
+def pages_url(conf: dict | None, grill_base: str) -> str | None:
+    """プロジェクトの説明の固定のページ(grill-visual の /p/<リポジトリのフォルダ名>/)。"""
+    path = (conf or {}).get("path")
+    name = PurePosixPath(path).name if isinstance(path, str) and path else ""
+    return f"{grill_base}p/{name}/" if briefs.PROJECT_RE.fullmatch(name) else None
+
+
 def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> dict:
     ordered = nest(sorted(rs, key=sort_key))
     first_active = next((i for i, r in enumerate(ordered) if r["status"] != "done"), None)
@@ -325,6 +334,7 @@ def compose(data: dict) -> dict:
                    key=lambda p: (order.get(p, len(order)), p))
     tabs = [{**build_tab(p, by_project[p], tab_notes(p, data)), "about": data.get("about", {}).get(p),
              "loose_prs": sorted(loose.get(p, []), key=lambda x: x["number"]),
+             "pages_url": pages_url(configured.get(p), data.get("grill_base", "/grill/")),
              "visibility": data.get("tab_visibility", {}).get(p, "show")} for p in names]
     alive = alive_sessions(data)
     grill_base = data.get("grill_base", "/grill/")

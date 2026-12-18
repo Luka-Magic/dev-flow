@@ -51,7 +51,7 @@ board は 127.0.0.1 だけで待ち受ける。外から開くときは Tailscal
 ```bash
 flow step 仕様                                  # 段階が変わった(計画 / 仕様 / チケット / テストケース / UI確認 / 実装前の説明 / 実装 / レビュー / 完了)
 flow report "計画の質問票を出した" --link 質問票=http://127.0.0.1:8787/grill-12-export.html
-flow report "実装前の説明を出した" --link 実装前の説明=http://127.0.0.1:8787/20261128-plan-export.html
+flow report "実装前の説明を出した" --link 実装前の説明=http://127.0.0.1:8787/p/demo/#20261128-plan-export
 flow stuck "テスト用の DB が立ち上がらない"
 flow test-request docs/specs/7-export.md       # 仕様ができた。hub にテストケース(ルールと例)を頼む(hub へ 1 回知らせる)
 flow pr-draft pr.md                             # PR 案。1 行目がタイトル、残りが本文の全文
@@ -276,6 +276,10 @@ PR 案・issue 案(子や hub が `flow pr-draft` / `flow issue-draft` で記録
 - `届いた。相手は作業中で、区切りで読む(3m 待ち)` … 相手の会話記録に届いた記録(queue-operation の enqueue)はあるが、まだ読んでいない
 - `いま読んだ。作業中` / `5m 前に読んだ` … 読んだ(手を止めていれば user の記録、作業中なら区切りで queued_command の記録になる)
 - `届けた` … 配達係は届けたが、動いているセッションの記録に見つからない(相手が終わった など)
+
+## 説明の一覧
+
+各プロジェクトのタブの概要の帯に「説明の一覧」を出す。押すと grill-visual の固定のページ `/grill/p/<リポジトリのフォルダ名>/` が開き、そのプロジェクトの説明・質問票・実装前の説明が新しい順に並ぶ(左に一覧、右で開く)。説明のページは `~/.agent/diagrams/p/<リポジトリのフォルダ名>/` に置く決まり(`~/.claude/rules/common/explain-pages.md`)。実装前の説明は、そこに置いたものも見つける(`briefs.py`。プロジェクトはフォルダの名前で決まる)。
 
 ## テスト
 
