@@ -289,6 +289,13 @@ PR 案・issue 案(子や hub が `flow pr-draft` / `flow issue-draft` で記録
 
 各プロジェクトのタブの概要の帯に「説明の一覧」を出す。押すと grill-visual の固定のページ `/grill/p/<リポジトリのフォルダ名>/` が開き、そのプロジェクトの説明・質問票・実装前の説明が新しい順に並ぶ(左に一覧、右で開く)。説明のページは `~/.agent/diagrams/p/<リポジトリのフォルダ名>/` に置く決まり(`~/.claude/rules/common/explain-pages.md`)。実装前の説明は、そこに置いたものも見つける(`briefs.py`。プロジェクトはフォルダの名前で決まる)。
 
+## dev-flow へのバグ報告
+
+dev-flow(board・スキル)自身の不具合を、dev-flow の hub(`dev-flow-board-hub`)へ届ける入口。報告は 1 件 1 フォルダで `~/.agent/devflow/bugs/<id>/` に残り(`report.json` と画像)、届ける指示が `dev-flow-board/_hub` の記録に足される。hub が止まっていても、起きたときに配達係が届ける。届いた hub は report.json と画像を読んで dev-flow に issue を立て、`flow bug-issue <id> <URL>`、直してマージしたら `flow bug-done <id>` で記録する。
+
+- **board から:** 右上の虫のボタン。文を書き、画像は貼り付け(Ctrl+V)・ドロップ・選ぶ(png・jpg・gif・webp、1 枚 8 MB・6 枚まで)。いま開いているタブのこととして送れる。下に最近の報告と、配達待ち / hub に届けた / issue / 対応済み が並び、ボタンには未対応の件数が出る
+- **ほかの hub から:** ユーザーに「dev-flow-board-hub にバグとして報告して」と言われたら `flow bug "<何が起きたか・どうすると起きるか・どうなってほしいか>" [--image <パス> ...]`。どのプロジェクトからかは作業フォルダから付く
+
 ## テスト
 
 ```bash
@@ -313,6 +320,7 @@ uvx pytest -q board/tests
 | `records.py` `stages.py` `flow.py` `persona.py` | 記録と `flow` コマンド(`persona.py` は性格とひとことの検めと、行に載せる形) |
 | `deliver.py` `actions.py` | 配達の手段(配達係・tmux)と、画面の操作を記録に書くこと |
 | `hub.py` `start.py` `demo_launcher.py` | hub の 1 行と開始の判定、起動の部品(本物と見本の偽物) |
+| `bugs.py` `bug_cli.py` `bug.js` | dev-flow へのバグ報告(残す・届ける・一覧)、`flow bug` 系のコマンド、画面の虫のボタン |
 | `briefs.py` | 実装前の説明のページと回答の有無を、置き場所のファイルから見つける |
 | `statusline_tee.py` | 使用量の書き出し |
 | `board.html` | 画面(1 ファイル) |
