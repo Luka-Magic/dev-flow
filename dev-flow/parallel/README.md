@@ -36,10 +36,18 @@
 ### 1. hub を開く
 
 ```bash
-~/bin/<repo>-hub.sh
+~/bin/<repo>-hub.sh          # 同じ名前の hub があれば開き直す
+~/bin/<repo>-hub.sh --new    # 文脈が大きくなりすぎたときだけ、新しく始める
 ```
 
-開いたら `/rename <repo>-hub` で名前を付ける。ラッパーの `PARALLEL_HUB` と `.claude/project-init.json` の `parallel.hub` も同じ名前にする。board の配達係が、この名前へ承認や子の知らせを届けるためである。
+hub は名前で 1 つに決める。名前はラッパーの `PARALLEL_HUB`(決まりは `<repo>-hub`)で、`.claude/project-init.json` の `parallel.hub` も同じにする。board の配達係が、この名前へ承認や子の知らせを届けるためである。
+
+ラッパーは最後に `parallel/hub-session.py "$PARALLEL_HUB" <claude の引数>` を exec する。
+
+- その名前の hub がもう動いていれば、起動せずに止める(同じ名前の hub が 2 つあると、配達の宛先が決まらない)。
+- 作業フォルダのセッション記録から、名前が同じで一番新しいものを `claude --resume` で開き直す。
+- 見つからないとき、または `--new` を付けたときだけ、`claude --name <名前>` で新しく始める。
+- `--dry-run` を付けると、実行するコマンドを出すだけで起動しない。
 
 ### 2. 子を起動する
 
