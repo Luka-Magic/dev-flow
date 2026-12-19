@@ -127,16 +127,21 @@ def _from_records(t: Topic) -> list[dict]:
 
 def _draft(x: dict, lines: list[dict], replaced: bool, topic: str) -> dict:
     """案の答え: 承認(approve)か「直して」(revise)。新しい案があれば、古い案はもう待たない。"""
-    reply = next((y for y in lines if y.get("kind") in ("approve", "revise") and y.get("draft_id") == x["draft_id"]),
-                 None)
+    reply = next((y for y in lines if y.get("kind") in ("approve", "revise", "withdraw")
+                  and y.get("draft_id") == x["draft_id"]), None)
     answer = None
     if reply is not None:
         text = ("承認(マージまで)" if reply.get("merge") else "承認") if reply["kind"] == "approve" \
-            else f"直して: {reply.get('text', '')}"
+            else withdraw_text(reply) if reply["kind"] == "withdraw" else f"直して: {reply.get('text', '')}"
         answer = {"text": text, "at": record_epoch(reply), "approve": reply["kind"] == "approve"}
     return _item(x["kind"], x["draft_id"], topic, DRAFT_KINDS[x["kind"]], str(x.get("title", "")), record_epoch(x),
                  answer=answer, closed=replaced, title=str(x.get("title", "")), body=str(x.get("body", "")),
                  issue=x.get("issue"))
+
+
+def withdraw_text(line: dict) -> str:
+    """取り下げの言い方: 「取り下げ(理由)」。"""
+    return "取り下げ" + (f"({line['reason']})" if line.get("reason") else "")
 
 
 def points_to_page(c: dict) -> bool:

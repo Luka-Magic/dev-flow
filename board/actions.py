@@ -57,7 +57,8 @@ def _draft(lines: list[dict], draft_id: str) -> dict:
 
 
 def _replied(lines: list[dict], draft_id: str) -> dict | None:
-    return next((x for x in lines if x.get("kind") in ("approve", "revise") and x.get("draft_id") == draft_id), None)
+    return next((x for x in lines if x.get("kind") in ("approve", "revise", "withdraw")
+                 and x.get("draft_id") == draft_id), None)
 
 
 def approve(root: Path, project: str, topic: str, draft_id: str, merge: bool = False) -> dict:

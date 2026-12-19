@@ -35,6 +35,8 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
         return f"{DRAFT_KINDS[kind]}: {line.get('title', '')}"
     if kind == "revise":
         return f"直してと返した: {line.get('text', '')}"
+    if kind == "withdraw":
+        return f"取り下げ: {line.get('title') or line.get('draft_id', '')}" + (f"({line['reason']})" if line.get("reason") else "")
     if kind == "approve":
         return f"承認した: {line.get('title') or line.get('draft_id', '')}"
     if kind == "start":

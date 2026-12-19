@@ -70,9 +70,12 @@ def waiting_sheets(t: Topic) -> list[dict]:
 DRAFT_KINDS = {"pr_draft": "PR 案", "issue_draft": "issue 案"}
 
 
+DRAFT_CLOSERS = ("approve", "withdraw")  # 案を閉じる記録(承認か、出した側の取り下げ)
+
+
 def pending_drafts(lines: list[dict]) -> list[dict]:
     """承認待ちの案。種類ごとに最後の 1 件だけを見る(新しい案が古い案を置き換える)。"""
-    approved = {line.get("draft_id") for line in lines if line.get("kind") == "approve"}
+    approved = {line.get("draft_id") for line in lines if line.get("kind") in DRAFT_CLOSERS}
     latest: dict[str, dict] = {}
     for line in lines:
         if line.get("kind") in DRAFT_KINDS and isinstance(line.get("draft_id"), str):
