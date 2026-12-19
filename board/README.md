@@ -56,6 +56,7 @@ flow stuck "テスト用の DB が立ち上がらない"
 flow test-request docs/specs/7-export.md       # 仕様ができた。hub にテストケース(ルールと例)を頼む(hub へ 1 回知らせる)
 flow pr-draft pr.md                             # PR 案。1 行目がタイトル、残りが本文の全文
 flow issue-draft issue.md                       # issue 案。同じ形
+flow withdraw <draft_id> --reason "起票済み(#14)"  # 出した案を取り下げる(承認を通さず済ませた・要らなくなった)。hub の案は本体のフォルダで、子の案は --topic <番号>
 flow step 計画 --title "README の誤字を直す"      # issue の無い題材に、表に出す題を付ける
 flow ask "PR を作ってマージしてよいか" --option はい --option まだ --recommend 1   # ユーザーへの確認(子も hub も)
 flow ask "#16 の色はどちらにするか" --topic 16     # hub が子の題材について聞く(その行に出る)
@@ -234,6 +235,7 @@ PR 案・issue 案(子や hub が `flow pr-draft` / `flow issue-draft` で記録
 
 - 「承認する(PR を作る)」「承認して、マージまで頼む」: 記録に承認(マージまで頼んだかどうかつき)を足す。配達係が hub のセッション(設定の `hub`)へ届ける。PR を作る・マージするのは hub(子は GitHub に書けない)。hub が動いていなければ、記録しておき、hub が動いたら届ける。同じ案を 2 回押しても 1 回分。
 - 「直して」: 欄に書いた文を記録に足し、配達係がその題材の子へ「PR 案「…」を直して: …。直したら flow pr-draft で出し直して」と届ける(子が動いているときだけ押せる)。承認と「直して」は、どちらか 1 回分。
+- 取り下げ: 案を出した側が `flow withdraw <draft_id>` で記録すると、承認と同じく返事待ちから消え、報告の履歴に「取り下げ: <題>(理由)」と出る。取り下げた案は承認できない。
 - 行の「PR」のリンクの隣に、CI の状態(CI 通過 / CI 失敗 / CI 実行中)が出る(GitHub の一覧の `statusCheckRollup` から。検査が無ければ出さない)。
 - hub が PR を作ったら `flow report "PR を作った" --link PR=<URL> --topic <番号>` で記録する。行のリンクの「PR」に出る(GitHub の一覧に出ていればそちらが先)。
 

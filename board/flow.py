@@ -38,6 +38,7 @@ import records
 import rows
 import stages
 from records import LEADING_NUMBER_RE, sanitize_key
+from rows import DRAFT_KINDS
 
 MAX_TEXT = 500
 MAX_DRAFT_BYTES = 200_000
@@ -197,6 +198,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("tone", help=f"口調({' / '.join(persona.TONES)})")
     sp.add_argument("note", nargs="?", help=f"性格の説明({persona.MAX_NOTE} 字まで)")
     common(sp)
+    sp = sub.add_parser("withdraw", help="案を取り下げる(承認を通さずに済ませた・要らなくなった)")
+    sp.add_argument("draft_id")
+    sp.add_argument("--reason", help="理由(1 行)")
+    common(sp)
     sp = sub.add_parser("say", help=f"性格に寄せたひとこと({persona.MAX_SAY} 字まで)")
     sp.add_argument("text")
     common(sp)
@@ -207,6 +212,15 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("file")
         common(sp)
     return p
+
+
+def with_draft(entry: dict, lines: list[dict], where: str) -> dict:
+    """取り下げに、案の種類と題を添える。その題材に案が無ければ ValueError(題材の取り違えに気づけるように)。"""
+    draft = next((x for x in reversed(lines) if x.get("kind") in DRAFT_KINDS and x.get("draft_id") == entry["draft_id"]),
+                 None)
+    if draft is None:
+        raise ValueError(f"{where} にその案が無い: {entry['draft_id']}(hub の案なら本体のフォルダで、子の案なら --topic <番号>)")
+    return {**entry, "draft_kind": draft["kind"], "title": str(draft.get("title", ""))}
 
 
 def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dict:
@@ -227,6 +241,9 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
         return build_ask(args, cwd, env)
     if args.cmd == "persona":
         return {"kind": "persona", "tone": persona.check_tone(args.tone), "note": persona.check_note(args.note)}
+    if args.cmd == "withdraw":  # 題は main で添える(記録を読むため)
+        entry = {"kind": "withdraw", "draft_id": one_line(args.draft_id)}
+        return {**entry, "reason": one_line(args.reason)} if args.reason else entry
     if args.cmd == "say":  # 段階は main で添える(記録を読むため)
         return {"kind": "say", "text": persona.check_say(args.text)}
     kind = "pr_draft" if args.cmd == "pr-draft" else "issue_draft"
@@ -256,6 +273,8 @@ def main(argv: list[str] | None = None, cwd: Path | None = None, env: dict[str, 
         if not project or not topic:
             raise ValueError("プロジェクトか題材が決まらない。--project と --topic で渡してください")
         entry = build_entry(args, cwd, env)
+        if entry["kind"] == "withdraw":
+            entry = with_draft(entry, records.read(root, project, topic), f"{project}/{topic}")
         if entry["kind"] == "say":  # 書いた時点の段階 = この題材の記録の最後の step(無ければ null)
             entry = {**entry, "stage": rows.last_step(records.read(root, project, topic))}
         if issue is not None:
