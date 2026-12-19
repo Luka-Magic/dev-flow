@@ -50,8 +50,14 @@ def approval_message(project: str, topic: str, draft: dict, merge: bool = False)
             f"(draft {draft['draft_id']})。記録の全文で GitHub に作ってください{tail}")
 
 
-def instruction_message(text: str) -> str:
-    """画面から送った指示。board から来たことと、返事の要点を記録に残すことを添える(画面の報告の履歴に出すため)。"""
+def instruction_message(text: str, key: str | None = None) -> str:
+    """画面から送った指示。board から来たことと、返事の要点を記録に残すことを添える(画面の会話と報告の履歴に出すため)。
+    指示の ID(key)があれば、会話への短い返事(flow speech --reply-to)で頼む。"""
+    if key:
+        return (f"board: ユーザーからの指示: {text}\n"
+                f"(返事はいつもどおり書いたうえで、会話用の短い返事を flow speech --reply-to {key} \"<返事>\" で記録してください。"
+                "1〜2 文・60 字以内、口調は flow persona があればそれに沿う。答え・今の状況・次に要ることを先に、"
+                "確かめていないことを済んだと言わない。board の会話と報告の履歴に出ます)")
     return (f"board: ユーザーからの指示: {text}\n"
             f"(返事はいつもどおり書いたうえで、要点を flow report \"<1 行>\" で記録してください。board の報告の履歴に出ます)")
 
@@ -89,7 +95,7 @@ def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], 
         body = str(x.get("text", ""))
         if not body.strip():
             return None  # 空の指示は送らない
-        return _item(key, "instruction", "session", instruction_message(body), at)
+        return _item(key, "instruction", "session", instruction_message(body, key), at)
     if kind == "answer" and str(x.get("ask_id")) in found:
         c = found[str(x["ask_id"])]
         if c["kind"] == "stuck":

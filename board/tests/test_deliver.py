@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import outbox
+from samples import mask_ids
 from deliver import clean_text
 import pytest
 from fakes import FakeCourier, FakeTmux
@@ -37,9 +38,9 @@ def test_r8_courier_failure_falls_back_to_tmux_and_send_is_recorded(app, board_r
     result = _send(app, board_root, "テストを先に直して", courier, tmux)
 
     assert result == {"delivered": True, "via": "tmux", "error": None}
-    assert tmux.sent == [(_pane(app), clean_text(outbox.instruction_message("テストを先に直して")))]
+    assert mask_ids(tmux.sent) == [(_pane(app), clean_text(outbox.instruction_message("テストを先に直して", "i-ID")))]
     entry = records.read(board_root, "demo", "5")[-1]
-    assert (entry["kind"], entry["text"], entry["via"]) == ("sent", clean_text(outbox.instruction_message("テストを先に直して")), "tmux")
+    assert (entry["kind"], mask_ids(entry["text"]), entry["via"]) == ("sent", clean_text(outbox.instruction_message("テストを先に直して", "i-ID")), "tmux")
 
 
 @pytest.mark.integration
@@ -51,7 +52,7 @@ def test_r8_window_with_confirmation_choices_is_not_typed_into(app, board_root: 
     assert result["delivered"] is False
     assert result["via"] is None
     assert "確認の選択肢が出ているので tmux では送らない" in result["error"]
-    assert tmux.sent == []
+    assert mask_ids(tmux.sent) == []
     entry = records.read(board_root, "demo", "5")[-1]
     assert entry["kind"] == "sent" and entry["delivered"] is False
 
@@ -63,8 +64,8 @@ def test_r8_courier_success_is_used_first(app, board_root: Path):
     result = _send(app, board_root, "README も直して", courier, tmux)
 
     assert result == {"delivered": True, "via": "courier", "error": None}
-    assert courier.sent == [("demo-5", clean_text(outbox.instruction_message("README も直して")))]
-    assert tmux.sent == []
+    assert mask_ids(courier.sent) == [("demo-5", clean_text(outbox.instruction_message("README も直して", "i-ID")))]
+    assert mask_ids(tmux.sent) == []
 
 
 def test_courier_reads_delivered_line_from_claude_output():

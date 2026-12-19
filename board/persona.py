@@ -12,6 +12,7 @@ import unicodedata
 TONES: tuple[str, ...] = ("polite", "cheerful", "cool", "careful")
 MAX_NOTE = 120  # 性格の説明(1〜2 文)
 MAX_SAY = 60  # ひとこと(1〜2 文)
+MAX_SPEECH = 120  # 会話への短い返事(flow speech)。目安は 1〜2 文・60 字、受け取る側(pixel-agents)の上限が 120 字
 
 
 def fold(text: str) -> str:
@@ -40,6 +41,15 @@ def check_say(text: str) -> str:
         raise ValueError("ひとことが空")
     if len(folded) > MAX_SAY:
         raise ValueError(f"ひとことは {MAX_SAY} 字まで({len(folded)} 字ある)")
+    return folded
+
+
+def check_speech(text: str) -> str:
+    folded = fold(text)
+    if not folded:
+        raise ValueError("返事が空")
+    if len(folded) > MAX_SPEECH:
+        raise ValueError(f"返事は {MAX_SPEECH} 字まで({len(folded)} 字ある。目安は 1〜2 文・60 字)")
     return folded
 
 
