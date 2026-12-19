@@ -120,13 +120,16 @@ def status_of(stage: str, open_confirms: bool = False) -> str:
 def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/",
               diagrams_dir: str = "~/.agent/diagrams", horizon: float = redeliver.HORIZON,
               answer_files: dict | None = None, said: dict | None = None, chat_logs: dict | None = None,
-              acts: dict | None = None, states: dict | None = None) -> dict:
+              acts: dict | None = None, states: dict | None = None, past_said: list[dict] | None = None) -> dict:
     stage, estimated = rows.stage_of(t)
     title = rows.title_of(t)
     found = confirms.items(t, grill_base, answer_files, done=stage == stages.DONE)  # 確認ごと: 返事待ち・今見るもの・確認の箱・配達の元
     waiting = detail.waiting(t, grill_base, found)
     session = t.sessions[0] if t.sessions else None
     utter = (said or {}).get(session["session_id"], []) if session else []
+    if past_said:  # hub: 前のセッションの返事も、いまの返事と時刻の順に並べる(同じ発言は 1 つに)
+        utter = sorted({(u.get("at"), u.get("text")): u for u in [*past_said, *utter]}.values(),
+                       key=lambda u: u.get("at") or 0)
     latest = detail.latest_report(t.records)
     acts = acts or {}
     if session:  # いましていること(会話記録から)と許可待ち
@@ -347,7 +350,8 @@ def compose(data: dict) -> dict:
                                   lambda t: build_row(t, usage_by_sid, now, grill_base, diagrams_of(data),
                                                       answer_files=data.get("answer_files"),
                                                       said=data.get("transcripts"), chat_logs=data.get("chats"),
-                                                      acts=acts, states=states)
+                                                      acts=acts, states=states,
+                                                      past_said=(data.get("hub_said") or {}).get(t.project))
                                   ) if conf is not None else None
         if tab["hub"] is not None:  # hub の行の案(hub が出した issue 案など)も、同じ枠で承認できる
             tab["hub"] = {**tab["hub"], "row": {**tab["hub"]["row"], "approve": approve_state(conf, alive_names)}}

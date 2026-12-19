@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import chats
 import confirms
+import routes
 from deliver import clean_text
 from rows import DRAFT_KINDS
 
@@ -39,9 +40,12 @@ def where(project: str, topic: str, issue: object) -> str:
     return f"#{issue}" if isinstance(issue, int) and not isinstance(issue, bool) else topic
 
 
-def approval_message(project: str, topic: str, draft: dict, merge: bool = False) -> str:
+def approval_message(project: str, topic: str, draft: dict, merge: bool = False, route: object = None) -> str:
     label = DRAFT_KINDS.get(str(draft.get("kind")), "案")
     w = where(project, topic, draft.get("issue"))
+    if draft.get("kind") == "issue_draft" and routes.label(route):
+        return (f"board: {project} {w} の{label}「{draft.get('title', '')}」が「{routes.label(route)}」で承認された"
+                f"(draft {draft['draft_id']})。{routes.instruction(route)}")
     tail = ""
     if draft.get("kind") == "pr_draft":
         tail = ("。マージまで頼まれた: CI が通ったらマージし、flow report で PR の URL を記録してください" if merge
@@ -108,7 +112,7 @@ def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], 
     if kind == "stop":
         return _item(key, "stop", "session", STOP_TEXT, at, tmux_only=True)
     if kind == "approve" and draft is not None:
-        return _item(key, "approve", "hub", approval_message(project, topic, draft, bool(x.get("merge"))), at)
+        return _item(key, "approve", "hub", approval_message(project, topic, draft, bool(x.get("merge")), x.get("route")), at)
     if kind == "revise" and draft is not None:
         cmd = "flow pr-draft" if draft["kind"] == "pr_draft" else "flow issue-draft"
         text = (f"board: {DRAFT_KINDS[draft['kind']]}「{draft.get('title', '')}」(draft {draft['draft_id']})を直して: "

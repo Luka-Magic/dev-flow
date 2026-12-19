@@ -6,6 +6,7 @@ import time
 
 import confirms
 import persona
+import routes
 import stages
 from confirms import embed_url, record_epoch, sheet_url
 from rows import DRAFT_KINDS, Topic, record_links, waiting_sheets
@@ -41,7 +42,8 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
     if kind == "withdraw":
         return f"取り下げ: {line.get('title') or line.get('draft_id', '')}" + (f"({line['reason']})" if line.get("reason") else "")
     if kind == "approve":
-        return f"承認した: {line.get('title') or line.get('draft_id', '')}"
+        how = routes.label(line.get("route"))
+        return f"承認した{f'({how})' if how else ''}: {line.get('title') or line.get('draft_id', '')}"
     if kind == "start":
         return start_text(line)
     if kind == "slots":

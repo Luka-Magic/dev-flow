@@ -26,6 +26,7 @@ import briefs
 import chats
 import config
 import hub
+import hub_memory
 import records
 import sessions
 import slots
@@ -39,6 +40,7 @@ PR_FIELDS = "number,title,state,url,headRefName,body,isDraft,statusCheckRollup,m
 CLAUDE_COMMAND_RE = re.compile(r"claude|node|\d+\.\d+\.\d+")  # 窓で動くコマンドの名前(版の番号になる入れ方もある)
 DEFAULT_SESSIONS_DIR = Path.home() / ".claude" / "sessions"
 DEFAULT_DIAGRAMS_DIR = Path.home() / ".agent" / "diagrams"
+HUB_MEMORY = hub_memory.FILE
 
 
 def read_json_files(folder: Path) -> list[dict]:
@@ -275,6 +277,17 @@ class Collector:
                 if s.get("alive") and s.get("sessionId") and (got := self.talk.get(str(s.get("cwd") or ""),
                                                                                     str(s["sessionId"])))}
 
+    def hub_said(self, projects: dict[str, dict], live: list[dict]) -> dict[str, list[dict]]:
+        """前の hub のセッションの返事(古い順)。プロジェクトごと。動いている hub の分は said の側で読むので入れない。"""
+        known = hub_memory.remember(self.root, projects, live)
+        running = {str(s.get("sessionId")) for s in live if s.get("alive")}
+        out = {}
+        for project, past in known.items():
+            got = [u for x in past if x["sid"] not in running for u in self.talk.get(x["cwd"], x["sid"])]
+            if got:
+                out[project] = sorted(got, key=lambda u: u.get("at") or 0)
+        return out
+
     def activity(self, live: list[dict]) -> dict[str, dict]:
         """生きているセッションの、いましていること(activity.py)。セッション ID ごと。
         表示の補助なので、1 つ読めなくても(壊れた記録など)ほかは続け、表は止めない。"""
@@ -332,6 +345,7 @@ class Collector:
             "gh": self.github(projects),
             "sessions": live,
             "transcripts": self.said(live),
+            "hub_said": self.hub_said(projects, live),
             "activity": self.activity(live),
             "child_panes": self.child_panes(projects, live),
             "usage": read_json_files(self.root / "usage"),
