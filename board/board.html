@@ -105,6 +105,9 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #plans .plan.live { color: var(--text); }
 #plans .plan.waits { color: var(--accent); display: inline-flex; gap: 4px; align-items: center; }
 #plans .plan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#plans .plan.settled { opacity: 0.5; }
+#plans .plans-more { all: unset; cursor: pointer; color: var(--mute); font-size: var(--fs-s); }
+#plans .plans-more:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 #loose-prs a { color: var(--sub); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- hub の 1 行(項目の間は細い縦線) ---- */
@@ -851,20 +854,38 @@ td.c-latest span.said { color: var(--mute); }
   }
   // 表は issue だけ。issue でない題材(hub が進めている計画など)は、絞り込みの横に「Plans」として題だけ並べる
   function issueRows(tab) { return tab.rows.filter(function (r) { return r.issue != null; }); }
+  // 答えるもの(質問票・案・確認)が無く、子も動いていない計画は「解決済み」として畳む。押すと薄い色で並べる
+  var showSettledPlans = false;
+  try { showSettledPlans = localStorage.getItem("board.settledPlans") === "1"; } catch (e) { showSettledPlans = false; }
+  function settledPlan(r) { return !(r.waiting || []).length && !r.session; }
   function renderPlans(tab) {
-    var box = $("plans"), plans = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done"; });
-    box.textContent = ""; box.hidden = !plans.length;
-    if (!plans.length) return;
+    var box = $("plans"), all = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done"; });
+    var settled = all.filter(settledPlan), open = all.filter(function (r) { return !settledPlan(r); });
+    var plans = showSettledPlans ? open.concat(settled) : open;
+    box.textContent = ""; box.hidden = !all.length;
+    if (!all.length) return;
     box.appendChild(el("span", "", "Plans"));
     plans.forEach(function (r) {
       var w = (r.waiting || [])[0];  // 答えるものがある計画は、題の前に印(押すと枠で答えられる)
-      var b = el("button", "plan" + (r.session ? " live" : "") + (w ? " waits" : ""));
+      var b = el("button", "plan" + (r.session ? " live" : "") + (w ? " waits" : "") + (settledPlan(r) ? " settled" : ""));
       if (w) b.appendChild(icon("bell"));
       b.appendChild(el("span", "", r.title));
       b.type = "button"; b.title = (w ? w.label + " / " : "") + "開く(" + r.stage_label + ")";
       b.addEventListener("click", function () { openSheet(r.id); });
       box.appendChild(b);
     });
+    if (settled.length) {
+      var more = el("button", "plans-more", showSettledPlans ? "解決済みを畳む" : "解決済み " + settled.length);
+      more.type = "button";
+      more.setAttribute("aria-pressed", String(showSettledPlans));
+      more.title = showSettledPlans ? "解決済みの計画を畳む" : "答えるものが残っていない計画を出す";
+      more.addEventListener("click", function () {
+        showSettledPlans = !showSettledPlans;
+        try { localStorage.setItem("board.settledPlans", showSettledPlans ? "1" : "0"); } catch (e) { /* 覚えられなくても動く */ }
+        renderPlans(tab);
+      });
+      box.appendChild(more);
+    }
   }
   function renderRows(tab) {
     var body = $("rows");
