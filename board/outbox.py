@@ -117,7 +117,10 @@ def _notices(found: list[dict], project: str, topic: str, issue: object) -> list
     """子の題材の PR 案・issue 案・詰まったを、hub へ 1 回知らせる(答えを待っているあいだだけ)。"""
     w = where(project, topic, issue)
     out = []
-    for c in confirms.pending(found):
+    # 詰まったは、子が先へ進んだ(段階・報告を書いた)ことで閉じても、答えが付くまでは知らせる。
+    # 知らせは hub の手が空くのを待つので、そのあいだに子が書き足すと、届かないまま閉じてしまうため
+    stucks = [c for c in found if c["kind"] == "stuck" and c["answer"] is None]
+    for c in [*confirms.pending(found), *(c for c in stucks if c["closed"])]:
         if c["kind"] in DRAFT_KINDS:
             out.append(_item(f"notice:{c['id']}", "draft_notice", "hub", f"board: {project} {w} の {c['what']}が出た。確かめて",
                              c["at"], auto=True))
