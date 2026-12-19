@@ -27,6 +27,7 @@ def test_hub_opens_a_window_named_hub_in_the_projects_session_with_the_hub_name(
 
     assert result.ok is True
     assert runner.calls[-1] == ["tmux", "new-window", "-d", "-t", "=demo:", "-n", "hub", "-c", "/work/demo",
+                                "-e", "HUB_SESSION_NO_ATTACH=1",
                                 "/opt/bin/demo-hub.sh", "--name", "demo hub"]
 
 
@@ -38,6 +39,7 @@ def test_hub_creates_the_session_when_missing_and_prefers_hub_command():
     start.TmuxLauncher(runner, which=lambda p: p).start_hub(start.hub_plan("demo", conf))
 
     assert runner.calls[-1] == ["tmux", "new-session", "-d", "-s", "demo", "-n", "hub", "-c", "/work/demo",
+                                "-e", "HUB_SESSION_NO_ATTACH=1",
                                 "/opt/bin/other-hub", "--model", "opus", "--name", "demo_hub"]
 
 

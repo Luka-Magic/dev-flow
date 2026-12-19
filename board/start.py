@@ -76,6 +76,10 @@ def hub_plan(project: str, conf: dict) -> HubPlan:
     return HubPlan(session=session, window=hub.HUB_WINDOW, cwd=cwd, argv=(*argv, "--name", name))
 
 
+# hub がもう動いていても、hub-session.py に利用者の tmux の画面をその窓へ切り替えさせない
+NO_ATTACH = ("-e", "HUB_SESSION_NO_ATTACH=1")
+
+
 class TmuxLauncher:
     """実物を起動する部品。runner を差し替えればテストで偽物にできる。"""
 
@@ -93,9 +97,10 @@ class TmuxLauncher:
         try:
             has = self._run(["tmux", "has-session", "-t", target], 5)
             if has.returncode == 0:
-                cmd = ["tmux", "new-window", "-d", "-t", f"{target}:", "-n", plan.window, "-c", plan.cwd, *plan.argv]
+                cmd = ["tmux", "new-window", "-d", "-t", f"{target}:", "-n", plan.window, "-c", plan.cwd, *NO_ATTACH, *plan.argv]
             else:
-                cmd = ["tmux", "new-session", "-d", "-s", plan.session, "-n", plan.window, "-c", plan.cwd, *plan.argv]
+                cmd = ["tmux", "new-session", "-d", "-s", plan.session, "-n", plan.window, "-c", plan.cwd, *NO_ATTACH,
+                       *plan.argv]
             res = self._run(cmd, 10)
         except subprocess.TimeoutExpired:
             return Result(False, None, "tmux が答えない", settled=False)
