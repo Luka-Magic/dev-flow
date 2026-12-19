@@ -129,6 +129,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
     utter = (said or {}).get(session["session_id"], []) if session else []
     latest = detail.latest_report(t.records)
     acts = acts or {}
+    test = (acts.get(session["session_id"]) or {}).get("test") if session else None  # 最後のテストの合図
     if session:  # いましていること(会話記録から)と許可待ち
         session = liveness.with_activity(session, acts.get(session["session_id"]), now)
     if session and waiting:
@@ -150,6 +151,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "launch": t.launch if not session else None,
         "receipts": liveness.receipts(t.records, acts, states or {}, now),
         "can_send": bool(t.sessions) and bool(t.project),  # 送る相手(動いているセッション)がいる行だけ
+        "test": test,
         "context": usage.context_of(usage_by_sid.get(t.sessions[0]["session_id"]), now) if t.sessions else None,
         "started": rows.started_at(t),
         "latest": latest,

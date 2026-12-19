@@ -6,6 +6,9 @@
   doing     … 結果がまだ返っていない道具(いま待っているもの)。無ければ None
   doing_tool… その道具の名前(AskUserQuestion なら、ターミナルで答えを待っている)
   received  … 別のセッションから届いた文(届いた時刻 at と、読んだ時刻 read_at)。board が送った文の行方を見るのに使う
+  test      … 最後に走らせたテストの合図 {state: running|passed|failed, at: ISO 8601}。無ければ None。
+              Bash のコマンドがテストのコマンド(is_test_command)なら running、結果が返れば passed、
+              失敗(is_error)で返れば failed。裏で走らせたものは結果が分からないので running のまま。止められたら None
 
 届いた文の記録は 3 通り: 届いたとき queue-operation(enqueue)、手を止めていれば user(origin.kind=peer)で読む、
 作業中なら区切りで attachment(queued_command)として読む。tmux で打ち込んだ文は、ふつうのユーザーの文になる。
@@ -16,6 +19,7 @@ import json
 import re
 import threading
 from collections import OrderedDict
+from datetime import datetime, timezone
 from pathlib import Path
 
 import transcripts
@@ -28,6 +32,13 @@ WRAP_RE = re.compile(r"<cross-session-message[^>]*>\n?(.*?)\n?</cross-session-me
 MARKERS = ('"queue-operation"', '"peer"', '"queued_command"', '"type":"user"', '"type":"assistant"',
            '"type": "user"', '"type": "assistant"')
 SUBAGENT_TOOLS = ("Agent", "Task")
+# テストのコマンド: コマンドの頭(&& ; | の後も)に来る、テストを走らせる道具
+TEST_RE = re.compile(
+    r"(?:^|[;&|(])\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?(?:"
+    r"(?:(?:uvx|uv\s+run|poetry\s+run|pdm\s+run|python3?\s+-m|npx|pnpm\s+exec|bunx)\s+(?:-\S+\s+)*)?"
+    r"(?:pytest|vitest|jest|playwright\s+test)"
+    r"|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::\S*)?|node\s+--test|(?:go|cargo|deno|make)\s+test"
+    r")(?=\s|$|[;&|)])")
 
 
 def body_of(text: str) -> str:
@@ -40,6 +51,16 @@ def match_key(text: str) -> str:
     """見比べる鍵: 空白をそろえた文の、頭 BODY_KEY 文字・長さ・末尾 TAIL_KEY 文字(頭が同じ別の文と取り違えない)。"""
     flat = " ".join(str(text).split())
     return f"{flat[:BODY_KEY]}|{len(flat)}|{flat[-TAIL_KEY:]}"
+
+
+def is_test_command(command: str) -> bool:
+    """テストを走らせるコマンドか(pytest・node --test・npm test など)。引用符の中の語は見ない。"""
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", "''", command)
+    return bool(TEST_RE.search(bare))
+
+
+def _iso(at: float | None) -> str | None:
+    return datetime.fromtimestamp(at, timezone.utc).isoformat() if at is not None else None
 
 
 def describe(name: str, args: object) -> str:
@@ -91,6 +112,8 @@ class _State:
         self.turn_at: float | None = None
         self.open: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self.received: list[dict] = []
+        self.test: dict | None = None
+        self.test_id: str | None = None  # 結果を待っているテストの呼び出し
 
     def arrived(self, body: str, at: float | None) -> None:
         self.received.append({"key": match_key(body), "at": at, "read_at": None})
@@ -111,18 +134,33 @@ class _State:
             return
         for b in _blocks(doc):
             if b.get("type") == "tool_result":
-                self.open.pop(str(b.get("tool_use_id")), None)
+                tid = str(b.get("tool_use_id"))
+                self.open.pop(tid, None)
+                if tid == self.test_id:
+                    self.test = {"state": "failed" if b.get("is_error") else "passed", "at": _iso(at)}
+                    self.test_id = None
         text = _prompt_text(doc)
         if text:
             self.turn_at = at
             self.open.clear()
+            if self.test_id:  # 結果を待つ間に止められた
+                self.test, self.test_id = None, None
             if text.startswith("board:"):  # tmux で打ち込んだ board の文
                 self.read(text, at)
 
-    def assistant(self, doc: dict) -> None:
+    def assistant(self, doc: dict, at: float | None) -> None:
         for b in _blocks(doc):
             if b.get("type") == "tool_use" and b.get("id"):
                 self.open[str(b["id"])] = (str(b.get("name") or ""), describe(str(b.get("name") or ""), b.get("input")))
+                self.tested(b, at)
+
+    def tested(self, block: dict, at: float | None) -> None:
+        args = block.get("input") if isinstance(block.get("input"), dict) else {}
+        command = args.get("command")
+        if block.get("name") != "Bash" or not isinstance(command, str) or not is_test_command(command):
+            return
+        self.test = {"state": "running", "at": _iso(at)}
+        self.test_id = None if args.get("run_in_background") else str(block["id"])
 
 
 def parse(lines: list[str]) -> dict:
@@ -150,14 +188,14 @@ def parse(lines: list[str]) -> dict:
         if kind == "user":
             st.user(doc, at)
         elif kind == "assistant":
-            st.assistant(doc)
+            st.assistant(doc, at)
         else:
             continue
         st.last_at = at or st.last_at
     opened = list(st.open.values())  # 並べて呼んだ道具は、サブエージェントを先に出す(動いているかの見方が違うので)
     tool, doing = next((o for o in reversed(opened) if o[0] in SUBAGENT_TOOLS), opened[-1] if opened else (None, None))
     return {"last_at": st.last_at, "turn_at": st.turn_at, "doing": doing, "doing_tool": tool,
-            "received": st.received[-KEEP_RECEIVED:]}
+            "received": st.received[-KEEP_RECEIVED:], "test": st.test if st.test and st.test["at"] else None}
 
 
 def _subagent_stamp(path: Path) -> float | None:
@@ -196,7 +234,8 @@ class Cache:
             self._seen.move_to_end(path)
             while len(self._seen) > self.LIMIT:
                 self._seen.popitem(last=False)
-        out = {**got, "received": [dict(r) for r in got["received"]]}  # 覚えたものを呼び出し側に触らせない
+        out = {**got, "received": [dict(r) for r in got["received"]],
+               "test": dict(got["test"]) if got.get("test") else None}  # 覚えたものを呼び出し側に触らせない
         if got["doing_tool"] in SUBAGENT_TOOLS:
             sub = _subagent_stamp(path)
             if sub and (got["last_at"] is None or sub > got["last_at"]):
