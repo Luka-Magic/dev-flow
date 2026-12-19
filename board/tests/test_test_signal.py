@@ -98,3 +98,36 @@ def test_the_row_carries_the_signal_of_its_session():
     assert find_row(compose.compose(data), "demo", "7")["test"] == signal
 
     assert find_row(compose.compose(inputs(**base)), "demo", "7")["test"] is None
+
+
+def test_more_commands_are_found_and_non_runs_are_not():
+    yes = ["uv run python -m pytest", ".venv/bin/pytest -q", "./node_modules/.bin/jest", "cd x\npytest -q",
+           "make test-unit", "python -m unittest discover", "tox -e py312", "timeout 600 uvx pytest"]
+    no = ["pytest --version", "pytest --collect-only -q", "pytest -h", "uv run --with pytest python x.py",
+          "npx jest --listTests"]
+    assert [c for c in yes if not activity.is_test_command(c)] == []
+    assert [c for c in no if activity.is_test_command(c)] == []
+
+
+def test_a_later_background_test_keeps_running_and_an_earlier_result_does_not_override_it():
+    got = test_of(use("a", "Bash", 1, command="pytest"), use("b", "Bash", 2, command="npm test", run_in_background=True),
+                  done("a", 3))
+    assert got == {"state": "running", "at": iso(2)}
+
+
+def test_parallel_tests_take_the_last_one():
+    got = test_of(use("a", "Bash", 1, command="pytest"), use("b", "Bash", 1, command="node --test"),
+                  done("a", 2, error=True), done("b", 3))
+    assert got == {"state": "passed", "at": iso(3)}
+
+
+def test_stopped_by_the_user_is_dropped_not_failed():
+    stop = done("t1", 2, error=True)
+    stop["message"]["content"][0]["content"] = "The user doesn't want to proceed with this tool use."
+    assert test_of(use("t1", "Bash", 1, command="pytest"), stop, prompt("やめて", 3)) is None
+
+
+def test_failure_in_the_output_counts_even_with_exit_zero():
+    piped = done("t1", 2)
+    piped["message"]["content"][0]["content"] = [{"type": "text", "text": "....F\n1 failed, 4 passed in 0.3s"}]
+    assert test_of(use("t1", "Bash", 1, command="pytest -q | tail -3"), piped)["state"] == "failed"

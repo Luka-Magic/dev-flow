@@ -32,13 +32,18 @@ WRAP_RE = re.compile(r"<cross-session-message[^>]*>\n?(.*?)\n?</cross-session-me
 MARKERS = ('"queue-operation"', '"peer"', '"queued_command"', '"type":"user"', '"type":"assistant"',
            '"type": "user"', '"type": "assistant"')
 SUBAGENT_TOOLS = ("Agent", "Task")
-# テストのコマンド: コマンドの頭(&& ; | の後も)に来る、テストを走らせる道具
+# テストのコマンド: コマンドの頭(改行・&& ; | の後も)に来る、テストを走らせる道具。パス付き(.venv/bin/pytest)も拾う
+_WRAP = r"(?:uvx|uv\s+run|poetry\s+run|pdm\s+run|python3?\s+-m|npx|pnpm\s+exec|bunx)\s+(?:-(?!-with\b)\S+\s+)*"
 TEST_RE = re.compile(
-    r"(?:^|[;&|(])\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?(?:"
-    r"(?:(?:uvx|uv\s+run|poetry\s+run|pdm\s+run|python3?\s+-m|npx|pnpm\s+exec|bunx)\s+(?:-\S+\s+)*)?"
-    r"(?:pytest|vitest|jest|playwright\s+test)"
-    r"|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::\S*)?|node\s+--test|(?:go|cargo|deno|make)\s+test"
+    r"(?:^|[\n;&|(])\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?(?:" + _WRAP + r")*(?:\S*/)?(?:"
+    r"(?:pytest|vitest|jest|playwright\s+test|unittest|tox|nox)"
+    r"|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?:[:-]\S*)?|node\s+--test|(?:go|cargo|deno)\s+test|make\s+test(?:-\S*)?"
     r")(?=\s|$|[;&|)])")
+NOT_RUN_RE = re.compile(r"\s--(?:version|help|collect-only|co|list|listTests)\b|\s-h\b")  # 走らせない呼び方
+# 終了コードが 0 でも(| tail・|| true など)落ちたと分かる出力
+FAIL_RE = re.compile(r"\b\d+ (?:failed|failing)\b|^FAILED |^FAIL |^not ok |^# fail [1-9]|^ERRORS?\b|"
+                     r"^test result: FAILED|^--- FAIL", re.MULTILINE)
+INTERRUPTED = ("Request interrupted by user", "doesn't want to proceed", "user doesn't want")
 
 
 def body_of(text: str) -> str:
@@ -56,7 +61,22 @@ def match_key(text: str) -> str:
 def is_test_command(command: str) -> bool:
     """テストを走らせるコマンドか(pytest・node --test・npm test など)。引用符の中の語は見ない。"""
     bare = re.sub(r"'[^']*'|\"[^\"]*\"", "''", command)
-    return bool(TEST_RE.search(bare))
+    return bool(TEST_RE.search(bare)) and not NOT_RUN_RE.search(bare)
+
+
+def _result_text(block: dict) -> str:
+    content = block.get("content")
+    if isinstance(content, list):
+        return "\n".join(str(b.get("text", "")) for b in content if isinstance(b, dict))
+    return content if isinstance(content, str) else ""
+
+
+def test_outcome(block: dict) -> str | None:
+    """テストの結果: failed / passed。止められたなら None。"""
+    text = _result_text(block)
+    if any(m in text for m in INTERRUPTED):
+        return None
+    return "failed" if block.get("is_error") or FAIL_RE.search(text) else "passed"
 
 
 def _iso(at: float | None) -> str | None:
@@ -113,7 +133,7 @@ class _State:
         self.open: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self.received: list[dict] = []
         self.test: dict | None = None
-        self.test_id: str | None = None  # 結果を待っているテストの呼び出し
+        self.test_id: str | None = None  # 最後のテストの呼び出し(結果を待っているもの。裏で走らせたものは None)
 
     def arrived(self, body: str, at: float | None) -> None:
         self.received.append({"key": match_key(body), "at": at, "read_at": None})
@@ -137,7 +157,8 @@ class _State:
                 tid = str(b.get("tool_use_id"))
                 self.open.pop(tid, None)
                 if tid == self.test_id:
-                    self.test = {"state": "failed" if b.get("is_error") else "passed", "at": _iso(at)}
+                    state = test_outcome(b)
+                    self.test = {"state": state, "at": _iso(at or self.last_at)} if state else None
                     self.test_id = None
         text = _prompt_text(doc)
         if text:
@@ -159,7 +180,7 @@ class _State:
         command = args.get("command")
         if block.get("name") != "Bash" or not isinstance(command, str) or not is_test_command(command):
             return
-        self.test = {"state": "running", "at": _iso(at)}
+        self.test = {"state": "running", "at": _iso(at or self.last_at)}
         self.test_id = None if args.get("run_in_background") else str(block["id"])
 
 
@@ -195,7 +216,7 @@ def parse(lines: list[str]) -> dict:
     opened = list(st.open.values())  # 並べて呼んだ道具は、サブエージェントを先に出す(動いているかの見方が違うので)
     tool, doing = next((o for o in reversed(opened) if o[0] in SUBAGENT_TOOLS), opened[-1] if opened else (None, None))
     return {"last_at": st.last_at, "turn_at": st.turn_at, "doing": doing, "doing_tool": tool,
-            "received": st.received[-KEEP_RECEIVED:], "test": st.test if st.test and st.test["at"] else None}
+            "received": st.received[-KEEP_RECEIVED:], "test": st.test if st.test and st.test["at"] else None}  # 時刻の分からない合図は出さない
 
 
 def _subagent_stamp(path: Path) -> float | None:
