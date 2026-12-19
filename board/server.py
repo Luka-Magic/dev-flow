@@ -6,7 +6,7 @@
 GET  /               … 画面(board.html。毎回読む)
 GET  /api/board      … 全プロジェクトの表(compose.compose の結果)
 POST /api/send       … {"project", "topic", "text"} その題材のセッションへの指示を記録に書く
-POST /api/approve    … {"project", "topic", "draft_id", "merge"?} PR 案・issue 案の承認を記録に書く(hub へ届く)
+POST /api/approve    … {"project", "topic", "draft_id", "merge"?, "route"?(issue 案の進め方)} PR 案・issue 案の承認を記録に書く(hub へ届く)
 POST /api/revise     … {"project", "topic", "draft_id", "text"} 案の「直して」を記録に書く(その行のセッションへ届く)
 POST /api/answer     … {"project", "topic", "ask_id", "choice"?, "text"?} 確認・詰まったへの答えを記録に書く
 POST /api/slots      … {"project", "max"} 同時に動かす子の数を設定と記録に書く(hub へ届く)
@@ -46,6 +46,7 @@ import courier
 import hub
 import launch
 import records
+import routes
 import slots
 import start
 import ui_inject
@@ -320,9 +321,12 @@ class Handler(BaseHTTPRequestHandler):
         merge = doc.get("merge", False)
         if not isinstance(merge, bool):
             raise HttpError(400, "merge は true か false")
+        route = doc.get("route")
+        if route is not None and not routes.is_route(route):
+            raise HttpError(400, "route は " + " / ".join(routes.ROUTES) + " のどれか")
         if not (self._inputs().get("projects", {}).get(project) or {}).get("hub"):
             raise HttpError(409, "hub の名前が分からないので、承認を届けられない")
-        self._written(actions.approve(self.app.root, project, topic, draft_id, merge))
+        self._written(actions.approve(self.app.root, project, topic, draft_id, merge, route))
 
     def _post_revise(self) -> None:
         doc = self._read_json()
