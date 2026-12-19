@@ -6,10 +6,11 @@
   id      … 種類ごとに決まる名前(ask の ask_id、案の draft_id、詰まったの stuck_id など)
   who     … 確認を出した相手: 確認はセッション ID(無ければ "child")、案と詰まったは "child"、ページは "child"
   answer  … 答え {"text", "at"}。まだなら None
-  closed  … 答えは無いが、もう待たない(新しい案に置き換わった・詰まったのあとに子が進んだ)
+  closed  … 答えは無いが、もう待たない(新しい案に置き換わった・詰まったのあとに子が進んだ・案のあとに完了した)
 """
 from __future__ import annotations
 
+import calendar
 import hashlib
 import re
 import time
@@ -153,13 +154,44 @@ def items(t: Topic, grill_base: str = "/grill/", answer_files: dict | None = Non
     """確認ごとの一覧: ページ(質問票 → 実装前の説明)→ 記録の順(古い順)。
 
     行にページがあれば、そのページに答えるよう促すだけの確認は出さない(答える前は二重、答えたあとは残り続けるので)。
-    完了した題材(done)の、答えの無いページはもう待たない(確認・詰まった・案は待つ。完了の行を進行中へ戻す)。
+    完了した題材(done)の、答えの無いページと、完了より前に出た案はもう待たない(確認・詰まった・完了のあとの案は待つ。完了の行を進行中へ戻す)。
     """
     pages = [{**c, "closed": True} if done and c["answer"] is None else c
              for c in _pages(t, grill_base, answer_files or {})]
-    recs = [{**c, "closed": True} if pages and c["answer"] is None and points_to_page(c) else c
+    done_at = done_epoch(t) if done else None
+    recs = [{**c, "closed": True} if c["answer"] is None and (
+                (pages and points_to_page(c)) or (done and _settled_by_done(c, done_at))) else c
             for c in _from_records(t)]
     return [*pages, *recs]
+
+
+def done_epoch(t: Topic) -> float | None:
+    """完了した時刻。記録の最後の step が完了ならその時刻。でなければ GitHub の、閉じた issue とマージした PR の遅いほう。
+    どれも分からなければ None(完了より前の案かどうか決められないので、案はすべてもう待たない)。"""
+    last = next((x for x in reversed(t.records) if x.get("kind") == "step" and x.get("stage") in stages.ORDER), None)
+    if last is not None and last["stage"] == stages.DONE and record_epoch(last) is not None:
+        return record_epoch(last)
+    issue = t.gh_issue or {}
+    stamps = [issue.get("closedAt")] if str(issue.get("state", "")).upper() == "CLOSED" else []
+    stamps += [p.get("mergedAt") for p in t.prs if str(p.get("state", "")).upper() == "MERGED"]
+    epochs = [e for e in map(github_epoch, stamps) if e is not None]
+    return max(epochs) if epochs else None
+
+
+def github_epoch(stamp: object) -> float | None:
+    """GitHub の時刻(UTC の 2026-09-01T12:00:00Z)をエポック秒に。"""
+    try:
+        return float(calendar.timegm(time.strptime(str(stamp), "%Y-%m-%dT%H:%M:%SZ")))
+    except (ValueError, OverflowError):
+        return None
+
+
+def _settled_by_done(c: dict, done_at: float | None) -> bool:
+    """完了より前に出た案は、承認を通さずにマージされたものとしてもう待たない。完了のあとに出た案は待つ。
+    案の時刻が読めなければ待つ(黙って消さない)。"""
+    if c["kind"] not in DRAFT_KINDS or c["at"] is None:
+        return False
+    return done_at is None or c["at"] <= done_at
 
 
 def pending(found: list[dict]) -> list[dict]:

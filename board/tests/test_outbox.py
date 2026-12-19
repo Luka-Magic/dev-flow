@@ -187,3 +187,12 @@ def test_stop_types_exit_by_tmux_once_the_session_is_idle():
     assert _due(_data([line], child_status="busy")) == []
     [item] = outbox.due(compose.compose(_data([line])))
     assert (item["kind"], item["text"], item["tmux_only"]) == ("stop", "/exit", True)
+
+
+def test_a_draft_settled_by_the_done_step_is_not_told_but_one_after_it_is():
+    draft = lambda d, at: {"ts": _ts(at), "kind": "pr_draft", "draft_id": d, "title": "feat: x", "body": "", "issue": 7}
+    before = [draft("d1", NOW - 60), step("done", ts=_ts(NOW - 50), issue=7)]
+    after = [*before, draft("d2", NOW - 40)]
+
+    assert _due(_data(before)) == []
+    assert _due(_data(after)) == [("draft_notice", "demo_hub", "board: demo #7 の PR 案が出た。確かめて")]

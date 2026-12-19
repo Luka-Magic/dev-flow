@@ -34,8 +34,8 @@ import transcripts
 GH_TTL = 60.0
 GH_TIMEOUT = 20
 GRILL_TIMEOUT = 2.0
-ISSUE_FIELDS = "number,title,state,url,labels"
-PR_FIELDS = "number,title,state,url,headRefName,body,isDraft,statusCheckRollup"
+ISSUE_FIELDS = "number,title,state,url,labels,closedAt"
+PR_FIELDS = "number,title,state,url,headRefName,body,isDraft,statusCheckRollup,mergedAt"
 CLAUDE_COMMAND_RE = re.compile(r"claude|node|\d+\.\d+\.\d+")  # 窓で動くコマンドの名前(版の番号になる入れ方もある)
 DEFAULT_SESSIONS_DIR = Path.home() / ".claude" / "sessions"
 DEFAULT_DIAGRAMS_DIR = Path.home() / ".agent" / "diagrams"
