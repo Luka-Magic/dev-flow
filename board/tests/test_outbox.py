@@ -99,6 +99,22 @@ def test_child_drafts_and_stuck_are_told_to_a_stopped_hub_only_when_automatic_se
     assert _due(_data(lines, hub_status="busy")) == []
 
 
+def test_stuck_is_still_told_to_the_hub_when_the_child_records_more_right_after():
+    """子が詰まったのすぐあとに段階や報告を書いても(hub の手が空く前でも)、答えが付くまでは hub へ知らせる。"""
+    lines = [{"ts": _ts(NOW - 50), "kind": "stuck", "text": "テストケースを書き直して", "stuck_id": "s1"},
+             {"ts": _ts(NOW - 50), "kind": "step", "stage": "ui_check"},
+             {"ts": _ts(NOW - 40), "kind": "report", "text": "UI 確認が終わった"}]
+
+    assert _due(_data(lines)) == [("stuck_notice", "demo_hub", "board: demo #7 が詰まった: テストケースを書き直して")]
+
+
+def test_an_answered_stuck_is_not_told():
+    lines = [{"ts": _ts(NOW - 50), "kind": "stuck", "text": "CI が赤い", "stuck_id": "s1"},
+             {"ts": _ts(NOW - 40), "kind": "answer", "ask_id": "s1", "answer": "見る"}]
+
+    assert "stuck_notice" not in [k for k, _, _ in _due(_data(lines))]
+
+
 def test_only_the_latest_child_count_is_told():
     hub_lines = [{"ts": _ts(NOW - 20), "kind": "slots", "max": 2, "by": "board", "deliver_id": "c-1"},
                  {"ts": _ts(NOW - 10), "kind": "slots", "max": 4, "by": "board", "deliver_id": "c-2"}]
