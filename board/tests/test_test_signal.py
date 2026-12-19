@@ -131,3 +131,25 @@ def test_failure_in_the_output_counts_even_with_exit_zero():
     piped = done("t1", 2)
     piped["message"]["content"][0]["content"] = [{"type": "text", "text": "....F\n1 failed, 4 passed in 0.3s"}]
     assert test_of(use("t1", "Bash", 1, command="pytest -q | tail -3"), piped)["state"] == "failed"
+
+
+def notice(tid: str, status: str, m: int, how: str = "enqueue") -> dict:
+    text = (f"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>{tid}</tool-use-id>\n"
+            f"<status>{status}</status>\n<summary>Background command done</summary>\n</task-notification>")
+    if how == "enqueue":
+        return {"type": "queue-operation", "operation": "enqueue", "timestamp": ts(m), "content": text}
+    return {"type": "user", "timestamp": ts(m), "message": {"role": "user", "content": text}}
+
+
+def test_background_run_ends_with_its_notification():
+    bg = use("t1", "Bash", 1, command="uvx pytest -q", run_in_background=True)
+    assert test_of(bg, done("t1", 1), notice("t1", "completed", 4)) == {"state": "passed", "at": iso(4)}
+    assert test_of(bg, done("t1", 1), notice("t1", "failed", 5, how="user")) == {"state": "failed", "at": iso(5)}
+    assert test_of(bg, done("t1", 1), notice("t1", "killed", 5)) is None
+
+
+def test_a_notification_for_another_command_does_not_touch_the_signal():
+    bg = use("t1", "Bash", 1, command="uvx pytest -q", run_in_background=True)
+    assert test_of(bg, done("t1", 1), notice("other", "failed", 3)) == {"state": "running", "at": iso(1)}
+    later = use("t2", "Bash", 2, command="npm test")
+    assert test_of(bg, later, done("t2", 3), notice("t1", "failed", 4)) == {"state": "passed", "at": iso(3)}
