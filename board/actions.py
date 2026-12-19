@@ -11,6 +11,7 @@ from pathlib import Path
 
 import confirms
 import records
+import routes
 import slots
 from deliver import clean_text
 from rows import DRAFT_KINDS, Topic
@@ -61,17 +62,25 @@ def _replied(lines: list[dict], draft_id: str) -> dict | None:
                  and x.get("draft_id") == draft_id), None)
 
 
-def approve(root: Path, project: str, topic: str, draft_id: str, merge: bool = False) -> dict:
-    """案を承認する(hub へ届ける)。2 回押しても 1 回分。"""
+def approve(root: Path, project: str, topic: str, draft_id: str, merge: bool = False,
+            route: str | None = None) -> dict:
+    """案を承認する(hub へ届ける)。2 回押しても 1 回分。route は issue 案の進め方(routes.ROUTES のキー)。"""
     _check(project, topic)
+    if route is not None and not routes.is_route(route):
+        raise ValueError(f"進め方が正しくない: {route!r}")
+    if route is not None and merge:
+        raise ValueError("進め方(route)とマージまで(merge)は同時に選べない")
     with _LOCK:
         lines = records.read(root, project, topic)
         draft = _draft(lines, draft_id)
+        if route is not None and draft["kind"] != "issue_draft":
+            raise ValueError("進め方を選べるのは issue 案だけ")
         done = _replied(lines, draft_id)
         if done is not None:
             return {"ok": True, "already": True, "reply": done["kind"]}
         records.append(root, project, topic, {"kind": "approve", "draft_id": draft_id, "draft_kind": draft["kind"],
                                               "title": str(draft.get("title", "")), "merge": merge,
+                                              **({"route": route} if route else {}),
                                               "deliver_id": new_id("p")})
     return {"ok": True, "already": False}
 
