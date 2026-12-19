@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import outbox
+from samples import mask_ids
 from deliver import clean_text
 import io
 import threading
@@ -29,7 +30,7 @@ def test_switching_automatic_sends_off_still_delivers_what_the_user_did(app, boa
 
     deliver_now(app)
 
-    assert app.courier.sent == [("demo-5", clean_text(outbox.instruction_message("CI を見て")))]
+    assert mask_ids(app.courier.sent) == [("demo-5", clean_text(outbox.instruction_message("CI を見て", "i-ID")))]
     app.auto_send = True
     deliver_now(app)
     assert app.courier.sent[1] == ("demo_hub", "board: demo #5 の PR 案が出た。確かめて")
@@ -79,4 +80,4 @@ def test_a_send_whose_record_failed_is_not_sent_again(app, board_root: Path):
     finally:
         records.append = real
 
-    assert [t for _, t in app.courier.sent] == [clean_text(outbox.instruction_message("CI を見て")), clean_text(outbox.instruction_message("README も"))]  # 記録に失敗しても二度送らず、残りも送る
+    assert [mask_ids(t) for _, t in app.courier.sent] == [clean_text(outbox.instruction_message("CI を見て", "i-ID")), clean_text(outbox.instruction_message("README も", "i-ID"))]  # 記録に失敗しても二度送らず、残りも送る

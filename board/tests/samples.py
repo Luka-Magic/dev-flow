@@ -67,3 +67,13 @@ def closed_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def mask_ids(value):
+    """配達の文に入る指示の ID(i-<12 桁>)を i-ID に替える(毎回変わるので、比べる前にそろえる)。"""
+    import re
+    if isinstance(value, str):
+        return re.sub(r"\bi-[0-9a-f]{12}\b", "i-ID", value)
+    if isinstance(value, (list, tuple)):
+        return type(value)(mask_ids(v) for v in value)
+    return value

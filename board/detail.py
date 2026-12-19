@@ -5,6 +5,7 @@ import re
 import time
 
 import confirms
+import persona
 import routes
 import stages
 from confirms import embed_url, record_epoch, sheet_url
@@ -28,6 +29,8 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
         return f"段階: {stages.LABELS.get(str(line.get('stage')), line.get('stage'))}"
     if kind == "report":
         return str(line.get("text", ""))
+    if kind == "speech":
+        return f"返事: {persona.shown(line.get('text'), persona.MAX_SPEECH) or ''}"
     if kind == "stuck":
         return f"詰まった: {line.get('text', '')}"
     if kind == "test_request":
@@ -69,7 +72,7 @@ def start_text(line: dict) -> str:
     return f"{what}を始めた{arg}" + (f"({who})" if who else "")
 
 
-NOT_PROGRESS = ("persona", "say")  # 回答を受け取って進んだ印にしない記録(性格とひとこと)
+NOT_PROGRESS = ("persona", "say", "speech")  # 回答を受け取って進んだ印にしない記録(性格・ひとこと・会話への短い返事)
 REPLY_WINDOW = 1800.0  # 指示への返事として拾う範囲(秒)
 
 
@@ -239,12 +242,39 @@ SAID_CHARS = 140
 
 
 def talk(lines: list[dict], said: list[dict]) -> list[dict]:
-    """セッションの発言(who=session)と、画面から送った指示(who=you)を時刻の順に。新しいほうから TALK_MAX 件。"""
-    mine = [{"who": "you", "at": record_epoch(x), "text": str(x.get("text", ""))}
+    """セッションの発言(who=session)と、画面から送った指示(who=you)を時刻の順に。新しいほうから TALK_MAX 件。
+    項目の id は、指示なら deliver_id、発言なら会話記録の message.id(あれば)。
+    flow speech の短い返事は、返事の相手(reply_to の指示、無ければその前の指示)から次の指示までの、最後の発言に
+    speech・reply_to として載せる。載せる発言が無ければ(会話記録が読めない)、短い返事だけの項目にする。"""
+    mine = [{"who": "you", "at": record_epoch(x), "text": str(x.get("text", "")),
+             **({"id": x["deliver_id"]} if isinstance(x.get("deliver_id"), str) else {})}
             for x in lines if x.get("kind") == "instruct"]
-    theirs = [{"who": "session", "at": u.get("at"), "text": str(u.get("text", ""))} for u in said]
+    theirs = [{"who": "session", "at": u.get("at"), "text": str(u.get("text", "")),
+               **({"id": u["id"]} if isinstance(u.get("id"), str) and u["id"] else {})} for u in said]
     merged = sorted((x for x in mine + theirs if isinstance(x["at"], (int, float))), key=lambda x: x["at"])
-    return merged[-TALK_MAX:]
+    return _with_speech(merged, [x for x in lines if x.get("kind") == "speech"])[-TALK_MAX:]
+
+
+def _with_speech(items: list[dict], speeches: list[dict]) -> list[dict]:
+    out = list(items)
+    for sp in speeches:
+        text, at = persona.shown(sp.get("text"), persona.MAX_SPEECH), record_epoch(sp)
+        if not text or at is None:
+            continue
+        reply_to = sp.get("reply_to") if isinstance(sp.get("reply_to"), str) else None
+        extra = {"speech": text, **({"reply_to": reply_to} if reply_to else {})}
+        yous = [i for i, x in enumerate(out) if x["who"] == "you"]
+        start = next((i for i in yous if out[i].get("id") == reply_to), None) if reply_to else None
+        if start is None:
+            start = max((i for i in yous if out[i]["at"] <= at), default=-1)
+        end = next((i for i in yous if i > start), len(out))
+        mine = [i for i in range(start + 1, end) if out[i]["who"] == "session" and "speech" not in out[i]]
+        if mine:
+            out[mine[-1]] = {**out[mine[-1]], **extra}
+        else:
+            alone = {"who": "session", "at": at, "text": text, **extra}
+            out = sorted([*out, alone], key=lambda x: x["at"])
+    return out
 
 
 def first_line(said: list[dict]) -> str | None:

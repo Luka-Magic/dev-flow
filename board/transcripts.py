@@ -70,7 +70,8 @@ def parse(lines: list[str], keep: int = KEEP) -> list[dict]:
             out[-1]["text"] = (out[-1]["text"] + "\n\n" + text)[:MAX_TEXT]
         else:
             out.append({"id": mid, "at": at, "text": text[:MAX_TEXT]})
-    return [{"at": u["at"], "text": u["text"]} for u in out[-keep:]]
+    return [{"id": u["id"], "at": u["at"], "text": u["text"]} if u["id"] else {"at": u["at"], "text": u["text"]}
+            for u in out[-keep:]]
 
 
 def read(base: Path, cwd: str, session_id: str, keep: int = KEEP) -> list[dict]:

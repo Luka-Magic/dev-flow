@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import outbox
+from samples import mask_ids
 from deliver import clean_text
 import http.client
 import json
@@ -94,7 +95,7 @@ def test_send_is_written_to_the_record_and_the_courier_delivers_it(base: int, ap
     assert (entry["kind"], entry["text"], entry["deliver_id"]) == ("instruct", "CI を見て", doc["queued"])
     deliver_now(app)
     deliver_now(app)
-    assert app.courier.sent == [("demo-5", clean_text(outbox.instruction_message("CI を見て")))]  # 届いたものは二度と送らない
+    assert mask_ids(app.courier.sent) == [("demo-5", clean_text(outbox.instruction_message("CI を見て", "i-ID")))]  # 届いたものは二度と送らない
     last = records.read(board_root, "demo", "5")[-1]
     assert (last["kind"], last["for"], last["delivered"]) == ("sent", doc["queued"], True)
 
