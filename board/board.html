@@ -1052,11 +1052,22 @@ td.c-latest span.said { color: var(--mute); }
     if (acts.dataset.key !== key) {
       acts.dataset.key = key; acts.textContent = "";
       (r.drafts || []).forEach(function (d, di) {
-        var ok = el("button", di === 0 && ap.enabled ? "btn primary big" : "btn big"); ok.type = "button";
-        ok.appendChild(icon("check")); ok.appendChild(el("span", "", d.kind === "pr_draft" ? "承認する(PR を作る)" : d.label + "を承認"));
-        ok.disabled = !ap.enabled;
-        ok.addEventListener("click", function () { approve(r, d, ok, false); });
-        acts.appendChild(ok);
+        if (d.kind === "issue_draft") {
+          // issue 案は進め方の 4 択で承認する(routes.py と同じキー)
+          ISSUE_ROUTES.forEach(function (rt, ri) {
+            var b = el("button", "btn big"); b.type = "button";  // どれも同じ重み(既定の進め方は決めない)
+            b.appendChild(icon("check")); b.appendChild(el("span", "", rt.label));
+            b.title = rt.title; b.disabled = !ap.enabled;
+            b.addEventListener("click", function () { approve(r, d, b, false, rt.key); });
+            acts.appendChild(b);
+          });
+        } else {
+          var ok = el("button", di === 0 && ap.enabled ? "btn primary big" : "btn big"); ok.type = "button";
+          ok.appendChild(icon("check")); ok.appendChild(el("span", "", d.kind === "pr_draft" ? "承認する(PR を作る)" : d.label + "を承認"));
+          ok.disabled = !ap.enabled;
+          ok.addEventListener("click", function () { approve(r, d, ok, false); });
+          acts.appendChild(ok);
+        }
         if (d.kind === "pr_draft") {
           var merge = el("button", "btn big"); merge.type = "button";
           merge.appendChild(icon("merge")); merge.appendChild(el("span", "", "承認して、マージまで頼む"));
@@ -1325,12 +1336,21 @@ td.c-latest span.said { color: var(--mute); }
     }).catch(function () { showResult("送れなかった(サーバーにつながらない)", true); })
       .then(function () { busy = false; $("send").disabled = false; });
   }
-  function approve(r, d, btn, merge) {
+  var ISSUE_ROUTES = [
+    { key: "direct", label: "issue なし + 全自動", title: "issue は作らず、hub がその場で直して PR・マージまで" },
+    { key: "auto", label: "issue + 全自動", title: "issue を作って子に任せる。UI 確認なし(ui:none)、PR はマージまで" },
+    { key: "ui", label: "issue + UI 確認", title: "issue を作り、ui-check で画面を確かめる(ui:detail)" },
+    { key: "grill", label: "issue + 質問票", title: "issue を作り、dev-flow どおり計画の質問票から" }
+  ];
+  function approve(r, d, btn, merge, route) {
     btn.disabled = true;
-    post("/api/approve", { project: r.project, topic: r.topic, draft_id: d.draft_id, merge: !!merge }).then(function (x) {
+    var body = { project: r.project, topic: r.topic, draft_id: d.draft_id, merge: !!merge };
+    var how = (ISSUE_ROUTES.filter(function (rt) { return rt.key === route; })[0] || {}).label;
+    if (how) body.route = route;
+    post("/api/approve", body).then(function (x) {
       var res = x.doc;
       if (x.status !== 200) { showResult("承認できなかった: " + (res.error || x.status), true); btn.disabled = false; return; }
-      showResult(res.already ? "この案には答えてあります" : (merge ? "承認して、マージまで頼みました" : "承認しました"));
+      showResult(res.already ? "この案には答えてあります" : how ? "「" + how + "」で承認しました" : (merge ? "承認して、マージまで頼みました" : "承認しました"));
       fetchBoard();
     }).catch(function () { showResult("承認できなかった(サーバーにつながらない)", true); btn.disabled = false; });
   }

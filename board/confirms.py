@@ -16,6 +16,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
+import routes
 import stages
 from rows import DRAFT_KINDS, Topic, briefing_link
 
@@ -132,12 +133,18 @@ def _draft(x: dict, lines: list[dict], replaced: bool, topic: str) -> dict:
                   and y.get("draft_id") == x["draft_id"]), None)
     answer = None
     if reply is not None:
-        text = ("承認(マージまで)" if reply.get("merge") else "承認") if reply["kind"] == "approve" \
+        text = approve_text(reply) if reply["kind"] == "approve" \
             else withdraw_text(reply) if reply["kind"] == "withdraw" else f"直して: {reply.get('text', '')}"
         answer = {"text": text, "at": record_epoch(reply), "approve": reply["kind"] == "approve"}
     return _item(x["kind"], x["draft_id"], topic, DRAFT_KINDS[x["kind"]], str(x.get("title", "")), record_epoch(x),
                  answer=answer, closed=replaced, title=str(x.get("title", "")), body=str(x.get("body", "")),
                  issue=x.get("issue"))
+
+
+def approve_text(line: dict) -> str:
+    """承認の言い方: 「承認」「承認(マージまで)」「承認(issue + UI 確認)」。"""
+    how = routes.label(line.get("route")) or ("マージまで" if line.get("merge") else None)
+    return f"承認({how})" if how else "承認"
 
 
 def withdraw_text(line: dict) -> str:

@@ -129,6 +129,10 @@ tmux new-window -t <repo> -n watch "~/.claude/skills/dev-flow/parallel/watch.sh 
 - hub は `ListAgents` で子を見つけ、`SendMessage` で話しかける。
 - `--status` は、`watch` 窓と、pane の cwd が作業ツリー(`<repo>/.claude/worktrees/*`、旧来の `../<repo>-*`)でない窓を子として数えない。
 
+### issue 案の進め方
+
+issue 案(`flow issue-draft`)は、ユーザーが board で進め方を選んで承認する。hub には「「<進め方>」で承認された」と、することが届く。「issue なし + 全自動」はその場で直して PR・マージまで、「issue + 全自動」は `ui:none` の issue を子に任せて PR 案の承認を待たずにマージまで(PR 案は `flow withdraw <draft_id> --reason 全自動` で閉じる)、「issue + UI 確認」は `ui:detail` の issue で ui-check を通す、「issue + 質問票」は計画の grill から。全自動の 2 つは、その選択がユーザー本人のマージの許可である(board の承認の記録は本人の操作)。
+
 ### 5. PR 案を検証して PR を作る
 
 子から PR 案が来たら、hub はまず機械的に検証する。
