@@ -24,10 +24,11 @@ def _transcript(home: Path, sid: str, titles: list[str], mtime: float) -> None:
     os.utime(p, (mtime, mtime))
 
 
-def _live(home: Path, name: str, pid: int) -> None:
+def _live(home: Path, name: str, pid: int, tmux: str | None = None) -> None:
     d = home / "sessions"
     d.mkdir(parents=True, exist_ok=True)
-    (d / f"{pid}.json").write_text(json.dumps({"pid": pid, "sessionId": "live", "name": name}), encoding="utf-8")
+    data = {"pid": pid, "sessionId": "live", "name": name, **({"tmux": tmux} if tmux else {})}
+    (d / f"{pid}.json").write_text(json.dumps(data), encoding="utf-8")
 
 
 def test_project_dir_replaces_every_non_alphanumeric(tmp_path: Path):
@@ -82,5 +83,52 @@ def test_a_dead_session_file_does_not_count_as_running(tmp_path: Path):
     _live(tmp_path, "demo-hub", 2**22 + 12345)
 
     cmd, _ = hs.plan("demo-hub", [], tmp_path, CWD)
+
+    assert cmd == ["claude", "--name", "demo-hub"]
+
+
+def test_a_running_hub_in_tmux_is_switched_to_from_inside_tmux(tmp_path: Path):
+    _live(tmp_path, "demo-hub", os.getpid(), tmux="pixel:@13.%13")
+
+    cmd, note = hs.plan("demo-hub", [], tmp_path, CWD, in_tmux=True, interactive=True)
+
+    assert cmd == ["tmux", "select-window", "-t", "@13", ";", "select-pane", "-t", "%13",
+                   ";", "switch-client", "-t", "=pixel"]
+    assert "窓へ移る" in note
+
+
+def test_a_running_hub_in_tmux_is_attached_to_from_a_plain_terminal(tmp_path: Path):
+    _live(tmp_path, "demo-hub", os.getpid(), tmux="pixel:@13.%13")
+
+    cmd, _ = hs.plan("demo-hub", [], tmp_path, CWD, in_tmux=False, interactive=True)
+
+    assert cmd == ["tmux", "select-window", "-t", "@13", ";", "select-pane", "-t", "%13",
+                   ";", "attach-session", "-t", "=pixel"]
+
+
+def test_no_attach_or_a_non_interactive_caller_only_stops(tmp_path: Path):
+    _live(tmp_path, "demo-hub", os.getpid(), tmux="pixel:@13.%13")
+
+    assert hs.plan("demo-hub", ["--no-attach"], tmp_path, CWD, in_tmux=True, interactive=True)[0] is None
+    assert hs.plan("demo-hub", [], tmp_path, CWD, in_tmux=True, interactive=False)[0] is None
+
+
+def test_a_running_hub_outside_tmux_only_says_where_it_is(tmp_path: Path):
+    _live(tmp_path, "demo-hub", os.getpid())
+
+    cmd, note = hs.plan("demo-hub", [], tmp_path, CWD, in_tmux=True, interactive=True)
+
+    assert cmd is None
+    assert "tmux の外" in note
+
+
+def test_an_odd_tmux_target_is_not_used(tmp_path: Path):
+    _live(tmp_path, "demo-hub", os.getpid(), tmux="pixel:@13.%13;kill-server")
+
+    assert hs.plan("demo-hub", [], tmp_path, CWD, in_tmux=True, interactive=True)[0] is None
+
+
+def test_no_attach_is_not_passed_to_claude(tmp_path: Path):
+    cmd, _ = hs.plan("demo-hub", ["--no-attach"], tmp_path, CWD)
 
     assert cmd == ["claude", "--name", "demo-hub"]

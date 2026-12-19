@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """hub を開く: 同じ名前のセッションがあれば開き直し、無いときだけ新しく始める。
 
-    hub-session.py <hub の名前> [--new] [--dry-run] [claude に渡す引数 ...]
+    hub-session.py <hub の名前> [--new] [--no-attach] [--dry-run] [claude に渡す引数 ...]
 
-  1. その名前の hub がもう動いていれば、新しく起動せずに止める(終了コード 3)。
-     同じ名前の hub が 2 つあると、board の配達係が宛先を決められないため。
+  1. その名前の hub がもう動いていれば、新しく起動しない(同じ名前の hub が 2 つあると、
+     board の配達係が宛先を決められないため)。端末から叩いたときは、その hub の tmux の窓へ移る
+     (tmux の中なら switch-client、外なら attach)。--no-attach か環境変数 HUB_SESSION_NO_ATTACH=1 のとき
+     (board の「hub を始める」が付ける)、
+     端末でないとき、hub が tmux の外で動いているときは、場所を言って止める(終了コード 3)。
   2. 作業フォルダ(今のフォルダ)のセッション記録から、名前が同じで一番新しいものを探し、
      claude --resume <ID> で開き直す。
   3. 見つからないとき、または --new を付けたときだけ、claude --name <名前> で新しく始める
@@ -24,6 +27,9 @@ import sys
 from pathlib import Path
 
 ALREADY_RUNNING = 3
+NO_ATTACH_ENV = "HUB_SESSION_NO_ATTACH"  # board の「hub を始める」が付ける。利用者の画面を勝手に切り替えない
+# ~/.claude/sessions/<pid>.json の tmux: "<セッション>:@<窓>.%<ペイン>"
+TMUX_RE = re.compile(r"([A-Za-z0-9_.-]+):(@\d+)\.(%\d+)")
 
 
 def claude_home() -> Path:
@@ -103,14 +109,30 @@ def _without_name(args: list[str]) -> list[str]:
     return out
 
 
-def plan(name: str, args: list[str], home: Path, cwd: Path) -> tuple[list[str] | None, str]:
-    """(実行する argv か None, 説明)。None は起動しない(すでに動いている)。"""
+def go_to(tmux: object, in_tmux: bool) -> list[str] | None:
+    """動いている hub の tmux の窓へ移るコマンド。場所が読めなければ None。"""
+    m = TMUX_RE.fullmatch(tmux) if isinstance(tmux, str) else None
+    if not m:
+        return None
+    session, window, pane = m.groups()
+    last = "switch-client" if in_tmux else "attach-session"
+    return ["tmux", "select-window", "-t", window, ";", "select-pane", "-t", pane, ";", last, "-t", f"={session}"]
+
+
+def plan(name: str, args: list[str], home: Path, cwd: Path,
+         in_tmux: bool = False, interactive: bool = False) -> tuple[list[str] | None, str]:
+    """(実行する argv か None, 説明)。None は何もしない(すでに動いていて、窓へも移らない)。"""
     new = "--new" in args
-    rest = _without_name([a for a in args if a not in ("--new", "--dry-run")])
+    rest = _without_name([a for a in args if a not in ("--new", "--no-attach", "--dry-run")])
     live = running_with_name(home, name)
     if live:
-        return None, (f"hub「{name}」はもう動いている(pid {live.get('pid')}、セッション {live.get('sessionId')})。"
-                      " 新しくは起動しない。その窓を開くか、止めてから起動し直す")
+        where = live.get("tmux")
+        said = f"hub「{name}」はもう動いている(pid {live.get('pid')}、セッション {live.get('sessionId')}"
+        cmd = go_to(where, in_tmux)
+        if cmd and interactive and "--no-attach" not in args:
+            return cmd, f"{said}、tmux の {where})。新しくは起動せず、その窓へ移る"
+        place = f"tmux の {where}" if cmd else "tmux の外。その端末で開く"
+        return None, f"{said})。新しくは起動しない。場所: {place}"
     found = None if new else latest_with_name(home, cwd, name)
     if found:
         return ["claude", "--resume", found, *rest], f"hub「{name}」を開き直す(セッション {found})"
@@ -123,7 +145,9 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     name, args = argv[0], argv[1:]
-    cmd, note = plan(name, args, claude_home(), Path.cwd())
+    cmd, note = plan(name, args, claude_home(), Path.cwd(),
+                     in_tmux=bool(os.environ.get("TMUX")),
+                     interactive=sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get(NO_ATTACH_ENV) != "1")
     print(f"hub-session: {note}", file=sys.stderr)
     if cmd is None:
         return ALREADY_RUNNING

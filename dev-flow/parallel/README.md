@@ -44,7 +44,7 @@ hub は名前で 1 つに決める。名前はラッパーの `PARALLEL_HUB`(決
 
 ラッパーは最後に `parallel/hub-session.py "$PARALLEL_HUB" <claude の引数>` を exec する。
 
-- その名前の hub がもう動いていれば、起動せずに止める(同じ名前の hub が 2 つあると、配達の宛先が決まらない)。
+- その名前の hub がもう動いていれば、新しくは起動しない(同じ名前の hub が 2 つあると、配達の宛先が決まらない)。端末から叩いたときは、その hub の tmux の窓へ移る(tmux の中なら `switch-client`、外なら `attach`)。`--no-attach` か `HUB_SESSION_NO_ATTACH=1`(board の「hub を始める」が付ける)のとき、端末でないとき、hub が tmux の外で動いているときは、場所を言って止める。
 - 作業フォルダのセッション記録から、名前が同じで一番新しいものを `claude --resume` で開き直す。
 - 見つからないとき、または `--new` を付けたときだけ、`claude --name <名前>` で新しく始める。
 - `--dry-run` を付けると、実行するコマンドを出すだけで起動しない。
