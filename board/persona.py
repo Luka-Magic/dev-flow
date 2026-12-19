@@ -12,6 +12,7 @@ import unicodedata
 TONES: tuple[str, ...] = ("polite", "cheerful", "cool", "careful")
 MAX_NOTE = 120  # 性格の説明(1〜2 文)
 MAX_SAY = 60  # ひとこと(1〜2 文)
+SCENES = ("absent", "stuck", "full", "grill", "waiting", "work")  # 一言を書いた場面(pixel-agents の字幕の場面)
 MAX_SPEECH = 120  # 会話への短い返事(flow speech)。目安は 1〜2 文・60 字、受け取る側(pixel-agents)の上限が 120 字
 
 
@@ -44,6 +45,12 @@ def check_say(text: str) -> str:
     return folded
 
 
+def check_scene(scene: str) -> str:
+    if scene not in SCENES:
+        raise ValueError(f"場面は {' / '.join(SCENES)} のどれか({scene!r} は使えない)")
+    return scene
+
+
 def check_speech(text: str) -> str:
     folded = fold(text)
     if not folded:
@@ -69,10 +76,11 @@ def persona_of(lines: list[dict]) -> dict | None:
 
 
 def line_of(lines: list[dict]) -> dict | None:
-    """最後の say の記録 → {text, stage}。中身の無い記録は飛ばす。段階が文字列でなければ None。"""
+    """最後の say の記録 → {text, stage} と、場面が 6 つのどれかなら scene も。中身の無い記録は飛ばす。段階が文字列でなければ None。"""
     for line in reversed(lines):
         text = shown(line.get("text"), MAX_SAY) if line.get("kind") == "say" else None
         if text:
             stage = line.get("stage")
-            return {"text": text, "stage": stage if isinstance(stage, str) else None}
+            got = {"text": text, "stage": stage if isinstance(stage, str) else None}
+            return {**got, "scene": line["scene"]} if line.get("scene") in SCENES else got
     return None

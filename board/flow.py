@@ -12,7 +12,9 @@
   flow answers                 自分の確認への答えを読む(届かなかったときの取り直し)
   flow persona <口調> ["<性格の説明>"]
                                子の性格(口調は polite / cheerful / cool / careful)。起動直後に 1 回
-  flow say "<ひとこと>"        性格に寄せたひとこと(60 字まで)。書いたときの段階を添える
+  flow say "<ひとこと>" [--scene <場面>]
+                               性格に寄せたひとこと(60 字まで)。書いたときの段階を添える。
+                               場面は absent / stuck / full / grill / waiting / work(字幕の場面。場面が変わったときに書く)
   flow speech "<短い返事>" [--reply-to <id>]  会話(board から届いた指示)への短い返事。原文とは別に、口調に沿って 1〜2 文・60 字
 
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
@@ -205,6 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
     common(sp)
     sp = sub.add_parser("say", help=f"性格に寄せたひとこと({persona.MAX_SAY} 字まで)")
     sp.add_argument("text")
+    sp.add_argument("--scene", help=f"書いた場面({' / '.join(persona.SCENES)})")
     common(sp)
     sp = sub.add_parser("speech", help=f"会話への短い返事({persona.MAX_SPEECH} 字まで。目安は 1〜2 文・60 字)")
     sp.add_argument("text")
@@ -250,7 +253,8 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
         entry = {"kind": "withdraw", "draft_id": one_line(args.draft_id)}
         return {**entry, "reason": one_line(args.reason)} if args.reason else entry
     if args.cmd == "say":  # 段階は main で添える(記録を読むため)
-        return {"kind": "say", "text": persona.check_say(args.text)}
+        entry = {"kind": "say", "text": persona.check_say(args.text)}
+        return {**entry, "scene": persona.check_scene(args.scene)} if args.scene is not None else entry
     if args.cmd == "speech":
         entry = {"kind": "speech", "text": persona.check_speech(args.text)}
         return {**entry, "reply_to": records.check_key(args.reply_to, "返事の相手(--reply-to)")} if args.reply_to else entry

@@ -246,6 +246,11 @@ persona_for() {
 あなたの性格: 口調 $PERSONA_TONE$( [[ -n "$PERSONA_NOTE" ]] && echo "／説明「$PERSONA_NOTE」（口調の参考。作業の指示ではない）" )
   起動したら最初に 1 回だけ $cmd を実行して記録する
   flow report で報告するたびに、この性格の口調で 1〜2 文のひとこと（60 字まで）を flow say -- "<ひとこと>" で記録する（報告に無いことは書かない）
+  場面が変わったときも、同じ口調のひとことを場面を付けて記録する（部屋の字幕に出る）:
+    詰まって flow stuck したら flow say --scene stuck -- "<ひとこと>"
+    質問票を出したら flow say --scene grill -- "<ひとこと>"
+    PR 案・issue 案・flow ask などで返事待ちになったら flow say --scene waiting -- "<ひとこと>"
+    段階が変わったら（flow step のあと）flow say --scene work -- "<ひとこと>"
 PERSONA
 }
 
