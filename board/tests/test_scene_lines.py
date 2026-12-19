@@ -43,6 +43,17 @@ def test_line_carries_a_known_scene_only():
     assert persona.line_of([{**say, "scene": 3}]) == {"text": "質問票を出したよ", "stage": "plan"}
 
 
+def test_line_carries_when_it_was_written_in_utc():
+    import time
+    from datetime import datetime
+
+    ts = "2026-12-20T09:30:00"
+    got = persona.line_of([{"kind": "say", "text": "x", "stage": None, "ts": ts}])
+    assert got["at"].endswith("+00:00")
+    assert datetime.fromisoformat(got["at"]).timestamp() == time.mktime(time.strptime(ts, "%Y-%m-%dT%H:%M:%S"))
+    assert "at" not in persona.line_of([{"kind": "say", "text": "x", "ts": "broken"}])
+
+
 def test_child_prompt_tells_when_to_write_scene_lines(tmp_path: Path):
     from test_parallel_persona import _dry, _prompt
 
