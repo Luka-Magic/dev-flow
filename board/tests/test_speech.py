@@ -75,6 +75,28 @@ def test_the_last_utterance_before_the_next_instruction_gets_the_speech():
         ("i-1", None), ("m1", None), ("m2", "見てきます"), ("i-2", None), ("m3", None)]
 
 
+def test_speech_does_not_stick_to_later_replies_when_no_instruction_follows():
+    lines = [{"ts": _ts(NOW - 7200), "kind": "instruct", "deliver_id": "i-1", "text": "どう?"},
+             {"ts": _ts(NOW - 7190), "kind": "speech", "text": "順調です", "reply_to": "i-1"}]
+    said = [{"id": "m1", "at": NOW - 7180, "text": "順調です(原文)"},
+            {"id": "m2", "at": NOW - 3600, "text": "別の話"}, {"id": "m3", "at": NOW - 60, "text": "新しい返事"}]
+
+    talk = _row(lines, said)["talk"]
+
+    assert [(t.get("id"), t.get("speech")) for t in talk] == [
+        ("i-1", None), ("m1", "順調です"), ("m2", None), ("m3", None)]
+
+
+def test_speech_after_the_reply_goes_on_the_reply_not_a_later_one():
+    lines = [{"ts": _ts(NOW - 7200), "kind": "instruct", "deliver_id": "i-1", "text": "どう?"},
+             {"ts": _ts(NOW - 7100), "kind": "speech", "text": "順調です", "reply_to": "i-1"}]
+    said = [{"id": "m1", "at": NOW - 7150, "text": "順調です(原文)"}, {"id": "m2", "at": NOW - 60, "text": "新しい返事"}]
+
+    talk = _row(lines, said)["talk"]
+
+    assert [(t.get("id"), t.get("speech")) for t in talk] == [("i-1", None), ("m1", "順調です"), ("m2", None)]
+
+
 def test_speech_without_the_original_text_stands_alone():
     lines = [{"ts": _ts(NOW - 300), "kind": "instruct", "deliver_id": "i-1", "text": "どう?"},
              {"ts": _ts(NOW - 200), "kind": "speech", "text": "順調です", "reply_to": "i-1"}]
