@@ -8,7 +8,8 @@
   received  … 別のセッションから届いた文(届いた時刻 at と、読んだ時刻 read_at)。board が送った文の行方を見るのに使う
   test      … 最後に走らせたテストの合図 {state: running|passed|failed, at: ISO 8601}。無ければ None。
               Bash のコマンドがテストのコマンド(is_test_command)なら running、結果が返れば passed、
-              失敗(is_error)で返れば failed。裏で走らせたものは結果が分からないので running のまま。止められたら None
+              失敗(is_error)で返れば failed。裏で走らせたものは、終わりの知らせ(task-notification)の
+              completed / failed で決める(知らせが来るまで running)。止められたら None
 
 届いた文の記録は 3 通り: 届いたとき queue-operation(enqueue)、手を止めていれば user(origin.kind=peer)で読む、
 作業中なら区切りで attachment(queued_command)として読む。tmux で打ち込んだ文は、ふつうのユーザーの文になる。
@@ -43,6 +44,7 @@ NOT_RUN_RE = re.compile(r"\s--(?:version|help|collect-only|co|list|listTests)\b|
 # 終了コードが 0 でも(| tail・|| true など)落ちたと分かる出力
 FAIL_RE = re.compile(r"\b\d+ (?:failed|failing)\b|^FAILED |^FAIL |^not ok |^# fail [1-9]|^ERRORS?\b|"
                      r"^test result: FAILED|^--- FAIL", re.MULTILINE)
+NOTICE_RE = re.compile(r"<task-notification>.*?<tool-use-id>([^<]+)</tool-use-id>.*?<status>([a-z_]+)</status>", re.DOTALL)
 INTERRUPTED = ("Request interrupted by user", "doesn't want to proceed", "user doesn't want")
 
 
@@ -134,6 +136,15 @@ class _State:
         self.received: list[dict] = []
         self.test: dict | None = None
         self.test_id: str | None = None  # 最後のテストの呼び出し(結果を待っているもの。裏で走らせたものは None)
+        self.bg_id: str | None = None    # 裏で走らせた最後のテストの呼び出し(終わりの知らせを待つ)
+
+    def notified(self, text: str, at: float | None) -> None:
+        """裏で走らせたテストの終わりの知らせ: completed なら passed、failed なら failed、ほか(killed など)は消す。"""
+        for tid, status in NOTICE_RE.findall(text):
+            if tid.strip() == self.bg_id:
+                state = {"completed": "passed", "failed": "failed"}.get(status)
+                self.test = {"state": state, "at": _iso(at or self.last_at)} if state else None
+                self.bg_id = None
 
     def arrived(self, body: str, at: float | None) -> None:
         self.received.append({"key": match_key(body), "at": at, "read_at": None})
@@ -152,7 +163,12 @@ class _State:
             self.read(str(origin.get("body") or ""), at)
             self.turn_at = at if not self.open else self.turn_at
             return
+        content = (doc.get("message") or {}).get("content") if isinstance(doc.get("message"), dict) else None
+        if self.bg_id and isinstance(content, str):
+            self.notified(content, at)
         for b in _blocks(doc):
+            if self.bg_id and b.get("type") == "text":
+                self.notified(str(b.get("text", "")), at)
             if b.get("type") == "tool_result":
                 tid = str(b.get("tool_use_id"))
                 self.open.pop(tid, None)
@@ -181,7 +197,9 @@ class _State:
         if block.get("name") != "Bash" or not isinstance(command, str) or not is_test_command(command):
             return
         self.test = {"state": "running", "at": _iso(at or self.last_at)}
-        self.test_id = None if args.get("run_in_background") else str(block["id"])
+        background = bool(args.get("run_in_background"))
+        self.test_id = None if background else str(block["id"])
+        self.bg_id = str(block["id"]) if background else None
 
 
 def parse(lines: list[str]) -> dict:
@@ -197,6 +215,8 @@ def parse(lines: list[str]) -> dict:
             continue
         kind, at = doc.get("type"), transcripts._epoch(doc.get("timestamp"))
         if kind == "queue-operation":
+            if doc.get("operation") == "enqueue" and isinstance(doc.get("content"), str) and st.bg_id:
+                st.notified(doc["content"], at)
             if doc.get("operation") == "enqueue" and isinstance(doc.get("content"), str):
                 st.arrived(body_of(doc["content"]), at)
             continue
