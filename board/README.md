@@ -67,7 +67,7 @@ flow say --scene stuck -- "ちょっと詰まった、見てほしい"  # 場面
 flow speech --reply-to i-1a2b3c4d5e6f "3 件とも通りました"  # 会話(board から届いた指示)への短い返事(1〜2 文・60 字が目安、120 字まで)
 ```
 
-`flow persona` の口調は `polite` / `cheerful` / `cool` / `careful` のどれか(ほかは断る)。説明は 120 字まで。
+`flow persona` の口調は `polite` / `cheerful` / `cool` / `careful` / `hot` / `kansai` / `logical` / `mellow` / `senior` / `sleepy` のどれか(ほかは断る)。説明は 120 字まで。
 説明とひとことは、制御文字を除いて空白を 1 つにまとめてから数える。`--` のあとに置けば `-` で始まる文も渡せる。
 `flow say` は 60 字までで、書いた時点のその題材の記録の最後の `step` の段階(無ければ `null`)を添える。
 どちらも子の並列起動で `PARALLEL_PERSONA` を渡したときだけ使う(`dev-flow/parallel/README.md`)。

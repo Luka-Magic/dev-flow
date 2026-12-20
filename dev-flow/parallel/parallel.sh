@@ -24,7 +24,7 @@
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
 #   PARALLEL_LEAN       1（既定）なら子を軽く起動する: MCP を読まない・下の設定で要らないプラグインを切る・下のツールを外す。0 で素の起動
 #   PARALLEL_CHILD_SETTINGS 子に --settings で渡す設定（既定: この隣の child-settings.json。要らないプラグインの enabledPlugins: false）
-#   PARALLEL_PERSONA    子の性格 "<口調>:<性格の説明>"（口調は polite / cheerful / cool / careful。説明は省けて 120 字まで。" ` $ \ と制御文字は使えない）。
+#   PARALLEL_PERSONA    子の性格 "<口調>:<性格の説明>"（口調は polite / cheerful / cool / careful / hot / kansai / logical / mellow / senior / sleepy。説明は省けて 120 字まで。" ` $ \ と制御文字は使えない）。
 #                       あるときだけ、指示の末尾に flow persona / flow say の決まりを足す（無ければ指示は今までと同じ）。
 #                       1 回の起動の子すべてに同じ性格が付くので、性格を変えるなら 1 本ずつ起動する
 #   PARALLEL_CHILD_DISALLOW 子から外すツール（カンマ区切り。既定 Artifact 系と Workflow。
@@ -74,8 +74,8 @@ PERSONA_TONE="${PERSONA%%:*}"; PERSONA_NOTE=""
 PERSONA_MAX_NOTE=120   # board/persona.py の MAX_NOTE と同じ
 if [[ -n "$PERSONA" ]]; then
   case "$PERSONA_TONE" in
-    polite|cheerful|cool|careful) ;;
-    *) echo "PARALLEL_PERSONA の口調が違います: '$PERSONA_TONE'（使えるもの: polite / cheerful / cool / careful）" >&2; exit 1 ;;
+    polite|cheerful|cool|careful|hot|kansai|logical|mellow|senior|sleepy) ;;
+    *) echo "PARALLEL_PERSONA の口調が違います: '$PERSONA_TONE'（使えるもの: polite / cheerful / cool / careful / hot / kansai / logical / mellow / senior / sleepy）" >&2; exit 1 ;;
   esac
   [[ "$PERSONA" == *:* ]] && PERSONA_NOTE="${PERSONA#*:}"
   if [[ "$PERSONA_NOTE" == *[[:cntrl:]\"\`\$\\]* ]]; then

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import subprocess
+
+import pytest
 from pathlib import Path
 
 PARALLEL = Path(__file__).resolve().parents[2] / "dev-flow" / "parallel" / "parallel.sh"
@@ -60,7 +62,7 @@ def test_persona_without_note_tells_tone_only(tmp_path: Path):
 def test_unknown_tone_is_refused(tmp_path: Path):
     res = _dry(tmp_path, "angry:怒りっぽい")
     assert res.returncode == 1
-    assert "PARALLEL_PERSONA" in res.stderr and "polite / cheerful / cool / careful" in res.stderr
+    assert "PARALLEL_PERSONA" in res.stderr and "polite / cheerful / cool / careful / hot / kansai / logical / mellow / senior / sleepy" in res.stderr
 
 
 def test_note_with_quotes_is_refused(tmp_path: Path):
@@ -90,3 +92,11 @@ def test_control_characters_in_note_are_refused(tmp_path: Path):
         res = _dry(tmp_path, bad.encode().decode("unicode_escape").encode("latin-1").decode("utf-8"))
         assert res.returncode == 1, bad
         assert "PARALLEL_PERSONA" in res.stderr
+
+
+@pytest.mark.parametrize("tone", ["hot", "kansai", "logical", "mellow", "senior", "sleepy"])
+def test_new_tones_are_accepted(tmp_path: Path, tone: str):
+    res = _dry(tmp_path, f"{tone}:まっすぐ進む")
+
+    assert res.returncode == 0, res.stderr
+    assert f'flow persona {tone} -- "まっすぐ進む"' in _prompt(res.stdout)

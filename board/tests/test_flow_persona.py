@@ -11,7 +11,7 @@ import records
 ARGS = ["--project", "demo", "--topic", "24"]
 
 
-@pytest.mark.parametrize("tone", ["polite", "cheerful", "cool", "careful"])
+@pytest.mark.parametrize("tone", ["polite", "cheerful", "cool", "careful", "hot", "kansai", "logical", "mellow", "senior", "sleepy"])
 def test_persona_records_tone_and_note(board_root: Path, tone: str):
     assert flow.main(["persona", tone, "明るく前に進む。困ったら素直に頼る", *ARGS]) == 0
 
@@ -36,7 +36,7 @@ def test_persona_rejects_unknown_tone(board_root: Path, tone: str, capsys: pytes
 
     assert records.read(board_root, "demo", "24") == []
     err = capsys.readouterr().err
-    assert "口調" in err and "polite / cheerful / cool / careful" in err
+    assert "口調" in err and "polite / cheerful / cool / careful / hot / kansai / logical / mellow / senior / sleepy" in err
 
 
 def test_persona_rejects_too_long_note(board_root: Path, capsys: pytest.CaptureFixture):
@@ -119,3 +119,10 @@ def test_control_characters_are_dropped(board_root: Path):
 def test_say_of_only_control_characters_is_refused(board_root: Path):
     assert flow.main(["say", "\x1b\x07", *ARGS]) == 2
     assert records.read(board_root, "demo", "24") == []
+
+
+def test_new_tones_show_on_the_row():
+    import persona
+    for tone in ("hot", "kansai", "logical", "mellow", "senior", "sleepy"):
+        assert persona.persona_of([{"kind": "persona", "tone": tone, "note": None}]) == {"tone": tone, "note": None}
+    assert persona.persona_of([{"kind": "persona", "tone": "angry", "note": None}]) is None

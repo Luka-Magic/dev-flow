@@ -11,7 +11,7 @@
                                ユーザーへの確認(board の行に出て、答えは質問した本人のセッションへ届く)
   flow answers                 自分の確認への答えを読む(届かなかったときの取り直し)
   flow persona <口調> ["<性格の説明>"]
-                               子の性格(口調は polite / cheerful / cool / careful)。起動直後に 1 回
+                               子の性格(口調は polite / cheerful / cool / careful / hot / kansai / logical / mellow / senior / sleepy)。起動直後に 1 回
   flow say "<ひとこと>" [--scene <場面>]
                                性格に寄せたひとこと(60 字まで)。書いたときの段階を添える。
                                場面は absent / stuck / full / grill / waiting / work(字幕の場面。場面が変わったときに書く)
