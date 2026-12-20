@@ -30,7 +30,7 @@ KEEP_RECEIVED = 20
 BODY_KEY = 60              # 送った文と届いた文を見比べる長さ(頭から)
 TAIL_KEY = 30              # 同じく末尾から
 WRAP_RE = re.compile(r"<cross-session-message[^>]*>\n?(.*?)\n?</cross-session-message>", re.DOTALL)
-MARKERS = ('"queue-operation"', '"peer"', '"queued_command"', '"type":"user"', '"type":"assistant"',
+MARKERS = ('"compact_boundary"', '"queue-operation"', '"peer"', '"queued_command"', '"type":"user"', '"type":"assistant"',
            '"type": "user"', '"type": "assistant"')
 SUBAGENT_TOOLS = ("Agent", "Task")
 # テストのコマンド: コマンドの頭(改行・&& ; | の後も)に来る、テストを走らせる道具。パス付き(.venv/bin/pytest)も拾う
@@ -135,6 +135,7 @@ class _State:
         self.open: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self.received: list[dict] = []
         self.test: dict | None = None
+        self.compact_at: float | None = None  # 最後に会話を縮め終えた時刻(compact_boundary)
         self.test_id: str | None = None  # 最後のテストの呼び出し(結果を待っているもの。裏で走らせたものは None)
         self.bg_id: str | None = None    # 裏で走らせた最後のテストの呼び出し(終わりの知らせを待つ)
 
@@ -214,6 +215,9 @@ def parse(lines: list[str]) -> dict:
         if not isinstance(doc, dict) or doc.get("isSidechain"):
             continue
         kind, at = doc.get("type"), transcripts._epoch(doc.get("timestamp"))
+        if kind == "system" and doc.get("subtype") == "compact_boundary":
+            st.compact_at = at or st.compact_at
+            continue
         if kind == "queue-operation":
             if doc.get("operation") == "enqueue" and isinstance(doc.get("content"), str) and st.bg_id:
                 st.notified(doc["content"], at)
@@ -236,7 +240,8 @@ def parse(lines: list[str]) -> dict:
     opened = list(st.open.values())  # 並べて呼んだ道具は、サブエージェントを先に出す(動いているかの見方が違うので)
     tool, doing = next((o for o in reversed(opened) if o[0] in SUBAGENT_TOOLS), opened[-1] if opened else (None, None))
     return {"last_at": st.last_at, "turn_at": st.turn_at, "doing": doing, "doing_tool": tool,
-            "received": st.received[-KEEP_RECEIVED:], "test": st.test if st.test and st.test["at"] else None}  # 時刻の分からない合図は出さない
+            "received": st.received[-KEEP_RECEIVED:], "test": st.test if st.test and st.test["at"] else None,
+            "compact": {"state": "done", "at": _iso(st.compact_at)} if st.compact_at is not None else None}  # 時刻の分からない合図は出さない
 
 
 def _subagent_stamp(path: Path) -> float | None:
@@ -276,7 +281,8 @@ class Cache:
             while len(self._seen) > self.LIMIT:
                 self._seen.popitem(last=False)
         out = {**got, "received": [dict(r) for r in got["received"]],
-               "test": dict(got["test"]) if got.get("test") else None}  # 覚えたものを呼び出し側に触らせない
+               "test": dict(got["test"]) if got.get("test") else None,
+               "compact": dict(got["compact"]) if got.get("compact") else None}  # 覚えたものを呼び出し側に触らせない
         if got["doing_tool"] in SUBAGENT_TOOLS:
             sub = _subagent_stamp(path)
             if sub and (got["last_at"] is None or sub > got["last_at"]):
