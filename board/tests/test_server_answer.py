@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from samples import NOW
-from test_server import deliver_now, request
+from test_server import deliver_now, pane_of, request, sent_to
 
 import records
 
@@ -27,7 +27,7 @@ def test_answer_is_recorded_and_delivered_to_the_asker(base, app, board_root: Pa
 
     assert status == 200 and json.loads(body)["already"] is False
     deliver_now(app)
-    assert app.courier.sent == [("demo_hub", "board: 確認 a1b2c3d4 への回答: はい(CI を見てから)。質問: PR を作ってマージしてよいか")]
+    assert app.tmux.sent == [(pane_of(app, "demo_hub"), "board: 確認 a1b2c3d4 への回答: はい(CI を見てから)。質問: PR を作ってマージしてよいか")]
     answer = [x for x in records.read(board_root, "demo", "5") if x["kind"] == "answer"]
     assert [(a["ask_id"], a["answer"]) for a in answer] == [("a1b2c3d4", "はい(CI を見てから)")]
 
@@ -42,7 +42,7 @@ def test_answering_twice_counts_once(base, app, board_root: Path):
     deliver_now(app)
 
     assert (first["already"], second["already"]) == (False, True)
-    assert len(app.courier.sent) == 1 and app.courier.sent[0][0] == "demo-5"
+    assert len(app.tmux.sent) == 1 and app.tmux.sent[0][0] == pane_of(app, "demo-5")
     assert [x["answer"] for x in records.read(board_root, "demo", "5") if x["kind"] == "answer"] == ["はい"]
 
 
@@ -77,7 +77,7 @@ def test_approval_waits_for_the_hub_while_it_is_absent(base, app, board_root: Pa
     assert status == 200
     row = next(r for r in board["tabs"][0]["rows"] if r["topic"] == "5")
     assert [o["label"] for o in row["outbox"]] == ["承認: 宛先のセッションがいない。動いたら届ける"]
-    assert [to for to, _ in app.courier.sent] == ["demo_hub"]  # hub が動いたら届く
+    assert [to for to, _ in sent_to(app)] == ["demo_hub"]  # hub が動いたら届く
 
 
 def test_answer_is_not_sent_to_another_session_in_the_same_folder(base, app, board_root: Path):
@@ -116,7 +116,7 @@ def test_replying_to_stuck_reaches_the_child(base, app, board_root: Path):
     deliver_now(app)
 
     assert status == 200
-    assert app.courier.sent == [("demo-5", "board: 詰まった「DB に入れない」への返事: docker を起こして")]
+    assert app.tmux.sent == [(pane_of(app, "demo-5"), "board: 詰まった「DB に入れない」への返事: docker を起こして")]
 
 
 def test_setting_the_child_count_writes_records_and_tells_the_hub(base, app, board_root: Path):

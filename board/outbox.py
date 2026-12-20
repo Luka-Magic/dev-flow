@@ -72,6 +72,7 @@ def slots_message(project: str, count: int) -> str:
 
 
 def _item(key: str, kind: str, to: str, text: str, at: float | None, auto: bool = False, **extra: object) -> dict:
+    """送るもの 1 件。tmux_first: ユーザー本人の言葉・操作(窓に打って、本人の入力として届ける)。"""
     return {"key": key, "kind": kind, "to": to, "text": clean_text(text), "at": at, "auto": auto, **extra}
 
 
@@ -99,25 +100,26 @@ def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], 
         body = str(x.get("text", ""))
         if not body.strip():
             return None  # 空の指示は送らない
-        return _item(key, "instruction", "session", instruction_message(body, key), at)
+        return _item(key, "instruction", "session", instruction_message(body, key), at, tmux_first=True)
     if kind == "answer" and str(x.get("ask_id")) in found:
         c = found[str(x["ask_id"])]
         if c["kind"] == "stuck":
             text = f"board: 詰まった「{c['text'][:QUESTION_IN_MESSAGE]}」への返事: {x.get('answer', '')}"
-            return _item(key, "stuck_reply", "session", text, at)
+            return _item(key, "stuck_reply", "session", text, at, tmux_first=True)
         text = f"board: 確認 {c['id']} への回答: {x.get('answer', '')}。質問: {c['text'][:QUESTION_IN_MESSAGE]}"
-        return _item(key, "answer", "asker", text, at, asker=c["who"], cwd=c.get("cwd"))
+        return _item(key, "answer", "asker", text, at, asker=c["who"], cwd=c.get("cwd"), tmux_first=True)
     if kind == "compact":
         return _item(key, "compact", "session", COMPACT_TEXT, at, tmux_only=True)
     if kind == "stop":
         return _item(key, "stop", "session", STOP_TEXT, at, tmux_only=True)
     if kind == "approve" and draft is not None:
-        return _item(key, "approve", "hub", approval_message(project, topic, draft, bool(x.get("merge")), x.get("route")), at)
+        return _item(key, "approve", "hub", approval_message(project, topic, draft, bool(x.get("merge")), x.get("route")), at,
+                     tmux_first=True)
     if kind == "revise" and draft is not None:
         cmd = "flow pr-draft" if draft["kind"] == "pr_draft" else "flow issue-draft"
         text = (f"board: {DRAFT_KINDS[draft['kind']]}「{draft.get('title', '')}」(draft {draft['draft_id']})を直して: "
                 f"{x.get('text', '')}。直したら {cmd} で出し直して")
-        return _item(key, "revise", "session", text, at)
+        return _item(key, "revise", "session", text, at, tmux_first=True)
     if kind == "slots" and last_slots and isinstance(x.get("max"), int) and not isinstance(x["max"], bool):
         return _item(key, "slots", "hub", slots_message(project, x["max"]), at)
     return None

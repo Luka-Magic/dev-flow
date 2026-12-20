@@ -32,40 +32,75 @@ def _pane(app) -> str:
 
 
 @pytest.mark.integration
-def test_r8_courier_failure_falls_back_to_tmux_and_send_is_recorded(app, board_root: Path):
-    courier, tmux = FakeCourier(ok=False), FakeTmux()
+def test_user_words_are_typed_into_the_window_first(app, board_root: Path):
+    """ユーザーの言葉は tmux で窓に打つ(SendMessage で届くと、受け手は別のセッションの依頼として扱い、承認にならない)。"""
+    courier, tmux = FakeCourier(ok=True), FakeTmux()
 
     result = _send(app, board_root, "テストを先に直して", courier, tmux)
 
     assert result == {"delivered": True, "via": "tmux", "error": None}
     assert mask_ids(tmux.sent) == [(_pane(app), clean_text(outbox.instruction_message("テストを先に直して", "i-ID")))]
+    assert courier.sent == []
     entry = records.read(board_root, "demo", "5")[-1]
     assert (entry["kind"], mask_ids(entry["text"]), entry["via"]) == ("sent", clean_text(outbox.instruction_message("テストを先に直して", "i-ID")), "tmux")
 
 
 @pytest.mark.integration
-def test_r8_window_with_confirmation_choices_is_not_typed_into(app, board_root: Path):
+def test_window_with_confirmation_choices_gets_user_words_by_courier(app, board_root: Path):
+    """確認の選択肢が出ている窓には打たない(選択肢を選んでしまう)。そのときは配達係で届ける。"""
+    courier, tmux = FakeCourier(ok=True), FakeTmux(pane=CONFIRM_PANE)
+
+    result = _send(app, board_root, "続けて", courier, tmux)
+
+    assert result == {"delivered": True, "via": "courier", "error": None}
+    assert mask_ids(tmux.sent) == []
+    assert mask_ids(courier.sent) == [("demo-5", clean_text(outbox.instruction_message("続けて", "i-ID")))]
+
+
+@pytest.mark.integration
+def test_confirm_window_and_courier_failure_is_recorded_as_not_delivered(app, board_root: Path):
     courier, tmux = FakeCourier(ok=False, error="配達係: 宛先が見つからない"), FakeTmux(pane=CONFIRM_PANE)
 
     result = _send(app, board_root, "続けて", courier, tmux)
 
-    assert result["delivered"] is False
-    assert result["via"] is None
+    assert result["delivered"] is False and result["via"] is None
     assert "確認の選択肢が出ているので tmux では送らない" in result["error"]
+    assert "配達係: 宛先が見つからない" in result["error"]
     assert mask_ids(tmux.sent) == []
     entry = records.read(board_root, "demo", "5")[-1]
     assert entry["kind"] == "sent" and entry["delivered"] is False
 
 
-@pytest.mark.integration
-def test_r8_courier_success_is_used_first(app, board_root: Path):
+def test_tmux_first_falls_back_to_courier_without_a_pane():
+    from deliver import deliver
     courier, tmux = FakeCourier(ok=True), FakeTmux()
 
-    result = _send(app, board_root, "README も直して", courier, tmux)
+    result = deliver({"name": "demo-5", "tmux": None}, "続けて", courier, tmux, tmux_first=True)
 
-    assert result == {"delivered": True, "via": "courier", "error": None}
-    assert mask_ids(courier.sent) == [("demo-5", clean_text(outbox.instruction_message("README も直して", "i-ID")))]
-    assert mask_ids(tmux.sent) == []
+    assert (result.delivered, result.via) == (True, "courier")
+    assert tmux.sent == [] and courier.sent == [("demo-5", "続けて")]
+
+
+def test_board_notices_still_go_by_courier_first():
+    from deliver import deliver
+    courier, tmux = FakeCourier(ok=True), FakeTmux()
+
+    result = deliver({"name": "demo_hub", "tmux": "%59"}, "board: demo #5 の PR 案が出た", courier, tmux)
+
+    assert result.via == "courier" and tmux.sent == []
+
+
+def test_user_items_are_marked_tmux_first_and_notices_are_not():
+    import redeliver
+    calls = []
+    acts = [{"key": k, "kind": kind, "to": "session", "text": "x", "target": {"name": "demo-5", "tmux": "%59"},
+             "project": "demo", "topic": "5", "record": {"for": k}, **extra}
+            for k, kind, extra in [("i-1", "instruction", {"tmux_first": True}), ("n-1", "page", {})]]
+
+    redeliver.send_all(acts, 0.0, send=lambda target, text, **kw: calls.append(kw) or {"delivered": True, "via": "x", "error": None},
+                       record=lambda *a: None)
+
+    assert calls == [{"tmux_first": True}, {}]
 
 
 def test_courier_reads_delivered_line_from_claude_output():
@@ -150,3 +185,52 @@ def test_tmux_only_items_are_sent_without_the_courier():
                        record=lambda *a: None)
 
     assert calls == [{"tmux_only": True}]
+
+
+def test_tmux_first_does_not_type_into_a_window_that_is_not_claude():
+    """素のシェルや使い回された番号の窓に打つと、文がコマンドとして動く。そのときは配達係で送る。"""
+    from deliver import deliver
+    courier, tmux = FakeCourier(ok=True), FakeTmux(pane="$ \n", command="bash")
+
+    result = deliver({"name": "demo-5", "tmux": "%59"}, "続けて; rm -rf x", courier, tmux, tmux_first=True)
+
+    assert (result.delivered, result.via) == (True, "courier") and tmux.sent == []
+
+
+def test_tmux_first_does_not_type_when_the_window_cannot_be_read():
+    from deliver import deliver
+    courier, tmux = FakeCourier(ok=False, error="配達係: 宛先が見つからない"), FakeTmux(pane="")
+
+    result = deliver({"name": "demo-5", "tmux": "%59"}, "続けて", courier, tmux, tmux_first=True)
+
+    assert result.delivered is False and tmux.sent == []
+    assert "窓の表示が読めない" in result.error
+
+
+def test_typed_text_whose_enter_failed_is_not_sent_again_by_courier():
+    """文字だけ打てて Enter が通らなかったら、文は窓に残っている。配達係で重ねて送らない。"""
+    from deliver import Result, deliver
+
+    class HalfTmux(FakeTmux):
+        def send(self, target, text):
+            self.sent.append((target, text))
+            return Result(False, "tmux", "tmux: 文字は打ったが Enter が通らない: x")
+
+    courier, tmux = FakeCourier(ok=True), HalfTmux()
+
+    result = deliver({"name": "demo-5", "tmux": "%59"}, "続けて", courier, tmux, tmux_first=True)
+
+    assert result.delivered is False and "Enter が通らない" in result.error
+    assert courier.sent == []
+
+
+def test_pane_command_reads_tmux_current_command():
+    from types import SimpleNamespace
+    from deliver import CLAUDE_COMMAND_RE, TmuxSender
+    calls = []
+    sender = TmuxSender(runner=lambda cmd, **kw: calls.append(cmd) or SimpleNamespace(returncode=0, stdout="claude\n"))
+
+    assert sender.pane_command("%59") == "claude"
+    assert calls == [["tmux", "display-message", "-p", "-t", "%59", "#{pane_current_command}"]]
+    assert sender.pane_command("bad;target") == ""
+    assert CLAUDE_COMMAND_RE.fullmatch("2.1.30") and not CLAUDE_COMMAND_RE.fullmatch("bash")

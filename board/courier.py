@@ -48,8 +48,8 @@ def tick(app: Any, dry_run: bool = False, auto: bool | None = None) -> list[dict
         if dry_run:
             return planned
         return redeliver.send_all(planned, now, unrecorded=app.unrecorded,
-                        send=lambda target, text, tmux_only=False: deliver(target, text, None if tmux_only else app.courier,
-                                                                           app.tmux).to_dict(),
+                        send=lambda target, text, tmux_only=False, tmux_first=False: deliver(
+                            target, text, None if tmux_only else app.courier, app.tmux, tmux_first).to_dict(),
                         record=lambda project, topic, entry: records.append(app.root, project, topic, entry))
 
 

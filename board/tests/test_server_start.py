@@ -12,6 +12,7 @@ import pytest
 import courier
 import records
 import server
+import sessions
 from fakes import FakeLauncher
 from samples import mask_ids, closed_port, inputs, issue, session
 from test_server import FakeCollector, request
@@ -120,7 +121,8 @@ def test_send_to_hub_row_goes_to_the_hub(make, board_root: Path):
     courier.tick(app)
 
     assert status == 200
-    assert mask_ids(app.courier.sent) == [("demo_hub", clean_text(outbox.instruction_message("main を取り込んで", "i-ID")))]
+    pane = sessions.tmux_target(app.collector.data["sessions"][0]["tmux"])
+    assert mask_ids(app.tmux.sent) == [(pane, clean_text(outbox.instruction_message("main を取り込んで", "i-ID")))]
     assert records.read(board_root, "demo", "_hub")[-1]["kind"] == "sent"
 
 

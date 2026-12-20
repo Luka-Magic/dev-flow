@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from samples import find_row, inputs, issue
-from test_server import deliver_now, request
+from test_server import deliver_now, request, sent_to
 
 import actions
 import compose
@@ -37,7 +37,7 @@ def test_each_route_is_recorded_and_told_to_the_hub(app, board_root: Path, route
 
     [entry] = [e for e in records.read(board_root, "demo", "memo") if e["kind"] == "approve"]
     assert entry["route"] == route
-    [(to, text)] = app.courier.sent
+    [(to, text)] = sent_to(app)
     assert to == "demo_hub" and "feat: メモ" in text
     assert all(w in text for w in words), text
 
