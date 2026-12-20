@@ -241,7 +241,8 @@ def parse(lines: list[str]) -> dict:
     tool, doing = next((o for o in reversed(opened) if o[0] in SUBAGENT_TOOLS), opened[-1] if opened else (None, None))
     return {"last_at": st.last_at, "turn_at": st.turn_at, "doing": doing, "doing_tool": tool,
             "received": st.received[-KEEP_RECEIVED:], "test": st.test if st.test and st.test["at"] else None,
-            "compact": {"state": "done", "at": _iso(st.compact_at)} if st.compact_at is not None else None}  # 時刻の分からない合図は出さない
+            "compact": {"state": "done", "at": _iso(st.compact_at)} if st.compact_at is not None else None,
+            "open_calls": list(st.open)}  # まだ結果の無い道具の呼び出しの id(許可待ちの印 permit_id に混ぜる)  # 時刻の分からない合図は出さない
 
 
 def _subagent_stamp(path: Path) -> float | None:
@@ -282,7 +283,8 @@ class Cache:
                 self._seen.popitem(last=False)
         out = {**got, "received": [dict(r) for r in got["received"]],
                "test": dict(got["test"]) if got.get("test") else None,
-               "compact": dict(got["compact"]) if got.get("compact") else None}  # 覚えたものを呼び出し側に触らせない
+               "compact": dict(got["compact"]) if got.get("compact") else None,
+               "open_calls": list(got.get("open_calls") or [])}  # 覚えたものを呼び出し側に触らせない
         if got["doing_tool"] in SUBAGENT_TOOLS:
             sub = _subagent_stamp(path)
             if sub and (got["last_at"] is None or sub > got["last_at"]):

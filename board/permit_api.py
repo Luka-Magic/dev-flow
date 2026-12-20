@@ -38,7 +38,9 @@ def answer(app, row: dict | None, doc: dict, now: float) -> tuple[int, dict]:
         return _fail(400, "bad_choice", f"choice は 1〜{len(shown['options'])}")
     if choice in shown["persist"]:
         return _fail(403, "persist_not_allowed", "設定が変わる選択肢は、窓でだけ選べる")
-    current = tracker.current(pane, sid, app.tmux.pane_text(pane))
+    open_calls = getattr(app.collector, "open_calls", None)  # 会話記録も読み直す(答えたあと出直した同じ文の確認を分ける)
+    calls = open_calls(session.get("cwd") or "", sid) if open_calls else None
+    current = tracker.current(pane, sid, app.tmux.pane_text(pane), calls)
     if current is None or current[0] != permit_id or choice in current[1]["persist"]:
         return _fail(409, "permit_changed", "この確認はもう出ていない(窓が変わった)")
     if not app.sent_permits.claim(permit_id, now):

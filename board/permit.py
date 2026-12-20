@@ -119,12 +119,14 @@ def public(found: dict | None, permit_id: str | None) -> dict | None:
     if not found or not permit_id:
         return None
     return {"permit_id": permit_id, "kind": found["kind"], "text": found["text"],
-            "options": found["options"], "persist": found["persist"]}
+            "truncated": len(found["block"]) > MAX_TEXT, "options": found["options"], "persist": found["persist"]}
 
 
 class Tracker:
-    """窓ごとに、いまの枠を初めて見た時刻を覚え、permit_id を決める。同じ文の確認が 2 回目に出ても、
-    あいだで一度消えていれば別の印になる(枠が消えたら忘れる)。"""
+    """窓ごとに permit_id を決める。
+    道具の許可(permission)は、会話記録のまだ結果の無い道具の呼び出し(calls)を混ぜる。答えて同じ文の確認が
+    出直しても、呼び出しが新しいので別の印になる。呼び出しが読めない許可は、行に出さない(答えさせない)。
+    案内(notice)は呼び出しが無いので、枠を初めて見た時刻を混ぜる(枠が消えたら忘れる)。"""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -134,7 +136,8 @@ class Tracker:
     def _key(pane_id: str, sid: str) -> str:
         return f"{pane_id}\x1f{sid}"
 
-    def signal(self, pane_id: str | None, sid: str, pane: str | None, now: float) -> dict | None:
+    def signal(self, pane_id: str | None, sid: str, pane: str | None, now: float,
+               calls: str | None = None) -> dict | None:
         """行の permit。確認が出ていなければ None(覚えていた枠も忘れる)。"""
         if not pane_id:
             return None
@@ -149,9 +152,9 @@ class Tracker:
             if old is None or old[0] != block:
                 old = (block, now)
                 self._seen[key] = old
-        return public(found, self._id(pane_id, sid, old[1], found["block"]))
+        return public(found, self._id(pane_id, sid, found, old[1], calls))
 
-    def current(self, pane_id: str, sid: str, pane: str | None) -> tuple[str, dict] | None:
+    def current(self, pane_id: str, sid: str, pane: str | None, calls: str | None = None) -> tuple[str, dict] | None:
         """読み直した表示の枠と、その permit_id(覚えている枠と同じときだけ)。変わっていれば None。"""
         found = read(pane)
         if found is None:
@@ -160,11 +163,14 @@ class Tracker:
             old = self._seen.get(self._key(pane_id, sid))
         if old is None or old[0] != _digest(found["block"]):
             return None
-        return self._id(pane_id, sid, old[1], found["block"]), found
+        permit_id = self._id(pane_id, sid, found, old[1], calls)
+        return (permit_id, found) if permit_id else None
 
     @staticmethod
-    def _id(pane_id: str, sid: str, since: float, block: str) -> str:
-        return _digest(pane_id, sid, repr(since), block)
+    def _id(pane_id: str, sid: str, found: dict, since: float, calls: str | None) -> str | None:
+        if found["kind"] == "permission":
+            return _digest(pane_id, sid, "call", calls, found["block"]) if calls else None
+        return _digest(pane_id, sid, "seen", repr(since), found["block"])
 
 
 class Sent:

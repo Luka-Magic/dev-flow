@@ -113,28 +113,44 @@ def test_long_text_is_cut():
     got = permit.read(pane)
 
     assert len(got["text"]) == permit.MAX_TEXT and got["text"].endswith("…")
+    assert permit.public(got, "0" * 12)["truncated"] is True
 
 
-def test_permit_id_is_stable_while_shown_and_new_after_it_goes_away():
+def test_permission_id_follows_the_pending_tool_call():
+    """答えたあと同じ文の確認が出直しても(board が間で窓を読まなくても)、呼び出しが新しいので別の印。"""
     t = permit.Tracker()
-    first = t.signal("%5", "s1", PERMISSION, 100.0)
-    again = t.signal("%5", "s1", PERMISSION, 130.0)
+    first = t.signal("%5", "s1", PERMISSION, 100.0, "toolu_A")
+    again = t.signal("%5", "s1", PERMISSION, 130.0, "toolu_A")
     assert first["permit_id"] == again["permit_id"] and permit.ID_RE.fullmatch(first["permit_id"])
-    assert set(first) == {"permit_id", "kind", "text", "options", "persist"}
+    assert set(first) == {"permit_id", "kind", "text", "truncated", "options", "persist"}
+    assert first["truncated"] is False
 
+    assert t.signal("%5", "s1", PERMISSION, 131.0, "toolu_B")["permit_id"] != first["permit_id"]
+    assert t.signal("%6", "s1", PERMISSION, 131.0, "toolu_A")["permit_id"] != first["permit_id"]
+    assert t.current("%5", "s1", PERMISSION, "toolu_B")[0] != first["permit_id"]
+
+
+def test_permission_without_a_known_tool_call_is_not_offered():
+    t = permit.Tracker()
+    assert t.signal("%5", "s1", PERMISSION, 100.0, None) is None
+    assert t.current("%5", "s1", PERMISSION, None) is None
+
+
+def test_notice_id_is_stable_while_shown_and_new_after_it_goes_away():
+    t = permit.Tracker()
+    first = t.signal("%5", "s1", NOTICE, 100.0)
+    assert t.signal("%5", "s1", NOTICE, 130.0)["permit_id"] == first["permit_id"]
     assert t.signal("%5", "s1", "> \n", 140.0) is None
-    later = t.signal("%5", "s1", PERMISSION, 150.0)
-    assert later["permit_id"] != first["permit_id"]  # 同じ文の確認でも、出直したら別の印
-    assert t.signal("%6", "s1", PERMISSION, 150.0)["permit_id"] != later["permit_id"]
+    assert t.signal("%5", "s1", NOTICE, 150.0)["permit_id"] != first["permit_id"]
 
 
 def test_current_is_none_when_the_window_changed():
     t = permit.Tracker()
-    shown = t.signal("%5", "s1", PERMISSION, 100.0)
+    shown = t.signal("%5", "s1", PERMISSION, 100.0, "toolu_A")
 
-    assert t.current("%5", "s1", PERMISSION)[0] == shown["permit_id"]
-    assert t.current("%5", "s1", PERMISSION.replace("feat/x", "main")) is None
-    assert t.current("%5", "s1", "> \n") is None
+    assert t.current("%5", "s1", PERMISSION, "toolu_A")[0] == shown["permit_id"]
+    assert t.current("%5", "s1", PERMISSION.replace("feat/x", "main"), "toolu_A") is None
+    assert t.current("%5", "s1", "> \n", "toolu_A") is None
 
 
 def test_sent_remembers_ids_for_a_while_and_a_limited_number():
@@ -150,7 +166,7 @@ def test_sent_remembers_ids_for_a_while_and_a_limited_number():
 
 def test_session_view_and_row_carry_the_permit():
     t = permit.Tracker()
-    shown = t.signal("%5", "s1", PERMISSION, 100.0)
+    shown = t.signal("%5", "s1", PERMISSION, 100.0, "toolu_A")
     view = sessions.session_view({"name": "x", "sessionId": "s1", "pane": PERMISSION, "permit": shown}, NOW)
     assert view["permit"] == shown
 
@@ -172,10 +188,12 @@ def _show(app, pane_text: str) -> dict:
     """demo-5 の窓に確認を出す(集め役が読んだのと同じ形で、行に permit を載せる)。"""
     tracker = permit.Tracker()
     app.collector.permits = tracker
+    app.collector.open_calls = lambda cwd, sid: app.calls
     s = next(x for x in app.collector.data["sessions"] if x["name"] == "demo-5")
     pane_id = sessions.tmux_target(s["tmux"])
     s["pane"] = pane_text
-    s["permit"] = tracker.signal(pane_id, s["sessionId"], pane_text, NOW)
+    app.calls = "toolu_A"
+    s["permit"] = tracker.signal(pane_id, s["sessionId"], pane_text, NOW, app.calls)
     app.tmux.pane = pane_text
     return {"pane": pane_id, **s["permit"]}
 
@@ -203,6 +221,16 @@ def test_answer_types_the_number_once(base, app):
     assert (status, doc["ok"], doc["label"]) == (200, True, "Yes")
     assert app.tmux.sent == [(shown["pane"], ("choice", 1, False))]
     assert again[0] == 409 and again[1]["code"] == "already_sent"
+
+
+@pytest.mark.integration
+def test_a_new_tool_call_with_the_same_text_is_not_answered_by_an_old_id(base, app):
+    shown = _show(app, PERMISSION)
+    app.calls = "toolu_B"  # 答えられて、同じ文の確認が出直した(行はまだ前の読み)
+
+    status, doc = _post(base, permit_id=shown["permit_id"], choice=1)
+
+    assert (status, doc["code"]) == (409, "permit_changed") and app.tmux.sent == []
 
 
 @pytest.mark.integration
