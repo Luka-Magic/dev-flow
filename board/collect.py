@@ -23,6 +23,7 @@ from pathlib import Path
 import about
 import activity
 import compact
+import permit
 import briefs
 import chats
 import config
@@ -205,6 +206,7 @@ class Collector:
         self.talk = transcripts.Cache(base)
         self.acts = activity.Cache(base)
         self.compacting = compact.Tracker()
+        self.permits = permit.Tracker()  # 許可待ちの枠と permit_id(POST /api/permit も同じものを使う)
 
     def projects(self) -> tuple[dict[str, dict], dict]:
         conf = config.load_config()
@@ -218,8 +220,23 @@ class Collector:
             target = sessions.tmux_target(s.get("tmux"))
             if alive and self.pane_reader and target:
                 pane = self.pane_reader(target)
-            out.append({**s, "alive": alive, "pane": pane})
+            sid = str(s.get("sessionId") or "")
+            found = (self.permits.signal(target, sid, pane, time.time(), self.open_calls(str(s.get("cwd") or ""), sid))
+                     if alive and pane else None)
+            out.append({**s, "alive": alive, "pane": pane, "permit": found})
         return out
+
+    def open_calls(self, cwd: str, sid: str) -> str | None:
+        """そのセッションの、まだ結果の無い道具の呼び出しの id(並べたもの)。読めなければ None。"""
+        if not sid:
+            return None
+        try:
+            got = self.acts.get(cwd, sid)
+        except Exception as e:  # noqa: BLE001  表を止めない
+            print(f"board: 道具の呼び出しを読めない({sid}): {e!r}", file=sys.stderr)
+            return None
+        calls = (got or {}).get("open_calls")
+        return ",".join(calls) if isinstance(calls, list) and calls else None
 
     def hub_panes(self, projects: dict[str, dict]) -> dict[str, str]:
         """hub の tmux の窓の表示(窓があるときだけ)。起動したのにまだセッションが無い(確認で止まっている)のを見分ける。"""

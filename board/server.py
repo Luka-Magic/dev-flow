@@ -45,6 +45,7 @@ import compose
 import courier
 import hub
 import launch
+import permit_api
 import records
 import routes
 import slots
@@ -186,7 +187,8 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/answer": self._post_answer, "/api/slots": self._post_slots,
                         "/api/about": self._post_about, "/api/compact": self._post_compact,
                         "/api/tab": self._post_tab, "/api/stop": self._post_stop,
-                        "/api/tab-order": self._post_tab_order, "/api/bug": self._post_bug})
+                        "/api/tab-order": self._post_tab_order, "/api/bug": self._post_bug,
+                        "/api/permit": self._post_permit})
 
     def do_PATCH(self) -> None:
         self._dispatch({})  # ui-comments の中継だけ
@@ -300,6 +302,14 @@ class Handler(BaseHTTPRequestHandler):
         self._tmux_row(project, topic, "縮め")
         entry = actions.compact(self.app.root, project, topic)
         self._written({"ok": True, "queued": entry["deliver_id"]})
+
+    def _post_permit(self) -> None:
+        """許可待ち・案内の枠に番号で答える(pixel-agents から)。守りは permit_api.py。"""
+        doc = self._read_json()
+        project, topic = _keys(doc)
+        row = _find_row(compose.compose(self._inputs()), project, topic)
+        status, out = permit_api.answer(self.app, row, doc, time.time())
+        self._json(out, status)
 
     def _post_stop(self) -> None:
         """hub を終える頼み。記録に書き、hub の手が空いたら配達が窓に /exit を打つ(会話は残る)。"""
