@@ -65,3 +65,18 @@ def test_the_notice_waits_while_the_hub_works():
 
 def test_the_history_shows_the_request():
     assert detail.history_text(_request()) == "テストケースを頼んだ: docs/specs/7-export.md"
+
+
+def test_only_the_newest_request_for_the_same_spec_is_sent():
+    lines = [_request("tr-old1", NOW - 300), _request("tr-old2", NOW - 290), _request("tr-new", NOW - 60)]
+
+    got = outbox.items(lines, [], "demo", "7", 7)
+    assert [x["key"] for x in got if x["kind"] == "test_request_notice"] == ["notice:tr-new"]
+    assert len(_due(_data(lines))) == 1
+
+
+def test_requests_for_different_specs_are_each_sent():
+    other = {**_request("tr-b", NOW - 30), "spec": "docs/specs/7-import.md"}
+
+    got = outbox.items([_request("tr-a", NOW - 60), other], [], "demo", "7", 7)
+    assert sorted(x["key"] for x in got if x["kind"] == "test_request_notice") == ["notice:tr-a", "notice:tr-b"]
