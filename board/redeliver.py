@@ -14,11 +14,13 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
+from deliver import BUSY_ERROR_TEXT
+
 WAIT = 120.0          # 回答のあと、これだけ動かなければ届いていないとみなす(秒)
 HORIZON = 86400.0     # これより古い回答は見ない(片付いた題材へ送らない)
 INTERVAL = 30.0       # 見張りの間隔(秒)
 MIN_INTERVAL = 5.0
-BUSY_ERROR = "配達係: ほかの配達の途中"  # deliver.Courier が同時実行の上限で断ったとき(記録せず、次の回にやり直す)
+BUSY_ERROR = BUSY_ERROR_TEXT  # deliver.Courier が同時実行の上限で断ったとき(記録せず、次の回にやり直す)
 STRANDED = "回答が子に届いていない"
 
 
@@ -127,7 +129,7 @@ def send_all(planned: list[dict], now: float, send: Callable[[dict, str], dict],
         if act["key"] in skip:
             continue
         try:
-            result = send(act["target"], act["text"], **({"tmux_only": True} if act.get("tmux_only") else {}))
+            result = send(act["target"], act["text"], **{k: True for k in ("tmux_only", "tmux_first") if act.get(k)})
         except Exception as exc:  # 送れなかったことも 1 回分として残す
             result = {"delivered": False, "via": None, "error": f"送れなかった: {type(exc).__name__}"}
         if result.get("error") == BUSY_ERROR:

@@ -22,6 +22,7 @@ MAX_TEXT = 2000
 COURIER_TIMEOUT = 180
 COURIER_TOOLS = "ListAgents,SendMessage"
 DEFAULT_COURIER_MODEL = "sonnet"  # 既定のモデル(利用者の指定)。設定・環境変数で変えられる
+BUSY_ERROR_TEXT = "配達係: ほかの配達の途中"  # 同時実行の上限で断った印(redeliver.BUSY_ERROR はこれを使う)
 COURIER_PARALLEL = 2  # 同時に起動する配達係の上限(連打で claude -p が増えないように)
 COURIER_PROMPT = """あなたは配達係です。次の 1 件を届けたら終わります。
 1. ListAgents で、名前が「{name}」のセッションを探す。
@@ -52,6 +53,12 @@ class Sender(Protocol):
 
 class PaneSender(Sender, Protocol):
     def pane_text(self, target: str) -> str: ...
+
+    def pane_command(self, target: str) -> str: ...
+
+
+# 窓で動いているのが Claude Code か(tmux の pane_current_command)。入れ方によって名前が版の番号になる
+CLAUDE_COMMAND_RE = re.compile(r"claude|[0-9]+\.[0-9]+\.[0-9]+")
 
 
 MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,79}")
@@ -95,7 +102,7 @@ class Courier:
 
     def send(self, target: str, text: str) -> Result:
         if not self._slots.acquire(blocking=False):
-            return Result(False, None, "配達係: ほかの配達の途中")  # redeliver.BUSY_ERROR と同じ文
+            return Result(False, None, BUSY_ERROR_TEXT)
         try:
             res = self.runner(self.command(target, text), capture_output=True, text=True, timeout=self.timeout)
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -125,6 +132,17 @@ class TmuxSender:
             return ""
         return res.stdout if res.returncode == 0 else ""
 
+    def pane_command(self, target: str) -> str:
+        """窓で動いているコマンドの名前。読めなければ空。"""
+        if not valid_pane(target):
+            return ""
+        try:
+            res = self.runner(["tmux", "display-message", "-p", "-t", target, "#{pane_current_command}"],
+                              capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        return res.stdout.strip() if res.returncode == 0 else ""
+
     def send(self, target: str, text: str) -> Result:
         if not valid_pane(target):
             return Result(False, None, f"tmux の宛先が正しくない: {target!r}")
@@ -136,13 +154,18 @@ class TmuxSender:
             entered = self.runner(["tmux", "send-keys", "-t", target, "Enter"], capture_output=True, text=True, timeout=5)
         except (OSError, subprocess.TimeoutExpired) as exc:
             return Result(False, None, f"tmux を動かせない: {type(exc).__name__}")
-        if entered.returncode != 0:
-            return Result(False, None, f"tmux: {(entered.stderr or '').strip()[:200]}")
+        if entered.returncode != 0:  # 文字は打てている(via を tmux にして、配達係で二重に送らない印にする)
+            return Result(False, "tmux", f"tmux: 文字は打ったが Enter が通らない: {(entered.stderr or '').strip()[:200]}")
         return Result(True, "tmux", None)
 
 
-def deliver(target: dict, text: str, courier: Sender | None, tmux: PaneSender | None) -> Result:
-    """R8: 配達係で送り、失敗したら tmux に切り替える。確認の選択肢が出ている窓には tmux で送らない。"""
+def deliver(target: dict, text: str, courier: Sender | None, tmux: PaneSender | None,
+            tmux_first: bool = False) -> Result:
+    """R8: 配達係で送り、失敗したら tmux に切り替える。確認の選択肢が出ている窓には tmux で送らない。
+    tmux_first(ユーザー本人の言葉): 先に tmux で窓に打つ。窓へ打った文は本人の入力として届く(SendMessage で届いた
+    文は、受け手の Claude Code が「別のセッションからの依頼」として扱い、承認にならない)。打てなければ配達係で送る。"""
+    if tmux_first:
+        return _tmux_then_courier(target, text, courier, tmux)
     name, pane = target.get("name"), target.get("tmux")
     reasons: list[str] = []
     if courier is not None and name:
@@ -159,3 +182,36 @@ def deliver(target: dict, text: str, courier: Sender | None, tmux: PaneSender | 
         reasons.append("確認の選択肢が出ているので tmux では送らない")
         return Result(False, None, " / ".join(reasons))
     return tmux.send(pane, text)
+
+
+def _typable(tmux: PaneSender, pane: str) -> str | None:
+    """ユーザーの言葉を打ってよい窓か。だめなら理由。Claude Code の入力待ちか実行中だけに打つ
+    (素のシェルや別のものに番号が使い回された窓に打つと、文がコマンドとして動いてしまう)。"""
+    if not CLAUDE_COMMAND_RE.fullmatch(tmux.pane_command(pane)):
+        return "窓で Claude Code が動いていないので tmux では送らない"
+    state = pane_state(tmux.pane_text(pane))
+    if state == "confirm":
+        return "確認の選択肢が出ているので tmux では送らない"
+    if state is None:
+        return "窓の表示が読めないので tmux では送らない"
+    return None
+
+
+def _tmux_then_courier(target: dict, text: str, courier: Sender | None, tmux: PaneSender | None) -> Result:
+    name, pane = target.get("name"), target.get("tmux")
+    reasons: list[str] = []
+    refused = "tmux の宛先が無い" if tmux is None or not pane else _typable(tmux, pane)
+    if refused:
+        reasons.append(refused)
+    else:
+        first = tmux.send(pane, text)
+        if first.delivered or first.via == "tmux":  # 文字だけ打てたときは、窓に残っているので配達係で重ねない
+            return first
+        reasons.append(first.error or "tmux: 届かなかった")
+    if courier is None or not name:
+        reasons.append("配達係の宛先が無い" if courier is not None else "配達係が無い")
+        return Result(False, None, " / ".join(reasons))
+    second = courier.send(name, text)
+    if second.delivered or second.error == BUSY_ERROR_TEXT:
+        return second
+    return Result(False, None, " / ".join(reasons + [second.error or "配達係: 届かなかった"]))

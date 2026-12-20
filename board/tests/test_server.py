@@ -82,6 +82,19 @@ def deliver_now(app) -> list[dict]:
     return courier.tick(app)
 
 
+def pane_of(app, name: str) -> str:
+    """セッション名から、tmux で打つ宛先(%ペイン)。ユーザーの言葉はまず tmux で届く。"""
+    import sessions
+    return sessions.tmux_target(next(s for s in app.collector.data["sessions"] if s["name"] == name)["tmux"])
+
+
+def sent_to(app) -> list[tuple[str, str]]:
+    """届けたもの (セッション名, 文)。tmux で打ったもの(ユーザーの言葉)を先に、配達係で送ったものをあとに並べる。"""
+    import sessions
+    names = {sessions.tmux_target(s["tmux"]): s["name"] for s in app.collector.data["sessions"] if s.get("tmux")}
+    return [(names.get(p, p), t) for p, t in (app.tmux.sent if app.tmux else [])] + list(app.courier.sent)
+
+
 def test_send_is_written_to_the_record_and_the_courier_delivers_it(base: int, app, board_root: Path):
     woken = []
     app.wake = lambda: woken.append(1)
@@ -95,7 +108,8 @@ def test_send_is_written_to_the_record_and_the_courier_delivers_it(base: int, ap
     assert (entry["kind"], entry["text"], entry["deliver_id"]) == ("instruct", "CI を見て", doc["queued"])
     deliver_now(app)
     deliver_now(app)
-    assert mask_ids(app.courier.sent) == [("demo-5", clean_text(outbox.instruction_message("CI を見て", "i-ID")))]  # 届いたものは二度と送らない
+    assert mask_ids(app.tmux.sent) == [(pane_of(app, "demo-5"), clean_text(outbox.instruction_message("CI を見て", "i-ID")))]  # 届いたものは二度と送らない
+    assert app.courier.sent == []  # ユーザーの言葉は tmux で窓に打つ(本人の入力として届く)
     last = records.read(board_root, "demo", "5")[-1]
     assert (last["kind"], last["for"], last["delivered"]) == ("sent", doc["queued"], True)
 
@@ -117,7 +131,7 @@ def test_approve_over_http_is_idempotent(base: int, app, board_root: Path):
 
     assert (first["already"], second["already"]) == (False, True)
     deliver_now(app)
-    assert app.courier.sent == [("demo_hub", first_text(board_root))]
+    assert sent_to(app) == [("demo_hub", first_text(board_root))]
 
 
 def first_text(root: Path) -> str:

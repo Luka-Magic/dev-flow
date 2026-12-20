@@ -14,11 +14,14 @@ class FakeCourier:
 
 
 class FakeTmux:
-    def __init__(self, pane: str = "> \n"):
-        self.pane, self.sent = pane, []
+    def __init__(self, pane: str = "> \n", command: str = "claude"):
+        self.pane, self.command, self.sent = pane, command, []
 
     def pane_text(self, target: str) -> str:
         return self.pane
+
+    def pane_command(self, target: str) -> str:
+        return self.command
 
     def send(self, target: str, text: str) -> Result:
         self.sent.append((target, text))

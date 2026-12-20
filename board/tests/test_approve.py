@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fakes import FakeCourier
 from samples import NOW
-from test_server import deliver_now
+from test_server import deliver_now, sent_to
 
 import actions
 import records
@@ -30,7 +30,7 @@ def test_r9_approve_appends_once_and_notifies_hub_once(app, board_root: Path):
     assert (first["already"], second["already"]) == (False, True)
     approvals = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
     assert len(approvals) == 1 and approvals[0]["draft_kind"] == "pr_draft"
-    [(to, text)] = app.courier.sent
+    [(to, text)] = sent_to(app)
     assert to == "demo_hub"
     assert "PR 案" in text and "feat: 書き出し" in text and "承認" in text
 
@@ -61,7 +61,7 @@ def test_approving_with_merge_asks_the_hub_to_merge_and_records_it(app, board_ro
 
     [entry] = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
     assert entry["merge"] is True
-    assert "マージまで" in app.courier.sent[0][1]
+    assert "マージまで" in sent_to(app)[0][1]
 
 
 def test_plain_approval_says_not_to_merge(app, board_root: Path):
@@ -72,7 +72,7 @@ def test_plain_approval_says_not_to_merge(app, board_root: Path):
 
     [entry] = [e for e in records.read(board_root, "demo", "5") if e["kind"] == "approve"]
     assert entry["merge"] is False
-    assert "マージはしない" in app.courier.sent[0][1]
+    assert "マージはしない" in sent_to(app)[0][1]
 
 
 def test_fix_request_goes_to_the_rows_session_and_ends_the_wait(app, board_root: Path):
@@ -84,4 +84,4 @@ def test_fix_request_goes_to_the_rows_session_and_ends_the_wait(app, board_root:
 
     assert approve_after["already"] is True  # 「直して」と承認は、どちらか 1 回分
     want = "board: PR 案「feat: 書き出し」(draft abc123def456)を直して: 題を短く。直したら flow pr-draft で出し直して"
-    assert app.courier.sent == [("demo-5", want)]
+    assert sent_to(app) == [("demo-5", want)]
