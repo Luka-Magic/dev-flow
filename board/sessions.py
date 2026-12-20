@@ -16,6 +16,8 @@ from records import LEADING_NUMBER_RE, sanitize_key
 RUNNING_RE = re.compile(r"esc to interrupt", re.IGNORECASE)
 CHOICE_RE = re.compile(r"^\s*[❯>]\s*(Yes|No|[0-9]\.)", re.MULTILINE)
 ASK_RE = re.compile(r"Do you want|trust this folder|approve")
+# Claude Code 自身の案内(道具の許可ではない): 「Don't show again」の選択肢や、決まった題
+NOTICE_RE = re.compile(r"Don't show again|Teach auto mode about your environment", re.IGNORECASE)
 
 
 def pane_state(text: str | None) -> str | None:
@@ -29,9 +31,14 @@ def pane_state(text: str | None) -> str | None:
     return "idle"
 
 
+def cli_notice(text: str | None) -> bool:
+    """窓に Claude Code 自身の案内(Teach auto mode … など)が選択肢つきで出ていて、動いていない。"""
+    return bool(text) and not RUNNING_RE.search(text) and bool(CHOICE_RE.search(text)) and bool(NOTICE_RE.search(text))
+
+
 def permission_prompt(text: str | None) -> bool:
-    """窓に許可の選択肢(❯ Yes / 1. など)が出ていて、動いていない(esc to interrupt が無い)。"""
-    return bool(text) and not RUNNING_RE.search(text) and bool(CHOICE_RE.search(text))
+    """窓に許可の選択肢(❯ Yes / 1. など)が出ていて、動いていない(esc to interrupt が無い)。Claude Code の案内は除く。"""
+    return bool(text) and not RUNNING_RE.search(text) and bool(CHOICE_RE.search(text)) and not cli_notice(text)
 
 
 def _minutes(now: float, ms: object) -> int | None:
@@ -85,6 +92,7 @@ def session_view(s: dict, now: float) -> dict:
         "cwd": s.get("cwd") or "",
         "permission": (s.get("status") == "waiting" and "permission" in str(s.get("waitingFor") or ""))
                       or permission_prompt(s.get("pane")),
+        "notice": cli_notice(s.get("pane")),  # Claude Code 自身の案内が窓に出ている(状態はそのまま。届ける文はその間待つ)
     }
 
 
