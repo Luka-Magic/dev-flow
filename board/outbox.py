@@ -148,10 +148,13 @@ def test_request_message(project: str, topic: str, x: dict) -> str:
 
 
 def _test_requests(lines: list[dict], project: str, topic: str) -> list[dict]:
-    """子の仕様ができたので、hub へテストケース(ルールと例)を頼む。1 件ごとに 1 回。"""
+    """子の仕様ができたので、hub へテストケース(ルールと例)を頼む。1 件ごとに 1 回。
+    同じ仕様の頼みが重なったら、いちばん新しいものだけを送る(届く前に頼み直しても、hub へ何度も届かない)。"""
+    asked = [x for x in lines if x.get("kind") == "test_request" and isinstance(x.get("request_id"), str)]
+    newest = {str(x.get("spec")): x for x in asked}  # 仕様ごとに、記録の後ろ(新しい)のもの
     return [_item(f"notice:{x['request_id']}", "test_request_notice", "hub", test_request_message(project, topic, x),
                   confirms.record_epoch(x), auto=True)
-            for x in lines if x.get("kind") == "test_request" and isinstance(x.get("request_id"), str)]
+            for x in asked if newest[str(x.get("spec"))] is x]
 
 
 def _chat_notices(chat_logs: dict[str, list[dict]] | None, now: float | None) -> list[dict]:
