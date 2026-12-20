@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import permit
 import redeliver
 
 DEFAULT_GRILL_URL = "http://127.0.0.1:8787"
@@ -30,6 +31,7 @@ class App:
     courier_lock: threading.Lock = field(default_factory=threading.Lock)
     unrecorded: set = field(default_factory=set)  # 送ったが記録に書けなかったキー(このプロセスのあいだ送り直さない)
     wake: Callable[[], None] = lambda: None  # 記録に書いた直後に配達係を起こす(サーバーの起動で差し替える)
+    sent_permits: Any = field(default_factory=lambda: permit.Sent())  # 答えた permit_id(二度打たない。起動し直すと忘れる)
 
 
 def app_inputs(app: App) -> dict:

@@ -93,6 +93,7 @@ def session_view(s: dict, now: float) -> dict:
         "permission": (s.get("status") == "waiting" and "permission" in str(s.get("waitingFor") or ""))
                       or permission_prompt(s.get("pane")),
         "notice": cli_notice(s.get("pane")),  # Claude Code 自身の案内が窓に出ている(状態はそのまま。届ける文はその間待つ)
+        "permit": s.get("permit"),  # 窓の確認の枠と permit_id(permit.py。外から答えるのに使う)
     }
 
 

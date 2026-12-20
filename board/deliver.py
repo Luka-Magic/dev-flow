@@ -143,6 +143,19 @@ class TmuxSender:
             return ""
         return res.stdout.strip() if res.returncode == 0 else ""
 
+    def send_choice(self, target: str, choice: int, enter: bool) -> Result:
+        """確認の枠に番号を打つ(Enter が要る枠だけ Enter も)。1 回の send-keys で送る。"""
+        if not valid_pane(target) or isinstance(choice, bool) or not isinstance(choice, int) or not 1 <= choice <= 9:
+            return Result(False, None, f"打てない宛先か番号: {target!r} {choice!r}")
+        try:
+            res = self.runner(["tmux", "send-keys", "-t", target, str(choice), *(["Enter"] if enter else [])],
+                              capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return Result(False, None, f"tmux を動かせない: {type(exc).__name__}")
+        if res.returncode != 0:
+            return Result(False, None, f"tmux: {(res.stderr or '').strip()[:200]}")
+        return Result(True, "tmux", None)
+
     def send(self, target: str, text: str) -> Result:
         if not valid_pane(target):
             return Result(False, None, f"tmux の宛先が正しくない: {target!r}")

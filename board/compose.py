@@ -156,6 +156,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "can_send": bool(t.sessions) and bool(t.project),  # 送る相手(動いているセッション)がいる行だけ
         "test": test,
         "compact": (acts.get(session["session_id"]) or {}).get("compact") if session and t.key != hub.HUB_KEY else None,
+        "permit": (session or {}).get("permit"),  # 許可待ち・案内の枠(POST /api/permit で答える)
         "context": usage.context_of(usage_by_sid.get(t.sessions[0]["session_id"]), now) if t.sessions else None,
         "started": rows.started_at(t),
         "latest": latest,

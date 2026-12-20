@@ -27,6 +27,10 @@ class FakeTmux:
         self.sent.append((target, text))
         return Result(True, "tmux", None)
 
+    def send_choice(self, target: str, choice: int, enter: bool) -> Result:
+        self.sent.append((target, ("choice", choice, enter)))
+        return Result(True, "tmux", None)
+
 
 class FakeLauncher:
     """起動の偽物。呼ばれた段取りを貯め、決めた結果を返す(tmux もラッパーも動かさない)。"""

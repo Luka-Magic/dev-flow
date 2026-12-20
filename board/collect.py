@@ -23,6 +23,7 @@ from pathlib import Path
 import about
 import activity
 import compact
+import permit
 import briefs
 import chats
 import config
@@ -205,6 +206,7 @@ class Collector:
         self.talk = transcripts.Cache(base)
         self.acts = activity.Cache(base)
         self.compacting = compact.Tracker()
+        self.permits = permit.Tracker()  # 許可待ちの枠と permit_id(POST /api/permit も同じものを使う)
 
     def projects(self) -> tuple[dict[str, dict], dict]:
         conf = config.load_config()
@@ -218,7 +220,8 @@ class Collector:
             target = sessions.tmux_target(s.get("tmux"))
             if alive and self.pane_reader and target:
                 pane = self.pane_reader(target)
-            out.append({**s, "alive": alive, "pane": pane})
+            found = self.permits.signal(target, str(s.get("sessionId") or ""), pane, time.time()) if alive else None
+            out.append({**s, "alive": alive, "pane": pane, "permit": found})
         return out
 
     def hub_panes(self, projects: dict[str, dict]) -> dict[str, str]:
