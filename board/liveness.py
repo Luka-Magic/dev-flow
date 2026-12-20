@@ -28,6 +28,8 @@ def with_activity(view: dict, act: dict | None, now: float) -> dict:
     if view.get("permission"):
         return {**view, "state": "permission", "label": "許可待ち",
                 "detail": "ターミナルで許可を求めている。窓で答えると続く"}
+    if view.get("notice"):  # 状態はそのまま。窓で選ぶまで、届ける文も待つ
+        return {**view, "detail": "Claude Code の案内が窓に出ている。窓で選ぶと消える(その間は届ける文も待つ)"}
     if not act:
         return view
     if view["state"] != "working":
