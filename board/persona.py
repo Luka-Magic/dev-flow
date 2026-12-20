@@ -11,7 +11,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 
-TONES: tuple[str, ...] = ("polite", "cheerful", "cool", "careful")
+TONES: tuple[str, ...] = ("polite", "cheerful", "cool", "careful", "hot", "kansai", "logical", "mellow", "senior", "sleepy")
 MAX_NOTE = 120  # 性格の説明(1〜2 文)
 MAX_SAY = 60  # ひとこと(1〜2 文)
 SCENES = ("absent", "stuck", "full", "grill", "waiting", "work")  # 一言を書いた場面(pixel-agents の字幕の場面)
