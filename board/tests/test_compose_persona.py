@@ -7,6 +7,11 @@ import compose
 import persona
 
 
+def no_at(line):
+    """書いた時刻(at)を除いた line(時刻は test_scene_lines で見る)。"""
+    return {k: v for k, v in line.items() if k != "at"} if isinstance(line, dict) else line
+
+
 def _row(lines: list[dict]) -> dict:
     board = compose.compose(inputs(records={("demo", "24"): lines}))
     [tab] = [t for t in board["tabs"] if t["project"] == "demo"]
@@ -40,7 +45,7 @@ def test_row_shows_latest_persona_and_line():
     ])
 
     assert row["persona"] == {"tone": "cheerful", "note": "明るく前に進む"}
-    assert row["line"] == {"text": "テストを足したよ!", "stage": "implement"}
+    assert no_at(row["line"]) == {"text": "テストを足したよ!", "stage": "implement"}
 
 
 def test_persona_skips_records_with_unknown_tone():
@@ -57,11 +62,11 @@ def test_persona_note_that_is_not_text_becomes_null():
 def test_line_skips_broken_records_and_keeps_null_stage():
     lines = [_say("はじめます。", None), _say("", "implement"), _say(42, "implement"), {"kind": "say"}]
 
-    assert persona.line_of(lines) == {"text": "はじめます。", "stage": None}
+    assert no_at(persona.line_of(lines)) == {"text": "はじめます。", "stage": None}
 
 
 def test_line_drops_non_string_stage():
-    assert persona.line_of([_say("進めます。", 7)]) == {"text": "進めます。", "stage": None}
+    assert no_at(persona.line_of([_say("進めます。", 7)])) == {"text": "進めます。", "stage": None}
 
 
 def test_read_side_folds_and_caps_note_and_text():
@@ -78,5 +83,5 @@ def test_read_side_folds_and_caps_note_and_text():
 
 
 def test_line_of_only_control_characters_is_skipped():
-    assert persona.line_of([_say("前のひとこと。", "spec"), _say("\x1b\x07", "implement")]) == {
+    assert no_at(persona.line_of([_say("前のひとこと。", "spec"), _say("\x1b\x07", "implement")])) == {
         "text": "前のひとこと。", "stage": "spec"}

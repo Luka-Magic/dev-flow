@@ -47,7 +47,7 @@ def test_persona_is_appended_after_the_unchanged_prompt(tmp_path: Path):
         assert with_persona.startswith(plain)
         tail = with_persona[len(plain):]
         assert 'flow persona cheerful -- "明るく前に進む。困ったら素直に頼る"' in tail
-        assert 'flow say -- "' in tail and "60 字" in tail
+        assert 'flow say --scene work -- "' in tail and "60 字" in tail
         assert "作業の指示ではない" in tail
 
 

@@ -63,6 +63,7 @@ flow ask "#16 の色はどちらにするか" --topic 16     # hub が子の題�
 flow answers                                    # 自分の確認への答えを読む(届かなかったときの取り直し)
 flow persona cheerful -- "明るく前に進む。困ったら素直に頼る"   # 子の性格(起動直後に 1 回。説明は省ける)
 flow say -- "テストを足したよ、見てね!"              # 性格に寄せたひとこと(報告のたびに。60 字まで)
+flow say --scene stuck -- "ちょっと詰まった、見てほしい"  # 場面が変わったときのひとこと(字幕の場面を添える)
 flow speech --reply-to i-1a2b3c4d5e6f "3 件とも通りました"  # 会話(board から届いた指示)への短い返事(1〜2 文・60 字が目安、120 字まで)
 ```
 
@@ -97,7 +98,7 @@ flow speech --reply-to i-1a2b3c4d5e6f "3 件とも通りました"  # 会話(boa
 - プロジェクトの分からない質問票は「その他」のタブに入る。
 - `gh` が無い・失敗する・GitHub を使わないプロジェクトでも、記録と質問票だけで表は出る。
 - 行の `talk` は、画面から送った指示(`who: you`)とセッションの発言(`who: session`)を時刻の順に並べたもの。項目の `id` は、指示なら `deliver_id`、発言なら会話記録の `message.id`(あれば)。board から届く指示の文には指示の ID が入り、会話用の短い返事を `flow speech --reply-to <ID> "<返事>"` で記録するよう頼む(口調は `flow persona` に沿って本人が書く)。短い返事は、返事の相手の指示(`reply_to` が無ければその前の指示)から次の指示までの最後の発言に `speech`・`reply_to` として載る。載せる発言が無ければ(会話記録が読めない)、短い返事だけの項目になる。会話への返事にだけ `speech` が付き、報告・質問票・承認の求めには付かない。記録に残るので、読み込み直しや起動し直しのあとも消えない。報告の履歴には「返事: …」と出る。回答の届け直しで「回答のあと子が進んだ」印には数えない。
-- 行の `persona` は最後の `flow persona` の記録 `{tone, note}`(口調が 4 つのどれでもない記録は飛ばす。説明が無ければ `note: null`)、`line` は最後の `flow say` の記録 `{text, stage}`。読むときも同じようにまとめ、説明は 120 字・ひとことは 60 字で切る。記録が無ければどちらも `null`。性格とひとことの記録は、回答の届け直しで「回答のあと子が進んだ」印には数えない。board の画面には出さず、API(`/api/board`)で使う側(pixel-agents の字幕)が読む。
+- 行の `persona` は最後の `flow persona` の記録 `{tone, note}`(口調が 4 つのどれでもない記録は飛ばす。説明が無ければ `note: null`)、`line` は最後の `flow say` の記録 `{text, stage}`(`at` は書いた時刻(ISO 8601・UTC。記録の時刻が読めなければ付けない)。`--scene` を付けた記録なら `scene` も足す。場面は `absent` / `stuck` / `full` / `grill` / `waiting` / `work` の 6 つで、ほかの値は付けない)。読むときも同じようにまとめ、説明は 120 字・ひとことは 60 字で切る。記録が無ければどちらも `null`。性格とひとことの記録は、回答の届け直しで「回答のあと子が進んだ」印には数えない。board の画面には出さず、API(`/api/board`)で使う側(pixel-agents の字幕)が読む。
 - 行の `test` は、その行のセッションが最後に走らせたテストの合図 `{state, at}`。`state` は `running`(結果待ち)・`passed`・`failed`、`at` はその状態になった時刻(ISO 8601・UTC)。会話記録の Bash のコマンドの頭に `pytest`・`node --test`・`npm test`・`go test` などがあれば拾い、結果が失敗(`is_error`)で返るか、出力に落ちた印(`1 failed`・`FAILED ` など。`| tail` で終了コードが 0 でも)があれば `failed`。`--version`・`--help`・`--collect-only` は数えない。並べて走らせたら最後のものだけを見る。裏で走らせたものは、終わりの知らせ(`task-notification` の `completed` / `failed`)で決まる(知らせが来るまで `running`)。ユーザーが止めたら消える。テストを走らせていない・セッションが無い行は `null`。board の画面には出さず、API で使う側(pixel-agents)が読む。
 
 ## 設定ファイル
