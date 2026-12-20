@@ -22,6 +22,7 @@ from pathlib import Path
 
 import about
 import activity
+import compact
 import briefs
 import chats
 import config
@@ -203,6 +204,7 @@ class Collector:
         base = transcripts_dir or Path(os.environ.get("BOARD_TRANSCRIPTS_DIR") or transcripts.DEFAULT_DIR)
         self.talk = transcripts.Cache(base)
         self.acts = activity.Cache(base)
+        self.compacting = compact.Tracker()
 
     def projects(self) -> tuple[dict[str, dict], dict]:
         conf = config.load_config()
@@ -301,7 +303,8 @@ class Collector:
                 print(f"board: セッションの様子を読めない({s.get('sessionId')}): {e!r}", file=sys.stderr)
                 continue
             if got:
-                out[str(s["sessionId"])] = got
+                sid = str(s["sessionId"])
+                out[sid] = {**got, "compact": self.compacting.signal(sid, s.get("pane"), got.get("compact"), time.time())}
         return out
 
     def child_panes(self, projects: dict[str, dict], live: list[dict]) -> list[dict]:
