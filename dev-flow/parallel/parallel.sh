@@ -11,6 +11,8 @@
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
 #   PARALLEL_ROOT       リポジトリ本体（既定: cwd の git toplevel）
 #   PARALLEL_SESSION    tmux セッション名（既定: ROOT のディレクトリ名）
+#   PARALLEL_PROJECT    board のプロジェクト名（既定: ROOT のディレクトリ名。英数字と - _ だけ、80 字まで。使えない名前なら止まる）。
+#                       board の設定の読み先・子の BOARD_PROJECT・質問票の project に使う。tmux のセッション名とは別
 #   PARALLEL_HUB        hub セッションの名前（SendMessage の宛先。決まりは <repo>-hub。空なら報告の段落を省く）
 #   PARALLEL_MODEL      子セッションのモデル（既定 opus[1m]。hub が Fable でも子は Opus）
 #   PARALLEL_GRILL_URL  質問票を出す URL の根（例 http://host:8374/。空なら http://localhost:8787/）
@@ -18,7 +20,7 @@
 #   PARALLEL_EXTRA      プロンプト末尾に足す行（プロジェクト固有の注意）
 #   PARALLEL_AGENT      子の agent 定義名（既定 issue-worker。ROOT/.claude/agents/ に無ければ長いプロンプトで代用）
 #   PARALLEL_MAX        同時に動かす子の上限（既定 3）。超えるときは起動しない
-#                       board で決めた数（${BOARD_ROOT:-~/.agent/devflow}/settings/<repo>.json の max_children）があれば、そちらが優先
+#                       board で決めた数（${BOARD_ROOT:-~/.agent/devflow}/settings/<プロジェクト名>.json の max_children）があれば、そちらが優先
 #   PARALLEL_BOARD      GitHub Projects の "owner/番号"（--status で Todo の候補を出すのに使う）
 #   PARALLEL_WORKTREE_DIR 作業ツリーの置き場所（既定 ROOT/.claude/worktrees。ROOT/scripts/worktree.sh があり未設定なら従来どおり隣）
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
@@ -40,6 +42,11 @@ source "$HERE/state.sh"
 
 ROOT="${PARALLEL_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 NAME_BASE="$(basename "$ROOT")"
+PROJECT="${PARALLEL_PROJECT:-$NAME_BASE}"
+# PARALLEL_PROJECT があるときだけ検査する（フォルダ名は今までどおり検査しない）。board の records.KEY_RE と同じ
+if [[ -n "${PARALLEL_PROJECT:-}" && ! "$PARALLEL_PROJECT" =~ ^[A-Za-z0-9_-]{1,80}$ ]]; then
+  echo "PARALLEL_PROJECT が使えません: '$PARALLEL_PROJECT'（英数字と - _ だけ、1〜80 字）" >&2; exit 1
+fi
 SESSION="${PARALLEL_SESSION:-$NAME_BASE}"
 HUB="${PARALLEL_HUB:-}"
 MODEL="${PARALLEL_MODEL:-opus[1m]}"
@@ -51,7 +58,7 @@ AGENT="${PARALLEL_AGENT:-issue-worker}"
 WORKTREE_DIR="${PARALLEL_WORKTREE_DIR:-$ROOT/.claude/worktrees}"   # 作業ツリーの置き場所。.gitignore と .dockerignore で除外する
 export PARALLEL_WORKTREE_DIR="$WORKTREE_DIR"
 MAX="${PARALLEL_MAX:-3}"; MAX_FROM="PARALLEL_MAX"
-SLOTS_FILE="${BOARD_ROOT:-$HOME/.agent/devflow}/settings/$NAME_BASE.json"
+SLOTS_FILE="${BOARD_ROOT:-$HOME/.agent/devflow}/settings/$PROJECT.json"
 if [[ -f "$SLOTS_FILE" ]]; then
   board_max="$(grep -oE '"max_children"[[:space:]]*:[[:space:]]*[0-9]+' "$SLOTS_FILE" | grep -oE '[0-9]+$' | head -1 || true)"
   [[ -n "$board_max" ]] && { MAX="$((10#$board_max))"; MAX_FROM="board の設定"; }
@@ -171,6 +178,7 @@ kickoff_for() {
 作業ツリー: $dir / ブランチ: $branch$( [[ -n "$issue_ref" ]] && echo " / issue: #$issue_ref" || echo " / 雑務（issue なし）: $name" )
 $( [[ -n "$HUB" ]] && echo "hub セッション: 「$HUB」（SendMessage で直接は送らない。flow の記録を board が届ける）" )
 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
+質問票 (grill-visual) の JSON には "project": "$PROJECT" を書く（board の行に返事待ちを付けるため）
 進み具合は flow コマンドで記録する（hub へは送らない。board の画面に出る）。この決まりは agent 定義の「報告」より優先する:
   段階が変わったら flow step <段階> / 区切りの報告は flow report "<1 行>"（質問票を出したら --link 質問票=<URL> を添える）
   質問票の回答を受け取ったら flow report "回答を受け取った（topic・ラウンド）"
@@ -211,6 +219,7 @@ PR を作るのはあなたではなく hub セッションです（ユーザー
 - 統合ブランチへの直接 push は禁止。rebase は git fetch origin && git rebase origin/main$( [[ -n "$issue_ref" ]] && echo "。コミット本文に Refs #$issue_ref")
 - テストケース (docs/test-cases/) は書かない・書き換えない (書くのは hub)。質問票の回答ファイルは自分で書かない
 - 質問票 (grill-visual) の URL は $GRILL_URL 配下で出す
+- 質問票 (grill-visual) の JSON には "project": "$PROJECT" を書く（board の行に返事待ちを付けるため）
 $( [[ -n "$EXTRA" ]] && printf '%s\n' "$EXTRA" )
 $( [[ -n "$HUB" ]] && cat <<HUB
 hub セッション「$HUB」が統合ブランチ・マージ・ボード・本番と、子の起動（同時に動かす数は board の設定。parallel.sh --max）を持っています。
@@ -272,10 +281,10 @@ for arg in "$@"; do
 
   agent_flag=""; gen=prompt_for
   [[ -f "$ROOT/.claude/agents/$AGENT.md" ]] && { agent_flag="--agent $AGENT"; gen=kickoff_for; }
-  launch="PARALLEL_ROLE=child PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag $lean_flags --model \"$MODEL\""
+  launch="PARALLEL_ROLE=child BOARD_PROJECT=\"$PROJECT\" PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag $lean_flags --model \"$MODEL\""
 
   if $DRY; then
-    echo "  + tmux 窓 '$win' で $launch を起動"
+    echo "  + tmux セッション '$SESSION' の窓 '$win' で $launch を起動"
     echo "---- 渡す指示 ----"; { $gen "$name" "$dir" "$branch"; persona_for; } | sed '/^$/N;/^\n$/D'; echo "------------------"
     continue
   fi

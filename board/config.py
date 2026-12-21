@@ -57,7 +57,10 @@ def _unquote(raw: str, home: str) -> str:
 
 
 def parse_wrapper(text: str, home: str) -> dict:
-    """ラッパーの export 行から {path, hub, tmux_session, worktree_dir}。"""
+    """ラッパーの export 行から {path, hub, tmux_session, worktree_dir}。
+
+    PARALLEL_PROJECT(プロジェクトの名前)は項目ではないので、ここには入れず parse_project_name で読む。
+    """
     out: dict[str, str] = {}
     for var, raw in EXPORT_RE.findall(text):
         if var in FIELDS:
@@ -67,6 +70,16 @@ def parse_wrapper(text: str, home: str) -> dict:
     return out
 
 
+def parse_project_name(text: str, home: str) -> str:
+    """ラッパーの export PARALLEL_PROJECT=... の値。無い・空・$ が残る値は空文字。"""
+    name = ""
+    for var, raw in EXPORT_RE.findall(text):
+        if var == "PARALLEL_PROJECT":
+            value = _unquote(raw, home)
+            name = value if value and "$" not in value else ""
+    return name
+
+
 def discover_projects(config: dict, home: str | None = None) -> dict[str, dict]:
     """並列運用のラッパーと設定ファイルからプロジェクトの一覧。設定ファイルの値が優先。"""
     home = home or str(Path.home())
@@ -74,10 +87,11 @@ def discover_projects(config: dict, home: str | None = None) -> dict[str, dict]:
     pattern = str(config.get("wrapper_glob") or DEFAULT_WRAPPER_GLOB).replace("~", home, 1)
     for wrapper in sorted(glob.glob(pattern)):
         try:
-            conf = parse_wrapper(Path(wrapper).read_text(encoding="utf-8", errors="replace"), home)
+            text = Path(wrapper).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        name = Path(conf.get("path", "")).name
+        conf = parse_wrapper(text, home)
+        name = parse_project_name(text, home) or Path(conf.get("path", "")).name
         if name and KEY_RE.fullmatch(name):
             found[name] = {**conf, "wrapper": wrapper}
     hub_scripts = _hub_scripts(config, home)
