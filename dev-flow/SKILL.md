@@ -29,7 +29,7 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
 ## 手順
 
 各ステップは「終わり」の条件を満たしてから次へ進む。
-ステップに入ったら `flow step <段階>` で記録する(board の表に出る。段階は 計画・仕様・チケット・テストケース・UI確認・実装前の説明・実装・レビュー、マージされたら 完了)。質問票や説明の URL は `flow report "<1 行>" --link 名前=URL` で残す。質問票や説明のページを出したら、`flow report "<1 行>" --link 名前=URL` で記録するだけにする(答えはページから届く。チャットや `flow ask` で「質問票に答えて」と頼まない)。ページを作らずにユーザーへ短く確認するときだけ、`flow ask "<質問>" [--option "<選択肢>" ...]` で記録する(board の行で答えられ、答えは自分に届く)。詰まったら `flow stuck "<理由>"`、PR の案は `flow pr-draft <ファイル>` で記録する。並列運用の子は hub へ SendMessage で直接送らない(board の配達係が hub へ知らせる。`board:` で始まるメッセージは、board からのユーザーの指示・答え・承認である)。「board: ユーザーからの指示」には、返事を書いたうえで要点を `flow report "<1 行>"` で記録する(board の報告の履歴に出る)。
+ステップに入ったら `flow step <段階>` で記録する(board の表に出る。段階は 計画・仕様・チケット・テストケース・UI確認・実装前の説明・実装・レビュー、マージされたら 完了)。質問票や説明の URL は `flow report "<1 行>" --link 名前=URL` で残す。質問票や説明のページを出したら、`flow report "<1 行>" --link 名前=URL` で記録するだけにする(答えはページから届く。チャットや `flow ask` で「質問票に答えて」と頼まない)。ページを作らずにユーザーへ短く確認するときだけ、`flow ask "<質問>" [--option "<選択肢>" ...]` で記録する(board の行で答えられ、答えは自分に届く)。返答のたびに(少なくとも段階の変わり目と詰まったとき)`flow status <ok|stuck> [--mood good|unsure|tired] [--note "<一言 60 字まで>"]` でいまの調子を記録する(`flow stuck` の代わりではない)。詰まったら `flow stuck "<理由>"`、PR の案は `flow pr-draft <ファイル>` で記録する。並列運用の子は hub へ SendMessage で直接送らない(board の配達係が hub へ知らせる。`board:` で始まるメッセージは、board からのユーザーの指示・答え・承認である)。「board: ユーザーからの指示」には、返事を書いたうえで要点を `flow report "<1 行>"` で記録する(board の報告の履歴に出る)。
 
 1. **計画**。grill-visual で問い詰める。質問票の JSON に `"kind": "計画"` を書く。issue があれば、まずラベルで UI の深さを読む(深さは聞かない。ラベルが無いときだけ、ラウンド 1 の先頭で 1 問聞く。[references/depth.md](references/depth.md))。画面の構造が論点になり、UI の深さが `ui:full` なら、議論を続けずに粗いモックを質問票に埋め込む([references/mock-in-plan.md](references/mock-in-plan.md))。CONTEXT.md や ADR が要る題材は domain-modeling スキルの規律に従う。
    終わり: UI の深さが分かり、決めることが尽きた。

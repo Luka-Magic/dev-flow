@@ -53,6 +53,7 @@ flow step 仕様                                  # 段階が変わった(計画
 flow report "計画の質問票を出した" --link 質問票=http://127.0.0.1:8787/grill-12-export.html
 flow report "実装前の説明を出した" --link 実装前の説明=http://127.0.0.1:8787/p/demo/#20261128-plan-export
 flow stuck "テスト用の DB が立ち上がらない"
+flow status stuck --mood unsure --note "CI が赤"   # いまの調子(返答のたびに。flow stuck の代わりではない。気分と一言は省ける)
 flow test-request docs/specs/7-export.md       # 仕様ができた。hub にテストケース(ルールと例)を頼む(hub へ 1 回知らせる)
 flow pr-draft pr.md                             # PR 案。1 行目がタイトル、残りが本文の全文
 flow issue-draft issue.md                       # issue 案。同じ形
@@ -68,6 +69,7 @@ flow speech --reply-to i-1a2b3c4d5e6f "3 件とも通りました"  # 会話(boa
 ```
 
 `flow persona` の口調は `polite` / `cheerful` / `cool` / `careful` / `hot` / `kansai` / `logical` / `mellow` / `senior` / `sleepy` のどれか(ほかは断る)。説明は 120 字まで。
+`flow status` の状態は `ok` / `stuck`、気分は `good` / `unsure` / `tired`(ほかは断る)。一言は 60 字まで。行の `feeling` は、新しい方から見て最初の(状態が正しい)`status` の記録 `{state, mood, note, ts}`(`ts` は UTC の ISO 8601。読めなければ `null`)で、無ければ `null`。次の `flow status` まで残り、段階の変更・完了・`flow stuck` では変わらない。
 説明とひとことは、制御文字を除いて空白を 1 つにまとめてから数える。`--` のあとに置けば `-` で始まる文も渡せる。
 `flow say` は 60 字までで、書いた時点のその題材の記録の最後の `step` の段階(無ければ `null`)を添える。
 どちらも子の並列起動で `PARALLEL_PERSONA` を渡したときだけ使う(`dev-flow/parallel/README.md`)。
