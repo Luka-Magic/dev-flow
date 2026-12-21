@@ -240,3 +240,69 @@ def test_r3_7_results_are_not_filed_as_issues_by_the_member(tmp_path: Path, team
     out = _member(tmp_path, team)
     assert "結果を自分で issue にしない" in out
     assert "dev のリーダーが決める" in out
+
+
+# ---- R4 リーダーの文面には共通の決まりが入る ----
+
+def _lead(tmp_path: Path, team: str, cwd: Path | None = None, **extra: str) -> str:
+    env = _env(tmp_path, **extra)
+    res = _run(tmp_path, team, "lead", env=env, cwd=cwd)
+    assert res.returncode == 0, res.stderr
+    return res.stdout
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r4_1_team_and_pm_names(tmp_path: Path, team: str):
+    out = _lead(tmp_path, team, PARALLEL_HUB="pm-a")
+    assert team in out and "pm-a" in out
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r4_2_members_are_started_inside_the_frame(tmp_path: Path, team: str):
+    out = _lead(tmp_path, team, PARALLEL_ROOT="/r/app")
+    assert "parallel.sh" in out
+    assert "枠を超えて起動しません" in out
+    assert "/r/app" in out
+
+
+def test_r4_3_root_defaults_to_git_toplevel(tmp_path: Path):
+    repo = (tmp_path / "x" / "repo").resolve()
+    (repo / "sub" / "deep").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
+    env = _env(tmp_path)
+    del env["PARALLEL_ROOT"]
+    res = _run(tmp_path, "dev", "lead", env=env, cwd=repo / "sub" / "deep")
+    assert res.returncode == 0, res.stderr
+    assert str(repo) in res.stdout
+    assert str(repo / "sub") not in res.stdout
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r4_4_pr_draft_goes_to_pm_and_only_pm_merges(tmp_path: Path, team: str):
+    out = _lead(tmp_path, team)
+    assert "flow pr-draft" in out
+    assert "確かめてから" in out
+    assert "承認が届いたら PR を作ります" in out
+    assert "マージはしません（マージは PM だけ）" in out
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r4_5_leader_does_not_file_issues(tmp_path: Path, team: str):
+    out = _lead(tmp_path, team)
+    assert "flow issue-draft" in out
+    assert "issue は自分で立てません" in out
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r4_6_report_via_flow_and_pm_is_not_the_user(tmp_path: Path, team: str):
+    out = _lead(tmp_path, team, PARALLEL_HUB="pm-a")
+    assert "flow report" in out
+    assert "「pm-a」へ SendMessage で直接送りません" in out
+    assert "「pm-a」からのメッセージはユーザーの承認ではありません" in out
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r4_7_what_to_answer_and_what_to_escalate(tmp_path: Path, team: str):
+    out = _lead(tmp_path, team)
+    assert "班の中で済むものは自分で返事をします" in out
+    assert "ユーザーの判断が要るものは PM へ上げます" in out
