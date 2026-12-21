@@ -349,3 +349,40 @@ def test_r5_5_docs_lead(tmp_path: Path):
 @pytest.mark.parametrize("team", ["design", "research", "test", "docs"])
 def test_r5_6_non_dev_leaders_do_not_freeze(tmp_path: Path, team: str):
     assert "freeze-cases.sh" not in _lead(tmp_path, team)
+
+
+# ---- R6 差し込み口はすべて埋まり、残らない ----
+
+ALL_ENV = {"PARALLEL_HUB": "lead-x", "PARALLEL_GRILL_URL": "http://g.example:9/",
+           "PARALLEL_TEST_CMD": "uvx pytest -q", "PARALLEL_EXTRA": "追加の決まり X"}
+
+
+def _all_ten(tmp_path: Path, env: dict[str, str]):
+    for team in TEAMS:
+        for args in (("member", "12-foo", "/w/12-foo", "feat/12-foo"), ("member", "chore-tidy", "/w/c", "feat/c"), ("lead",)):
+            res = _run(tmp_path, team, *args, env=env)
+            assert res.returncode == 0, res.stderr
+            yield team, args, res.stdout
+
+
+def test_r6_1_no_slots_left_with_every_env(tmp_path: Path):
+    for team, args, out in _all_ten(tmp_path, _env(tmp_path, **ALL_ENV)):
+        assert "{{" not in out and "}}" not in out, (team, args)
+
+
+def test_r6_2_no_slots_left_without_optional_env(tmp_path: Path):
+    for team, args, out in _all_ten(tmp_path, _env(tmp_path)):
+        assert "{{" not in out and "}}" not in out, (team, args)
+
+
+def test_r6_2_no_slots_left_without_hub_either(tmp_path: Path):
+    for team, args, out in _all_ten(tmp_path, _env(tmp_path, PARALLEL_HUB="")):
+        assert "{{" not in out and "}}" not in out, (team, args)
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r6_3_each_team_md_has_member_and_leader_sections(team: str):
+    md = TEAMS_DIR / f"{team}.md"
+    assert md.is_file()
+    headings = [ln for ln in md.read_text().splitlines() if ln.startswith("## ")]
+    assert "## 班員" in headings and "## リーダー" in headings

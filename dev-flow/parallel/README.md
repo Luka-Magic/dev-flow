@@ -202,3 +202,7 @@ git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 | `watch.sh` | tmux の窓を 5 秒ごとに一覧する(停滞★付き) |
 | `state.sh` | 窓の状態と停滞の判定。`parallel.sh` と `watch.sh` が共有し、単体では動かない |
 | `check-pr.sh` | 子から来た PR 案の機械的な検証 |
+
+## 班ごとの指示文
+
+`teams/<班>.md`(dev・design・research・test・docs)に、班員とリーダーの指示文のもとがある。`teams/instructions.sh <班> member <名前> <作業ツリー> <ブランチ>` / `teams/instructions.sh <班> lead` が、差し込み口(`{{名前}}`、行頭の `{{?名前}}` `{{!名前}}`)を埋めて標準出力に出す。dev の班員の文面は `parallel.sh --dry-run` の「渡す指示」と同じ。`parallel.sh` からはまだ使っていない(#37)。
