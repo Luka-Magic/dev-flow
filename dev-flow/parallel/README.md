@@ -147,7 +147,7 @@ issue 案(`flow issue-draft`)は、ユーザーが board で進め方を選ん�
 
 ### 5. PR 案を検証して PR を作る
 
-子から PR 案が来たら、hub はまず要件と照らし、結果を `flow report "要件と照らした: …" --topic <番号>` で行に書く([requirements.md](requirements.md) の「PR 案・issue 案が出たとき」。ユーザーが承認の前に読む)。次に、機械的に検証する。
+子から PR 案が来たら、hub はまず要件と照らし、結果を `flow report --check "要件と照らした: …" --topic <番号>` で行に書く([requirements.md](requirements.md) の「PR 案・issue 案が出たとき」。ユーザーが承認の前に読む)。次に、機械的に検証する。
 
 ```bash
 ~/.claude/skills/dev-flow/parallel/check-pr.sh ~/projects/<repo> <ブランチ> [issue番号]

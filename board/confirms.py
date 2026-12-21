@@ -28,6 +28,11 @@ PAGE_WORDS = ("質問票", "実装前の説明")
 MOVED_ON = ("step", "report", "pr_draft", "issue_draft")  # 詰まったのあとにこれがあれば、子は先へ進んだ
 
 
+def is_check(line: dict) -> bool:
+    """PM が要件と照らした報告(flow report --check)か。子が書いたものではないので、子が進んだ印にしない。"""
+    return line.get("kind") == "report" and line.get("check") is True
+
+
 def sheet_url(sheet: dict, grill_base: str) -> str:
     return f"{grill_base}grill-{sheet.get('topic')}.html"
 
@@ -121,7 +126,7 @@ def _from_records(t: Topic) -> list[dict]:
                              cwd=x.get("cwd"), ts=str(x.get("ts", ""))))
         elif kind == "stuck":
             sid = stuck_id(x)
-            moved = any(y.get("kind") in MOVED_ON for y in lines[i + 1:])
+            moved = any(y.get("kind") in MOVED_ON and not is_check(y) for y in lines[i + 1:])
             out.append(_item("stuck", sid, t.key, STUCK_WHAT, str(x.get("text", "")), record_epoch(x),
                              answer=answers.get(sid), closed=moved, options=[], recommend=None, ts=str(x.get("ts", ""))))
         elif kind in DRAFT_KINDS and isinstance(x.get("draft_id"), str):

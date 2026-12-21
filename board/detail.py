@@ -8,7 +8,7 @@ import confirms
 import persona
 import routes
 import stages
-from confirms import embed_url, record_epoch, sheet_url
+from confirms import embed_url, is_check, record_epoch, sheet_url
 from rows import DRAFT_KINDS, Topic, record_links, waiting_sheets
 from sessions import duration_text
 
@@ -220,7 +220,7 @@ def answers(t: Topic, diagrams_dir: str, since: float, answer_files: dict | None
         return []
     sent = [x for x in t.records if x.get("kind") == "sent" and x.get("redeliver")]
     own = [e for e in (record_epoch(x) for x in t.records if not (x.get("kind") == "sent" and x.get("redeliver"))
-                       and x.get("kind") not in NOT_PROGRESS) if e is not None]
+                       and x.get("kind") not in NOT_PROGRESS and not is_check(x)) if e is not None]
     out = []
     pages = found if found is not None else confirms.items(t, answer_files=answer_files)
     for c in pages:

@@ -3,6 +3,7 @@
 
   flow step <段階>             段階が変わった(計画 / 仕様 / … / レビュー / 完了)
   flow report "<1 行>"         報告(--link 名前=URL で成果物やプレビューを添えられる)
+                               --check は PM が要件と照らした結果(子が先へ進んだ印にしない)
   flow stuck "<理由>"          詰まった
   flow test-request <spec>     仕様ができたので、hub にテストケース(ルールと例)を頼む
   flow pr-draft <ファイル>     PR 案(1 行目がタイトル、残りが本文)
@@ -190,6 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("report", help="報告(1 行)")
     sp.add_argument("text")
     sp.add_argument("--link", action="append", metavar="名前=URL", help="成果物・プレビューの URL")
+    sp.add_argument("--check", action="store_true", help="PM が要件と照らした結果(子が先へ進んだ印にしない)")
     common(sp)
     sp = sub.add_parser("stuck", help="詰まった")
     sp.add_argument("text")
@@ -249,7 +251,7 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
         entry = {"kind": "step", "stage": stages.normalize(args.stage)}
         return {**entry, "title": one_line(args.title)} if args.title else entry
     if args.cmd == "report":
-        entry = {"kind": "report", "text": one_line(args.text)}
+        entry = {"kind": "report", "text": one_line(args.text), **({"check": True} if args.check else {})}
         links = parse_links(args.link)
         return {**entry, "links": links} if links else entry
     if args.cmd == "stuck":  # board で返事ができるように、名前と出したセッションを残す
