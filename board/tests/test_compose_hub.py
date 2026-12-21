@@ -100,3 +100,43 @@ def test_two_hubs_with_the_same_name_pick_the_one_in_tmux_and_say_so():
 
     assert hub["row"]["session"]["tmux"] == "%5"
     assert "2 つ動いて" in hub["note"]
+
+
+# ---- #34 R8: tmux の外で動く hub に開き直し方を出す ----
+
+OUTSIDE_NOTE = ("hub が tmux の外で動いています(縮める・言葉を打つが使えません)。その端末で /exit し、"
+                "`{script}` で開き直すと tmux の窓 hub で開きます")
+
+
+def _outside_hub(conf: dict) -> dict:
+    outside = {**session("demo_hub", "/work/demo", sid="sid-a"), "tmux": None}
+    return _hub(compose.compose(inputs(projects={"demo": conf}, sessions=[outside])))
+
+
+def test_R8_1_a_hub_outside_tmux_shows_how_to_reopen_it():
+    conf = {"path": "/work/demo", "hub": "demo_hub", "tmux_session": "demo",
+            "hub_command": ["~/bin/dev-flow-board-hub.sh", "--model", "opus"]}
+
+    assert _outside_hub(conf)["note"] == OUTSIDE_NOTE.format(script="~/bin/dev-flow-board-hub.sh --model opus")
+
+
+def test_R8_2_without_a_script_in_the_config_the_repo_name_is_used():
+    conf = {"path": "/work/demo", "hub": "demo_hub", "tmux_session": "demo", "repo": "Luka-Magic/dev-flow"}
+
+    assert "~/bin/dev-flow-hub.sh" in _outside_hub(conf)["note"]
+
+
+def test_R8_3_a_hub_inside_tmux_has_no_such_note():
+    data = inputs(projects={"demo": PROJECT}, sessions=[session("demo_hub", "/work/demo", sid="sid-a")])
+
+    assert "tmux の外" not in (_hub(compose.compose(data))["note"] or "")
+
+
+def test_R8_4_two_hubs_keep_the_duplicate_note_even_if_one_is_outside_tmux():
+    outside = {**session("demo_hub", "/work/demo", sid="sid-a"), "tmux": None, "pid": 5001}
+    in_tmux = {**session("demo_hub", "/work/demo", sid="sid-a"), "tmux": "demo:@5.%5", "pid": 5002}
+    both_outside = {**outside, "pid": 5003}
+
+    for pair in ([outside, in_tmux], [outside, both_outside]):
+        note = _hub(compose.compose(inputs(projects={"demo": PROJECT}, sessions=pair)))["note"]
+        assert "2 つ動いて" in note and "tmux の外" not in note

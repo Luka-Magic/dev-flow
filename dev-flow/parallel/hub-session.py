@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""hub を開く: 同じ名前のセッションがあれば開き直し、無いときだけ新しく始める。
+"""hub を、プロジェクトの tmux セッションの窓 hub で、決まった設定フォルダで開く。
 
     hub-session.py <hub の名前> [--new] [--no-attach] [--dry-run] [claude に渡す引数 ...]
 
-  1. その名前の hub がもう動いていれば、新しく起動しない(同じ名前の hub が 2 つあると、
-     board の配達係が宛先を決められないため)。端末から叩いたときは、その hub の tmux の窓へ移る
-     (tmux の中なら switch-client、外なら attach)。--no-attach か環境変数 HUB_SESSION_NO_ATTACH=1 のとき
-     (board の「hub を始める」が付ける)、
-     端末でないとき、hub が tmux の外で動いているときは、場所を言って止める(終了コード 3)。
-  2. 作業フォルダ(今のフォルダ)のセッション記録から、名前が同じで一番新しいものを探し、
-     claude --resume <ID> で開き直す。
-  3. 見つからないとき、または --new を付けたときだけ、claude --name <名前> で新しく始める
-     (文脈が大きくなりすぎて作り直したいとき。以後は新しいほうが一番新しいので、そちらが開く)。
+  上から順に判定する(plan() が決め、main() は tmux への問い合わせと実行だけをする)。
+  1. 同じ名前の hub が、今の設定フォルダ・~/.claude・~/.claude-* のどれかで動いていれば起動しない。
+     端末から叩いたらその窓へ移り、そうでなければ場所を言って止める(終了コード 3)。
+  2. --new が無く、会話が別の設定フォルダにだけあるときは、CLAUDE_CONFIG_DIR=<そのフォルダ> を示して止める(5)。
+  3. 起動するものを決める: claude --resume <ID>(今の設定フォルダの一番新しい会話)か、claude --name <名前>。
+  4. 今いるのが窓 hub(プロジェクトのセッションの、名前が hub の窓)ならその場で exec。それ以外は窓 hub で起動する:
+     セッションが無ければ new-session、窓が無ければ new-window、シェルしか動いていなければ respawn-window -k。
+     シェル以外が動いていれば何もせず止める(4)。-c と -e(CLAUDE_CONFIG_DIR・CLAUDE_HOME・PARALLEL_*)を明示する。
+     起動後、端末なら窓 hub へ移す(switch-client / attach-session)。--no-attach・HUB_SESSION_NO_ATTACH=1・
+     端末でないときは、場所を言って 0 で終わる。
 
---dry-run は、実行する claude のコマンドを出すだけで起動しない。
+--dry-run は、実行する tmux / claude のコマンドを 1 行ずつ出すだけで何もしない。
+tmux が無い・答えない・窓を作れないときは 6、claude を起動できないときは 127 で止める。
+セッション名: PARALLEL_SESSION → ~/bin/*-parallel.sh(PARALLEL_ROOT が作業フォルダと同じもの)→ 作業フォルダの名前。
+今の設定フォルダ: CLAUDE_CONFIG_DIR → CLAUDE_HOME → ~/.claude。
 起動スクリプト(~/bin/<repo>-hub.sh)から、作業フォルダに cd したあとで exec する。
-環境変数: CLAUDE_HOME(既定 ~/.claude)
 """
 from __future__ import annotations
 
@@ -23,17 +26,39 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
+Runner = Callable[..., subprocess.CompletedProcess]
 ALREADY_RUNNING = 3
+WINDOW_BUSY = 4
+CONFIG_MISMATCH = 5
+TMUX_FAILED = 6  # tmux が無い・答えない・窓を作れない
+NO_CLAUDE = 127  # claude を起動できない(PATH に無いなど)
+TMUX_TIMEOUT = 10  # 秒。tmux が固まっていても待ち続けない
+HUB_WINDOW = "hub"
+PASSED_ENV = frozenset({"CLAUDE_CONFIG_DIR", "CLAUDE_HOME"})  # 窓へ渡す環境変数(PARALLEL_ で始まるものも)
+PASSED_PREFIX = "PARALLEL_"
+SHELLS = frozenset({"bash", "zsh", "sh", "dash", "fish"})  # これしか動いていない窓 hub は起動し直してよい
 NO_ATTACH_ENV = "HUB_SESSION_NO_ATTACH"  # board の「hub を始める」が付ける。利用者の画面を勝手に切り替えない
 # ~/.claude/sessions/<pid>.json の tmux: "<セッション>:@<窓>.%<ペイン>"
 TMUX_RE = re.compile(r"([A-Za-z0-9_.-]+):(@\d+)\.(%\d+)")
 
 
-def claude_home() -> Path:
-    return Path(os.environ.get("CLAUDE_HOME") or Path.home() / ".claude")
+def claude_home(env: Mapping[str, str] | None = None) -> Path:
+    """今の設定フォルダ: CLAUDE_CONFIG_DIR → CLAUDE_HOME → ~/.claude。"""
+    env = os.environ if env is None else env
+    return Path(env.get("CLAUDE_CONFIG_DIR") or env.get("CLAUDE_HOME") or Path(env.get("HOME") or Path.home()) / ".claude")
+
+
+def other_config_dirs(current: Path, env: Mapping[str, str]) -> list[Path]:
+    """今のもの以外の設定フォルダ(~/.claude と ~/.claude-*)。"""
+    base = Path(env.get("HOME") or Path.home())
+    found = [base / ".claude", *sorted(base.glob(".claude-*"))]
+    return [d for d in found if d.is_dir() and d != current]
 
 
 def project_dir(home: Path, cwd: Path) -> Path:
@@ -84,8 +109,7 @@ def _last_title(path: Path) -> str | None:
     return title if isinstance(title, str) else None
 
 
-def latest_with_name(home: Path, cwd: Path, name: str) -> str | None:
-    """作業フォルダの記録のうち、名前が同じで一番新しいセッションの ID。"""
+def _latest(home: Path, cwd: Path, name: str) -> tuple[float, str] | None:
     found = []
     for path in project_dir(home, cwd).glob("*.jsonl"):
         if _last_title(path) == name:
@@ -93,7 +117,19 @@ def latest_with_name(home: Path, cwd: Path, name: str) -> str | None:
                 found.append((path.stat().st_mtime, path.stem))
             except OSError:
                 continue
-    return max(found)[1] if found else None
+    return max(found) if found else None
+
+
+def latest_with_name(home: Path, cwd: Path, name: str) -> str | None:
+    """作業フォルダの記録のうち、名前が同じで一番新しいセッションの ID。"""
+    latest = _latest(home, cwd, name)
+    return latest[1] if latest else None
+
+
+def newest_elsewhere(homes: Sequence[Path], cwd: Path, name: str) -> Path | None:
+    """名前が同じ会話があるフォルダのうち、会話が一番新しいもの。"""
+    found = [(latest[0], home) for home in homes if (latest := _latest(home, cwd, name))]
+    return max(found, key=lambda f: f[0])[1] if found else None
 
 
 def _without_name(args: list[str]) -> list[str]:
@@ -109,6 +145,57 @@ def _without_name(args: list[str]) -> list[str]:
     return out
 
 
+def _exports(path: Path) -> dict[str, str]:
+    """起動スクリプトの `export KEY=value ...` 行から KEY=value を集める(引用符は外す。シェルは動かさない)。"""
+    found: dict[str, str] = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return found
+    for line in lines:
+        try:
+            words = shlex.split(line, comments=True)
+        except ValueError:
+            continue
+        if not words or words[0] != "export":
+            continue
+        for word in words[1:]:
+            key, eq, value = word.partition("=")
+            if eq:
+                found[key] = value
+    return found
+
+
+def _expand_home(value: str, home: str) -> str:
+    value = value.replace("${HOME}", home).replace("$HOME", home)
+    return home + value[1:] if value == "~" or value.startswith("~/") else value
+
+
+def _same_dir(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except (OSError, RuntimeError):
+        return a == b
+
+
+def _tmux_name(name: str) -> str:
+    """tmux はセッション名の . と : を _ にして作るので、同じ形にそろえる(そろえないと has-session が外れる)。"""
+    return re.sub(r"[.:]", "_", name)
+
+
+def session_name(cwd: Path, env: Mapping[str, str], bin_dir: Path) -> str:
+    """プロジェクトの tmux セッション名: PARALLEL_SESSION → 作業フォルダが合う起動スクリプトの値 → 作業フォルダの名前。"""
+    if env.get("PARALLEL_SESSION"):
+        return _tmux_name(env["PARALLEL_SESSION"])
+    home = env.get("HOME") or str(Path.home())
+    for script in sorted(bin_dir.glob("*-parallel.sh")):
+        exports = _exports(script)
+        root, session = exports.get("PARALLEL_ROOT"), exports.get("PARALLEL_SESSION")
+        if root and session and _same_dir(Path(_expand_home(root, home)), cwd):
+            return _tmux_name(session)
+    return _tmux_name(cwd.name)
+
+
 def go_to(tmux: object, in_tmux: bool) -> list[str] | None:
     """動いている hub の tmux の窓へ移るコマンド。場所が読めなければ None。"""
     m = TMUX_RE.fullmatch(tmux) if isinstance(tmux, str) else None
@@ -119,43 +206,190 @@ def go_to(tmux: object, in_tmux: bool) -> list[str] | None:
     return ["tmux", "select-window", "-t", window, ";", "select-pane", "-t", pane, ";", last, "-t", f"={session}"]
 
 
-def plan(name: str, args: list[str], home: Path, cwd: Path,
-         in_tmux: bool = False, interactive: bool = False) -> tuple[list[str] | None, str]:
-    """(実行する argv か None, 説明)。None は何もしない(すでに動いていて、窓へも移らない)。"""
+def window_name_of(tmux: object, run: Runner) -> str | None:
+    """動いている hub の tmux の場所("セッション:@窓.%ペイン")のペインが今いる「セッション:窓名」を tmux に聞く。
+    記録のセッション名は、窓を別のセッションへ移すと古くなるので使わない。読めなければ None。"""
+    m = TMUX_RE.fullmatch(tmux) if isinstance(tmux, str) else None
+    if not m:
+        return None
+    try:
+        res = run(["tmux", "display-message", "-p", "-t", m.group(3), "#{session_name}:#{window_name}"],
+                  capture_output=True, text=True, check=False, timeout=TMUX_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    name = (res.stdout or "").strip()
+    return name if res.returncode == 0 and name else None
+
+
+def hub_target(session: str) -> str:
+    """窓 hub の tmux の指定。窓名にも = を付けて完全一致にする(付けないと hub-old などに前方一致する)。"""
+    return f"={session}:={HUB_WINDOW}"
+
+
+class TmuxState(NamedTuple):
+    """tmux の様子。here = 今いる (セッション名, 窓名)(tmux の外なら None)、session_exists = プロジェクトのセッションがあるか、
+    hub_panes = 窓 hub のペインで動いているコマンド(窓 hub が無ければ None)。"""
+    here: tuple[str, str] | None = None
+    session_exists: bool = False
+    hub_panes: tuple[str, ...] | None = None
+
+
+class Plan(NamedTuple):
+    """commands = 順に実行する argv。exec_last なら最後の 1 つは exec(戻らない)、それ以外は順に実行して待つ。"""
+    commands: tuple[tuple[str, ...], ...]
+    note: str
+    code: int = 0
+    exec_last: bool = False
+
+
+def _running(homes: Sequence[Path], name: str) -> tuple[Path, dict] | None:
+    for home in homes:
+        live = running_with_name(home, name)
+        if live:
+            return home, live
+    return None
+
+
+def _plan_running(found: tuple[Path, dict], name: str, home: Path, in_tmux: bool, may_move: bool,
+                  window_of: Callable[[str], str | None]) -> Plan:
+    where_home, live = found
+    raw = live.get("tmux")
+    window = window_of(raw) if isinstance(raw, str) else None
+    where = f"{window}({raw})" if window else raw
+    said = f"hub「{name}」はもう動いている(pid {live.get('pid')}、セッション {live.get('sessionId')}"
+    other = "" if where_home == home else f"、設定フォルダ {where_home}"
+    cmd = go_to(raw, in_tmux)
+    if cmd and may_move:
+        return Plan((tuple(cmd),), f"{said}、tmux の {where}{other})。新しくは起動せず、その窓へ移る", exec_last=True)
+    place = f"tmux の {where}" if cmd else "tmux の外。その端末で開く"
+    return Plan((), f"{said}{other})。新しくは起動しない。場所: {place}", code=ALREADY_RUNNING)
+
+
+def _env_flags(env: Mapping[str, str]) -> list[str]:
+    """窓へ渡す環境変数(-e KEY=VALUE)。環境にあるものだけ。HUB_SESSION_NO_ATTACH は渡さない。"""
+    keys = sorted(k for k in env if k in PASSED_ENV or k.startswith(PASSED_PREFIX))
+    return [part for k in keys for part in ("-e", f"{k}={env[k]}")]
+
+
+def _plan_in_hub_window(argv: tuple[str, ...], note: str, cwd: Path, session: str, tmux: TmuxState,
+                        env: Mapping[str, str], may_move: bool) -> Plan:
+    """窓 hub で起動する tmux のコマンド(窓が無ければ作り、空なら起動し直す)。"""
+    target = hub_target(session)
+    where = ["-c", str(cwd), *_env_flags(env), *argv]
+    busy = [c for c in tmux.hub_panes or () if c not in SHELLS]
+    if busy:
+        return Plan((), f"tmux の {session}:{HUB_WINDOW} で {'、'.join(busy)} が動いているので、起動せず止める。"
+                        "終わらせるか、別の場所で動かしているなら閉じてから開き直す", code=WINDOW_BUSY)
+    if not tmux.session_exists:
+        create = ["tmux", "new-session", "-d", "-s", session, "-n", HUB_WINDOW, *where]
+    elif tmux.hub_panes is None:
+        create = ["tmux", "new-window", "-d", "-t", f"={session}:", "-n", HUB_WINDOW, *where]
+    else:
+        create = ["tmux", "respawn-window", "-k", "-t", target, *where]
+    place = f"{session}:{HUB_WINDOW}"
+    if not may_move:
+        return Plan((tuple(create),), f"{note}。tmux の {place} で起動する(画面は移さない)")
+    if tmux.here is not None:
+        moves = [["tmux", "switch-client", "-t", target]]
+    else:
+        moves = [["tmux", "select-window", "-t", target], ["tmux", "attach-session", "-t", f"={session}"]]
+    return Plan((tuple(create), *map(tuple, moves)), f"{note}。tmux の {place} で起動し、画面を移す", exec_last=True)
+
+
+def plan(name: str, args: list[str], home: Path, cwd: Path, *, others: Sequence[Path] = (), session: str | None = None,
+         tmux: TmuxState = TmuxState(), interactive: bool = False, env: Mapping[str, str] = {},
+         window_of: Callable[[str], str | None] = lambda _where: None) -> Plan:
+    """hub の開き方。home = 今の設定フォルダ、others = ほかの設定フォルダ。
+    window_of = 動いている hub の tmux の場所から「セッション:窓名」を返す(説明に出すため)。"""
+    session = session or cwd.name
     new = "--new" in args
+    may_move = interactive and "--no-attach" not in args and env.get(NO_ATTACH_ENV) != "1"
     rest = _without_name([a for a in args if a not in ("--new", "--no-attach", "--dry-run")])
-    live = running_with_name(home, name)
-    if live:
-        where = live.get("tmux")
-        said = f"hub「{name}」はもう動いている(pid {live.get('pid')}、セッション {live.get('sessionId')}"
-        cmd = go_to(where, in_tmux)
-        if cmd and interactive and "--no-attach" not in args:
-            return cmd, f"{said}、tmux の {where})。新しくは起動せず、その窓へ移る"
-        place = f"tmux の {where}" if cmd else "tmux の外。その端末で開く"
-        return None, f"{said})。新しくは起動しない。場所: {place}"
-    found = None if new else latest_with_name(home, cwd, name)
+    found = _running([home, *others], name)
     if found:
-        return ["claude", "--resume", found, *rest], f"hub「{name}」を開き直す(セッション {found})"
-    why = "--new なので" if new else "同じ名前のセッションが無いので"
-    return ["claude", "--name", name, *rest], f"{why}、hub「{name}」を新しく始める"
+        return _plan_running(found, name, home, tmux.here is not None, may_move, window_of)
+    resume = None if new else latest_with_name(home, cwd, name)
+    elsewhere = None if new or resume else newest_elsewhere(others, cwd, name)
+    if elsewhere:
+        return Plan((), f"hub「{name}」の会話は設定フォルダ {elsewhere} にだけある。新しく始めず止める。"
+                        f"続けるなら CLAUDE_CONFIG_DIR={elsewhere} を付けて開き直す。新しく始めるなら --new", code=CONFIG_MISMATCH)
+    if resume:
+        argv = ("claude", "--resume", resume, *rest)
+        note = f"hub「{name}」を開き直す(セッション {resume})"
+    else:
+        why = "--new なので" if new else "同じ名前のセッションが無いので"
+        argv = ("claude", "--name", name, *rest)
+        note = f"{why}、hub「{name}」を新しく始める"
+    if tmux.here == (session, HUB_WINDOW):
+        return Plan((argv,), note, exec_last=True)
+    return _plan_in_hub_window(argv, note, cwd, session, tmux, env, may_move)
 
 
-def main(argv: list[str]) -> int:
+def query_tmux(env: Mapping[str, str], session: str, run: Runner) -> TmuxState:
+    """tmux に今の様子を聞く(今いる窓、プロジェクトのセッションの有無、窓 hub のペインで動いているコマンド)。"""
+    def ask(*cmd: str) -> subprocess.CompletedProcess:
+        return run(["tmux", *cmd], capture_output=True, text=True, check=False, timeout=TMUX_TIMEOUT)
+
+    here = None
+    if env.get("TMUX"):  # TMUX_PANE が無ければ、今のクライアントの窓を聞く
+        pane = ("-t", env["TMUX_PANE"]) if env.get("TMUX_PANE") else ()
+        res = ask("display-message", "-p", *pane, "#{session_name}\t#{window_name}")
+        parts = (res.stdout or "").rstrip("\n").split("\t")
+        if res.returncode == 0 and len(parts) == 2:
+            here = (parts[0], parts[1])
+    exists = ask("has-session", "-t", f"={session}").returncode == 0
+    panes = None
+    if exists:
+        res = ask("list-panes", "-t", hub_target(session), "-F", "#{pane_current_command}")
+        if res.returncode == 0:
+            panes = tuple(line for line in (res.stdout or "").splitlines() if line)
+    return TmuxState(here=here, session_exists=exists, hub_panes=panes)
+
+
+def main(argv: list[str], *, env: Mapping[str, str] | None = None, cwd: Path | None = None, bin_dir: Path | None = None,
+         run: Runner = subprocess.run, execvp: Callable = os.execvp, interactive: bool | None = None) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 2
+    env = dict(os.environ if env is None else env)
+    cwd = cwd or Path.cwd()
+    bin_dir = bin_dir or Path(env.get("HOME") or Path.home()) / "bin"
+    if interactive is None:
+        interactive = sys.stdin.isatty() and sys.stdout.isatty()
     name, args = argv[0], argv[1:]
-    cmd, note = plan(name, args, claude_home(), Path.cwd(),
-                     in_tmux=bool(os.environ.get("TMUX")),
-                     interactive=sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get(NO_ATTACH_ENV) != "1")
-    print(f"hub-session: {note}", file=sys.stderr)
-    if cmd is None:
-        return ALREADY_RUNNING
-    if "--dry-run" in args:
-        print(shlex.join(cmd))
+    session = session_name(cwd, env, bin_dir)
+    home = claude_home(env)
+    try:
+        tmux = query_tmux(env, session, run)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"hub-session: tmux を動かせない({type(exc).__name__})。tmux を入れてから開き直す", file=sys.stderr)
+        return TMUX_FAILED
+    p = plan(name, args, home, cwd, others=other_config_dirs(home, env), session=session,
+             tmux=tmux, interactive=interactive, env=env,
+             window_of=lambda where: window_name_of(where, run))
+    print(f"hub-session: {p.note}", file=sys.stderr)
+    if "--dry-run" in args and p.commands:
+        for cmd in p.commands:
+            print(shlex.join(cmd))
         return 0
-    os.execvp(cmd[0], cmd)
-    return 1  # execvp は戻らない
+    last = len(p.commands) - 1 if p.exec_last else len(p.commands)
+    for cmd in p.commands[:last]:
+        try:
+            res = run(list(cmd), capture_output=True, text=True, check=False, timeout=TMUX_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"hub-session: {shlex.join(cmd)} を動かせない({type(exc).__name__})", file=sys.stderr)
+            return TMUX_FAILED
+        if res.returncode != 0:
+            print(f"hub-session: {shlex.join(cmd)} が失敗した: {(res.stderr or '').strip()}", file=sys.stderr)
+            return TMUX_FAILED
+    if p.exec_last:
+        try:
+            execvp(p.commands[-1][0], list(p.commands[-1]))
+        except OSError as exc:
+            print(f"hub-session: {p.commands[-1][0]} を起動できない({type(exc).__name__})", file=sys.stderr)
+            return NO_CLAUDE
+        return 1  # execvp は戻らない
+    return p.code
 
 
 if __name__ == "__main__":
