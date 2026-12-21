@@ -76,4 +76,8 @@ fill() {
   '
 }
 
-extract | fill | sed '/^$/N;/^\n$/D'
+set -o pipefail
+section="$(extract)" || exit 1
+[[ -n "$section" ]] || { echo "節がありません: $HEADING ($SRC)" >&2; exit 1; }
+# 連続する空行は 1 つにまとめる(parallel.sh が渡す指示にかけるのと同じ)
+printf '%s\n' "$section" | fill | sed '/^$/N;/^\n$/D'

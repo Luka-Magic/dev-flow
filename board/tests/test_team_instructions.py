@@ -34,12 +34,12 @@ def _run(tmp_path: Path, *args: str, env: dict[str, str] | None = None, cwd: Pat
 def _assert_usage_error(res: subprocess.CompletedProcess):
     assert res.returncode == 1
     assert res.stdout == ""
+    assert "使い方" in res.stderr
 
 
 def test_r7_1_unknown_team(tmp_path: Path):
     res = _run(tmp_path, "sales", "member", "12-foo", "/w/12-foo", "feat/12-foo")
     _assert_usage_error(res)
-    assert res.stderr.strip() != ""
 
 
 def test_r7_2_unknown_role(tmp_path: Path):
@@ -56,6 +56,10 @@ def test_r7_4_lead_with_extra_arg(tmp_path: Path):
 
 def test_r7_5_no_args(tmp_path: Path):
     _assert_usage_error(_run(tmp_path))
+
+
+def test_r7_member_with_extra_arg(tmp_path: Path):
+    _assert_usage_error(_run(tmp_path, "dev", "member", "12-foo", "/w/12-foo", "feat/12-foo", "extra"))
 
 
 # ---- R1 dev の班員の文面は parallel.sh の渡す指示と 1 字も違わない ----
@@ -221,9 +225,9 @@ def test_r3_4_docs_member(tmp_path: Path):
     out = _member(tmp_path, "docs")
     assert "目次と要点の案" in out
     assert "flow ask" in out and "質問票" in out
-    assert "OK" in out
+    assert "OK をもらう。OK が出るまで本文は書かない" in out
     assert "flow pr-draft" in out
-    assert "CI" in out
+    assert "CI が green になるまで待つ" in out
 
 
 @pytest.mark.parametrize("team", ["design", "research", "test", "docs"])
@@ -254,7 +258,7 @@ def _lead(tmp_path: Path, team: str, cwd: Path | None = None, **extra: str) -> s
 @pytest.mark.parametrize("team", TEAMS)
 def test_r4_1_team_and_pm_names(tmp_path: Path, team: str):
     out = _lead(tmp_path, team, PARALLEL_HUB="pm-a")
-    assert team in out and "pm-a" in out
+    assert f"あなたは {team} 班のリーダーです" in out and "「pm-a」" in out
 
 
 @pytest.mark.parametrize("team", TEAMS)
@@ -314,7 +318,7 @@ def test_r5_1_dev_lead(tmp_path: Path):
     out = _lead(tmp_path, "dev")
     assert "test-review" in out and "凍結" in out
     assert "skip・削除・アサーションの弱体化" in out
-    assert "CI" in out
+    assert "CI の結果を見てから" in out
     assert "research・test の結果" in out and "issue にするかを決め" in out
     assert "flow issue-draft" in out
     assert "freeze-cases.sh" in out
