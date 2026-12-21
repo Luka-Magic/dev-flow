@@ -85,7 +85,7 @@ Ubiquitous: hub の `slots` が null でなければ、`slots.total` は `{"runn
 | ID | 振る舞い | 入力 | 期待結果 | 分類 |
 |---|---|---|---|---|
 | R7-1 | 既定の数の合計 | 班の数はどれも決めていない(開発 5・ほか 2)。動いている子: 開発 2、デザイン 1 | `slots.total` が `{running:3, effective:13, label:"子 3 / 13"}` | 正常系 |
-| R7-2 | 決めた数も足す | board の数 dev 4、design 3、test 0。動いている子なし | `total.effective` 13(4+3+2+0+2)、`total.running` 0、`label` `"子 0 / 13"` | 境界値 |
+| R7-2 | 決めた数も足す | board の数 dev 4、design 3、test 0。動いている子なし | `total.effective` 11(4+3+2+0+2)、`total.running` 0、`label` `"子 0 / 11"` | 境界値 |
 | R7-3 | 開発班の `label` はそのまま | R7-1 | `slots.label` が `"子 2 / 5"` | 正常系 |
 | R7-4 | 合計は `slots.teams` と一致する | R7-2 | `total.effective` が `slots.teams` の 5 つの `effective` の和、`total.running` が `running` の和 | 正常系 |
 | R7-5 | ラッパーが無ければ `slots` ごと null | 設定に `wrapper` が無い | hub の `slots` が `null`(`total` を作ろうとして例外を出さない) | 例外 |
