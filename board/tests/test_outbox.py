@@ -93,7 +93,7 @@ def test_child_drafts_and_stuck_are_told_to_a_stopped_hub_only_when_automatic_se
     lines = [{"ts": _ts(NOW - 60), "kind": "pr_draft", "draft_id": "d1", "title": "feat: x", "body": "", "issue": 7},
              {"ts": _ts(NOW - 50), "kind": "stuck", "text": "CI が赤い", "stuck_id": "s1"}]
 
-    assert _due(_data(lines)) == [("draft_notice", "demo_hub", "board: demo #7 の PR 案が出た。確かめて"),
+    assert _due(_data(lines)) == [("draft_notice", "demo_hub", "board: demo #7 の PR 案が出た。確かめて。要件と照らした結果も flow report で行に書いて(手順: ~/.claude/skills/dev-flow/parallel/requirements.md)"),
                                   ("stuck_notice", "demo_hub", "board: demo #7 が詰まった: CI が赤い")]
     assert _due(_data(lines), auto=False) == []
     assert _due(_data(lines, hub_status="busy")) == []
@@ -195,4 +195,4 @@ def test_a_draft_settled_by_the_done_step_is_not_told_but_one_after_it_is():
     after = [*before, draft("d2", NOW - 40)]
 
     assert _due(_data(before)) == []
-    assert _due(_data(after)) == [("draft_notice", "demo_hub", "board: demo #7 の PR 案が出た。確かめて")]
+    assert _due(_data(after)) == [("draft_notice", "demo_hub", "board: demo #7 の PR 案が出た。確かめて。要件と照らした結果も flow report で行に書いて(手順: ~/.claude/skills/dev-flow/parallel/requirements.md)")]

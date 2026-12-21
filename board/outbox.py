@@ -30,6 +30,8 @@ QUESTION_IN_MESSAGE = 200
 KIND_LABELS = {"instruction": "指示", "answer": "確認への回答", "stuck_reply": "詰まったへの返事", "approve": "承認",
                "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ", "test_request_notice": "テストケースの依頼",
                "chat_notice": "質問票のチャットの知らせ", "compact": "会話を縮める", "stop": "セッションを終える"}
+REQUIREMENTS_CHECK = ("要件と照らした結果も flow report で行に書いて"
+                      "(手順: ~/.claude/skills/dev-flow/parallel/requirements.md)")
 STOP_TEXT = "/exit"  # セッションを終える命令(会話は残るので、あとで続きから始められる)
 COMPACT_TEXT = "/compact"  # セッションの窓に打つ命令(SendMessage では命令にならないので tmux で打つ)
 STATE_NOTES = {"no_target": "宛先のセッションがいない。動いたら届ける", "retry": "届かなかった。少し待って送り直す",
@@ -139,7 +141,7 @@ def _notices(found: list[dict], project: str, topic: str, issue: object) -> list
     stucks = [c for c in found if c["kind"] == "stuck" and c["answer"] is None]
     for c in [*confirms.pending(found), *(c for c in stucks if c["closed"])]:
         if c["kind"] in DRAFT_KINDS:
-            out.append(_item(f"notice:{c['id']}", "draft_notice", "hub", f"board: {project} {w} の {c['what']}が出た。確かめて",
+            out.append(_item(f"notice:{c['id']}", "draft_notice", "hub", f"board: {project} {w} の {c['what']}が出た。確かめて。{REQUIREMENTS_CHECK}",
                              c["at"], auto=True))
         elif c["kind"] == "stuck":
             out.append(_item(f"notice:{c['id']}", "stuck_notice", "hub",
