@@ -72,3 +72,10 @@ def test_missing_wrapper_is_not_run(board_root: Path, tmp_path: Path):
 
     assert slots.WrapperDefaults(board_root, run=run).get(str(tmp_path / "none.sh")) is None
     assert calls == []
+
+
+def test_broken_new_dev_key_falls_back_to_the_old_key_like_parallel_sh(board_root: Path):
+    (board_root / "settings").mkdir()
+    (board_root / "settings" / "demo.json").write_text('{"max_children_dev": -1, "max_children": 4}')
+
+    assert slots.read(board_root, "demo") == 4

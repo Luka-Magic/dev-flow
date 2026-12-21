@@ -34,3 +34,12 @@ def test_without_a_setting_the_wrapper_default_is_used(tmp_path: Path):
 
 def test_wrapper_default_without_parallel_max_is_five(tmp_path: Path):
     assert _max(tmp_path, None, None) == "5（既定）"
+
+
+def test_team_option_without_a_value_is_refused_with_a_message(tmp_path: Path):
+    root = tmp_path / "sample_app"
+    root.mkdir()
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "PARALLEL_ROOT": str(root), "BOARD_ROOT": str(tmp_path / "b")}
+    res = subprocess.run(["bash", str(PARALLEL), "--max", "--team"], capture_output=True, text=True, env=env, timeout=10)
+    assert res.returncode == 1
+    assert "--team" in res.stderr

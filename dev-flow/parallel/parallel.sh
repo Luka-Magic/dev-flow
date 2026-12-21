@@ -5,7 +5,7 @@
 #   parallel.sh 5-empty-trip@fix                    # 不具合は @fix（ブランチ fix/#5-...）
 #   parallel.sh --dry-run 11-create-trip            # 何をするか出すだけ
 #   parallel.sh --status                            # 動いている子・状態・停滞・空き枠・Todo の候補を出す
-#   parallel.sh --max [--team <班>]                 # 同時に動かす子の数と、その出所を出す（班は dev / design / research / test / docs。既定 dev。--team は --max の前でもよい）
+#   parallel.sh --max [--team <班>]                 # 同時に動かす子の数と、その出所を出す（班は dev / design / research / test / docs。既定 dev。--team は --max の前でもよい。--team は今は --max でだけ効き、起動・--status では使わない）
 #   parallel.sh --force 5-empty-trip@fix            # 上限を超えて起動する（普段は使わない）
 #
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
@@ -106,7 +106,7 @@ while [[ "${1:-}" == --* ]]; do
     --force) FORCE=true ;;
     --status) STATUS=true ;;
     --max) SHOW_MAX=true ;;
-    --team) TEAM="${2:-}"; shift ;;
+    --team) [[ $# -ge 2 ]] || { echo "--team には班が要る（dev / design / research / test / docs）" >&2; exit 1; }; TEAM="$2"; shift ;;
     *) echo "知らないオプション: $1" >&2; exit 1 ;;
   esac
   shift

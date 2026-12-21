@@ -44,11 +44,11 @@ def _valid(value: object) -> int | None:
 
 
 def read(root: Path, project: str, team: str = "dev") -> int | None:
-    """その班の決めた数(決めていなければ None)。開発班だけ、新しいキーが無ければ古いキーを読む。"""
+    """その班の決めた数(決めていなければ None)。開発班だけ、新しいキーが無いか数でなければ古いキーを読む(parallel.sh と同じ)。"""
     doc = _load(settings_path(root, project))
-    name = field_of(team)
-    if name in doc or team != "dev":
-        return _valid(doc.get(name))
+    value = _valid(doc.get(field_of(team)))
+    if value is not None or team != "dev":
+        return value
     return _valid(doc.get(FIELD))
 
 
