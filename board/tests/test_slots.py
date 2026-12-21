@@ -13,7 +13,7 @@ import slots
 def test_count_is_written_to_the_projects_settings_file_and_read_back(board_root: Path):
     slots.write(board_root, "demo", 3)
 
-    assert json.loads((board_root / "settings" / "demo.json").read_text())["max_children"] == 3
+    assert json.loads((board_root / "settings" / "demo.json").read_text())["max_children_dev"] == 3
     assert slots.read(board_root, "demo") == 3
     assert slots.read(board_root, "other") is None
 
@@ -24,7 +24,7 @@ def test_writing_keeps_other_settings(board_root: Path):
 
     slots.write(board_root, "demo", 4)
 
-    assert json.loads((board_root / "settings" / "demo.json").read_text()) == {"note": "x", "max_children": 4}
+    assert json.loads((board_root / "settings" / "demo.json").read_text()) == {"note": "x", "max_children_dev": 4}
 
 
 @pytest.mark.parametrize("value", [-1, 7, True, "3", 2.5, None])

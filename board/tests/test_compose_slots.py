@@ -21,15 +21,18 @@ def test_hub_line_shows_running_children_and_the_count():
     slots = _hub(slots={"demo": 3})["slots"]
 
     assert slots == {"max": 3, "effective": 3, "running": 2, "limit": 6, "label": "子 2 / 3",
-                     "busy_topics": ["5", "6"], "last_told": None, "changed_at": None}
+                     "busy_topics": ["5", "6"], "last_told": None, "changed_at": None,
+                     "teams": {"dev": {"max": 3, "effective": 3, "running": 2, "free": 1},
+                               **{t: {"max": None, "effective": 2, "running": 0, "free": 2}
+                                  for t in ("design", "research", "test", "docs")}}}
 
 
 def test_without_a_board_setting_the_count_that_works_is_shown_as_a_number():
-    # 決めた数 → ラッパーの値(--max) → 設定の slots_default → 3
+    # 決めた数 → ラッパーの値(--max) → 設定の slots_default → 5
     assert _hub(slots_default={"demo": 4})["slots"]["label"] == "子 2 / 4"
     assert _hub(conf={"slots_default": 5})["slots"]["label"] == "子 2 / 5"
     unset = _hub()["slots"]
-    assert (unset["max"], unset["effective"], unset["label"]) == (None, 3, "子 2 / 3")
+    assert (unset["max"], unset["effective"], unset["label"]) == (None, 5, "子 2 / 5")
     assert _hub(slots={"demo": 1}, slots_default={"demo": 4})["slots"]["label"] == "子 2 / 1"
 
 
@@ -59,7 +62,7 @@ def test_free_slot_with_an_open_issue_and_an_idle_hub_is_told_to_the_hub_once():
     [action] = _free()
 
     assert (action["topic"], action["to"], action["target"]["name"]) == ("_hub", "hub", "demo_hub")
-    assert action["text"] == ("board: demo の子の空きが 2 ある(子 1 / 3)。次の issue を選んで子を始めて"
+    assert action["text"] == ("board: demo の開発班の子の空きが 2 ある(子 1 / 3)。次の issue を選んで子を始めて"
                               "(選んだ理由は flow report で 1 行)")
     told = {("demo", "_hub"): [{"ts": "2026-09-01T00:00:00", "kind": "sent", "redeliver": action["key"], "to": "hub"}]}
     assert _free(extra_records=told) == []

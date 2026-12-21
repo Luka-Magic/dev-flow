@@ -9,7 +9,7 @@ POST /api/send       … {"project", "topic", "text"} その題材のセッシ�
 POST /api/approve    … {"project", "topic", "draft_id", "merge"?, "route"?(issue 案の進め方)} PR 案・issue 案の承認を記録に書く(hub へ届く)
 POST /api/revise     … {"project", "topic", "draft_id", "text"} 案の「直して」を記録に書く(その行のセッションへ届く)
 POST /api/answer     … {"project", "topic", "ask_id", "choice"?, "text"?} 確認・詰まったへの答えを記録に書く
-POST /api/slots      … {"project", "max"} 同時に動かす子の数を設定と記録に書く(hub へ届く)
+POST /api/slots      … {"project", "max", "team"(省くと dev)} その班の同時に動かす子の数を設定と記録に書く(hub へ届く)
 POST /api/start      … {"project", "kind": "hub"} hub を始める(子を始めるのは hub だけ)
 GET  /grill/<path>   … grill-visual(BOARD_GRILL_URL)への中継。質問票の HTML・画像など
 POST /submit、GET/POST /api/chat … 質問票の JS が叩く入口。そのまま grill-visual へ中継する
@@ -49,6 +49,7 @@ import permit_api
 import records
 import routes
 import slots
+import teams
 import start
 import ui_inject
 from board_app import DEFAULT_GRILL_URL, App, app_inputs
@@ -362,8 +363,9 @@ class Handler(BaseHTTPRequestHandler):
                               data.get("slots_default", {}).get(project))
         if view is None:
             raise HttpError(409, "並列運用の設定(ラッパー)が無いプロジェクト")
+        team = teams.check_team(doc["team"]) if "team" in doc else teams.FALLBACK
         count = slots.check(doc.get("max"), view["limit"])
-        self._written(actions.set_slots(self.app.root, project, count, hub.HUB_KEY))
+        self._written(actions.set_slots(self.app.root, project, count, hub.HUB_KEY, team))
 
     def _post_about(self) -> None:
         """プロジェクトの概要(説明とリンク)を設定ファイルに書く。セッションには何も送らない。"""

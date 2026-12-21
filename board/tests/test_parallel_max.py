@@ -23,14 +23,14 @@ def _max(tmp_path: Path, env_max: str | None, setting: str | None) -> str:
 
 
 def test_board_setting_wins_over_the_wrapper_default(tmp_path: Path):
-    assert _max(tmp_path, "3", '{"max_children": 5}') == "5（board の設定）"
+    assert _max(tmp_path, "3", '{"max_children_dev": 5}') == "5（board の設定）"
 
 
 def test_without_a_setting_the_wrapper_default_is_used(tmp_path: Path):
     assert _max(tmp_path, "3", None) == "3（PARALLEL_MAX）"
-    assert _max(tmp_path, None, '{"note": 1}') == "3（PARALLEL_MAX）"
+    assert _max(tmp_path, None, '{"note": 1}') == "5（既定）"
     assert _max(tmp_path, "2", "{broken") == "2（PARALLEL_MAX）"
 
 
-def test_wrapper_default_without_parallel_max_is_three(tmp_path: Path):
-    assert _max(tmp_path, None, None) == "3（PARALLEL_MAX）"
+def test_wrapper_default_without_parallel_max_is_five(tmp_path: Path):
+    assert _max(tmp_path, None, None) == "5（既定）"

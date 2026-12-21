@@ -27,6 +27,7 @@ import redeliver
 import rows
 import sessions
 import stages
+import teams
 import usage
 from rows import Topic
 
@@ -162,6 +163,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "started": rows.started_at(t),
         "latest": latest,
         "said": None if latest else detail.first_line(utter),  # 報告が無い行は、最新の発言の 1 行目を淡く出す
+        "team": None if t.key == hub.HUB_KEY else teams.team_of(t.records, t.gh_issue),  # 班(PM の行は null)
         "persona": persona.persona_of(t.records),  # 子の性格 {tone, note}(flow persona)
         "line": persona.line_of(t.records),  # 性格に寄せたひとこと {text, stage}(flow say)
         "feeling": feeling.feeling_of(t.records),  # いまの調子 {state, mood, note, ts}(flow status)
@@ -318,6 +320,31 @@ def _resolve_outbox(tab: dict, live: list[dict], now: float) -> dict:
     return {**tab, "rows": rows_, "hub": hub_view}
 
 
+def _told_team(key: str) -> str:
+    """空きの知らせのキーの班。dev は slots:<数>:…、ほかの班は slots:<班>:<数>:…。"""
+    head = key.split(":")[1] if key.count(":") >= 1 else ""
+    return head if head in teams.TEAMS else "dev"
+
+
+def _notice_state(team: str, rows_: list[dict], hub_lines: list[dict]) -> dict:
+    """その班の空きの知らせの状態: 動いている子の題材、最後に知らせた状態、数を変えた最後の時刻。"""
+    told = [str(x["redeliver"]) for x in hub_lines
+            if x.get("kind") == "sent" and str(x.get("redeliver", "")).startswith("slots:")
+            and _told_team(str(x["redeliver"])) == team]
+    changed = [confirms.record_epoch(x) for x in hub_lines
+               if x.get("kind") == "slots" and (x.get("team") if x.get("team") in teams.TEAMS else "dev") == team]
+    return {"busy_topics": sorted(r["topic"] for r in rows_ if r["session"] and r["team"] == team),
+            "last_told": told[-1] if told else None,
+            "changed_at": next((e for e in reversed(changed) if e is not None), None)}
+
+
+def _slot_counts(value: object) -> dict[str, int]:
+    """board で決めた数: 班 → 数。数だけ(古い形)なら開発班の数。"""
+    if isinstance(value, dict):
+        return value
+    return {"dev": value} if isinstance(value, int) and not isinstance(value, bool) else {}
+
+
 def compose(data: dict) -> dict:
     topics = _gather(data)
     now = data["now"]
@@ -361,17 +388,15 @@ def compose(data: dict) -> dict:
                                   ) if conf is not None else None
         if tab["hub"] is not None:  # hub の行の案(hub が出した issue 案など)も、同じ枠で承認できる
             tab["hub"] = {**tab["hub"], "row": {**tab["hub"]["row"], "approve": approve_state(conf, alive_names)}}
-            running = sum(1 for r in tab["rows"] if r["session"])
-            view = hub.slots_view(conf, data.get("slots", {}).get(tab["project"]), running,
-                                  data.get("slots_default", {}).get(tab["project"]))
+            counts = _slot_counts(data.get("slots", {}).get(tab["project"]))
+            by_team = {t: sum(1 for r in tab["rows"] if r["session"] and r["team"] == t) for t in teams.TEAMS}
+            wrapper_default = data.get("slots_default", {}).get(tab["project"])
+            view = hub.slots_view(conf, counts.get("dev"), by_team["dev"], wrapper_default)
             if view is not None:  # 見張りの「空きの知らせ」に使う: 動いている子の題材と、知らせ済みの空きの状態
                 hub_lines = data.get("records", {}).get((tab["project"], hub.HUB_KEY), [])
-                told = [str(x["redeliver"]) for x in hub_lines
-                        if x.get("kind") == "sent" and str(x.get("redeliver", "")).startswith("slots:")]
-                changed = [confirms.record_epoch(x) for x in hub_lines if x.get("kind") == "slots"]
-                view = {**view, "busy_topics": sorted(r["topic"] for r in tab["rows"] if r["session"]),
-                        "last_told": told[-1] if told else None,  # 最後に知らせた空きの状態
-                        "changed_at": next((e for e in reversed(changed) if e is not None), None)}
+                state = {t: _notice_state(t, tab["rows"], hub_lines) for t in teams.TEAMS}
+                view = {**view, **state["dev"], "teams": hub.teams_view(conf, counts, by_team, wrapper_default)}
+                tab["hub"] = {**tab["hub"], "slot_state": state}  # 班ごとの busy_topics / last_told / changed_at
             tab["hub"] = {**tab["hub"], "slots": view}
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])

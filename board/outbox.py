@@ -18,6 +18,7 @@ from __future__ import annotations
 import chats
 import confirms
 import routes
+import teams
 from deliver import clean_text
 from rows import DRAFT_KINDS
 
@@ -66,8 +67,8 @@ def instruction_message(text: str, key: str | None = None) -> str:
             f"(返事はいつもどおり書いたうえで、要点を flow report \"<1 行>\" で記録してください。board の報告の履歴に出ます)")
 
 
-def slots_message(project: str, count: int) -> str:
-    return (f"board: {project} の同時に動かす子の数が {count} になった。空きがあれば、次の issue を選んで"
+def slots_message(project: str, count: int, team: str = "dev") -> str:
+    return (f"board: {project} の{teams.NAMES[team]}の同時に動かす子の数が {count} になった。空きがあれば、次の issue を選んで"
             f"子を始めて(選んだ理由は flow report で 1 行)。減った分は、いまの子が終わるのを待つ")
 
 
@@ -76,15 +77,19 @@ def _item(key: str, kind: str, to: str, text: str, at: float | None, auto: bool 
     return {"key": key, "kind": kind, "to": to, "text": clean_text(text), "at": at, "auto": auto, **extra}
 
 
+def _slots_team(x: dict) -> str:
+    return x["team"] if x.get("team") in teams.TEAMS else "dev"
+
+
 def _user_items(lines: list[dict], found: dict[str, dict], project: str, topic: str) -> list[dict]:
     drafts = {x["draft_id"]: x for x in lines if x.get("kind") in DRAFT_KINDS and isinstance(x.get("draft_id"), str)}
-    slot_lines = [x for x in lines if x.get("kind") == "slots" and x.get("deliver_id")]
+    last_slots = {_slots_team(x): x for x in lines if x.get("kind") == "slots" and x.get("deliver_id")}  # 班ごとの最後の 1 件
     out = []
     for x in lines:
         if not isinstance(x.get("deliver_id"), str) or not x["deliver_id"]:
             continue
         try:  # 壊れた 1 行(型の違う値・空の文)で、表と配達の全体を止めない
-            item = _user_item(x, drafts, x is (slot_lines or [None])[-1], found, project, topic)
+            item = _user_item(x, drafts, x is last_slots.get(_slots_team(x)), found, project, topic)
         except (ValueError, TypeError):
             continue
         if item is not None:
@@ -121,7 +126,7 @@ def _user_item(x: dict, drafts: dict, last_slots: bool, found: dict[str, dict], 
                 f"{x.get('text', '')}。直したら {cmd} で出し直して")
         return _item(key, "revise", "session", text, at, tmux_first=True)
     if kind == "slots" and last_slots and isinstance(x.get("max"), int) and not isinstance(x["max"], bool):
-        return _item(key, "slots", "hub", slots_message(project, x["max"]), at)
+        return _item(key, "slots", "hub", slots_message(project, x["max"], _slots_team(x)), at)
     return None
 
 

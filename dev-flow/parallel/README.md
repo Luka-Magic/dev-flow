@@ -10,7 +10,7 @@
 - **子セッション**: issue ごとの worktree で動くセッション。1 つの issue を計画から PR 案まで進める。
 - **worktree**: `<repo>/.claude/worktrees/<番号>-<slug>` に作る作業ツリー。`.gitignore` と `.dockerignore` で除外してある。置き場所は `PARALLEL_WORKTREE_DIR` で変えられる。
 - **PR 案**: 子が hub に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・UI の深さ。UI の深さが `ui:detail` か `ui:full` なら、ui-check の質問票の URL も含める。
-- **枠**: 同時に動かせる子の数。ユーザーが board の hub の枠で決めた数(`~/.agent/devflow/settings/<プロジェクト名>.json` の `max_children`。プロジェクト名は `PARALLEL_PROJECT`、無ければ repo のフォルダ名)があればそれ、無ければ `PARALLEL_MAX`(既定 3)。`parallel.sh --max` で今の数と出所を確かめられる。
+- **枠**: 同時に動かせる子の数。ユーザーが board の hub の枠で決めた数(`~/.agent/devflow/settings/<プロジェクト名>.json` の `max_children_dev`。プロジェクト名は `PARALLEL_PROJECT`、無ければ repo のフォルダ名。古い `max_children` も開発班の数として読む)があればそれ、無ければ `PARALLEL_MAX`(既定 5)。班ごとの枠は `max_children_<班>`(決めていない班は 2)。`parallel.sh --max [--team <班>]` で今の数と出所を確かめられる。
 - **停滞★**: 入力待ちが一定時間(既定 10 分)続いた窓に付く印。
 
 ## 役割の分担

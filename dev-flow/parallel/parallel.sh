@@ -5,7 +5,7 @@
 #   parallel.sh 5-empty-trip@fix                    # 不具合は @fix（ブランチ fix/#5-...）
 #   parallel.sh --dry-run 11-create-trip            # 何をするか出すだけ
 #   parallel.sh --status                            # 動いている子・状態・停滞・空き枠・Todo の候補を出す
-#   parallel.sh --max                               # 同時に動かす子の数と、その出所を出す
+#   parallel.sh --max [--team <班>]                 # 同時に動かす子の数と、その出所を出す（班は dev / design / research / test / docs。既定 dev。--team は --max の前でもよい）
 #   parallel.sh --force 5-empty-trip@fix            # 上限を超えて起動する（普段は使わない）
 #
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
@@ -19,8 +19,9 @@
 #   PARALLEL_TEST_CMD   テストの実行方法（既定: scripts/test.sh があればそれ）
 #   PARALLEL_EXTRA      プロンプト末尾に足す行（プロジェクト固有の注意）
 #   PARALLEL_AGENT      子の agent 定義名（既定 issue-worker。ROOT/.claude/agents/ に無ければ長いプロンプトで代用）
-#   PARALLEL_MAX        同時に動かす子の上限（既定 3）。超えるときは起動しない
-#                       board で決めた数（${BOARD_ROOT:-~/.agent/devflow}/settings/<プロジェクト名>.json の max_children）があれば、そちらが優先
+#   PARALLEL_MAX        同時に動かす開発班の子の上限（既定 5）。超えるときは起動しない。ほかの班には効かない
+#                       board で決めた数（${BOARD_ROOT:-~/.agent/devflow}/settings/<プロジェクト名>.json の max_children_<班>。
+#                       開発班は max_children_dev が無いときだけ古い max_children）があれば、そちらが優先。ほかの班の既定は 2
 #   PARALLEL_BOARD      GitHub Projects の "owner/番号"（--status で Todo の候補を出すのに使う）
 #   PARALLEL_WORKTREE_DIR 作業ツリーの置き場所（既定 ROOT/.claude/worktrees。ROOT/scripts/worktree.sh があり未設定なら従来どおり隣）
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
@@ -57,12 +58,16 @@ EXTRA="${PARALLEL_EXTRA:-}"
 AGENT="${PARALLEL_AGENT:-issue-worker}"
 WORKTREE_DIR="${PARALLEL_WORKTREE_DIR:-$ROOT/.claude/worktrees}"   # 作業ツリーの置き場所。.gitignore と .dockerignore で除外する
 export PARALLEL_WORKTREE_DIR="$WORKTREE_DIR"
-MAX="${PARALLEL_MAX:-3}"; MAX_FROM="PARALLEL_MAX"
+MAX="${PARALLEL_MAX:-5}"; MAX_FROM="PARALLEL_MAX"; [[ -z "${PARALLEL_MAX:-}" ]] && MAX_FROM="既定"
 SLOTS_FILE="${BOARD_ROOT:-$HOME/.agent/devflow}/settings/$PROJECT.json"
-if [[ -f "$SLOTS_FILE" ]]; then
-  board_max="$(grep -oE '"max_children"[[:space:]]*:[[:space:]]*[0-9]+' "$SLOTS_FILE" | grep -oE '[0-9]+$' | head -1 || true)"
-  [[ -n "$board_max" ]] && { MAX="$((10#$board_max))"; MAX_FROM="board の設定"; }
-fi
+# board の設定から班の数を読む（無ければ空）。キーは閉じの引用符まで合わせる（"max_children" は "max_children_dev" に当たらない）
+board_count() {
+  [[ -f "$SLOTS_FILE" ]] || return 0
+  grep -oE "\"$1\"[[:space:]]*:[[:space:]]*[0-9]+" "$SLOTS_FILE" | grep -oE '[0-9]+$' | head -1 || true
+}
+board_max="$(board_count max_children_dev)"
+[[ -z "$board_max" ]] && board_max="$(board_count max_children)"   # 古いキーは開発班の数
+[[ -n "$board_max" ]] && { MAX="$((10#$board_max))"; MAX_FROM="board の設定"; }
 BOARD="${PARALLEL_BOARD:-}"
 export PARALLEL_STALL="${PARALLEL_STALL:-10}"
 LEAN="${PARALLEL_LEAN:-1}"
@@ -94,17 +99,28 @@ if [[ -n "$PERSONA" ]]; then
     echo "PARALLEL_PERSONA の性格の説明は ${PERSONA_MAX_NOTE} 字まで（${_len} 字ある）" >&2; exit 1
   fi
 fi
-DRY=false; FORCE=false
+DRY=false; FORCE=false; SHOW_MAX=false; TEAM=dev
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --dry-run) DRY=true ;;
     --force) FORCE=true ;;
     --status) STATUS=true ;;
-    --max) echo "${MAX}（${MAX_FROM}）"; exit 0 ;;
+    --max) SHOW_MAX=true ;;
+    --team) TEAM="${2:-}"; shift ;;
     *) echo "知らないオプション: $1" >&2; exit 1 ;;
   esac
   shift
 done
+case "$TEAM" in
+  dev|design|research|test|docs) ;;
+  *) echo "知らない班: '$TEAM'（使えるもの: dev / design / research / test / docs）" >&2; exit 1 ;;
+esac
+if $SHOW_MAX; then   # 班の枠と出所。開発班は上の MAX、ほかの班は board の数 → 既定 2（PARALLEL_MAX は効かない）
+  if [[ "$TEAM" == dev ]]; then echo "${MAX}（${MAX_FROM}）"; exit 0; fi
+  team_max="$(board_count "max_children_$TEAM")"
+  if [[ -n "$team_max" ]]; then echo "$((10#$team_max))（board の設定）"; else echo "2（既定）"; fi
+  exit 0
+fi
 
 # 子の窓（「番号:名前」）。watch と、作業ツリー（../<repo>-* か $PARALLEL_WORKTREE_DIR/*）にいない窓は数えない
 running() { child_windows "$SESSION" "$ROOT"; }
