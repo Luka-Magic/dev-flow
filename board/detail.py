@@ -239,13 +239,14 @@ def focus(t: Topic, grill_base: str, found: list[dict] | None = None) -> dict | 
 
 TALK_MAX = 8      # 枠に並べる数(発言と、画面から送った指示)
 SAID_CHARS = 140
+SPEECH_AFTER = 600  # 短い返事を記録してから、その返事の本文が出るまでの猶予(秒)
 
 
 def talk(lines: list[dict], said: list[dict]) -> list[dict]:
     """セッションの発言(who=session)と、画面から送った指示(who=you)を時刻の順に。新しいほうから TALK_MAX 件。
     項目の id は、指示なら deliver_id、発言なら会話記録の message.id(あれば)。
-    flow speech の短い返事は、返事の相手(reply_to の指示、無ければその前の指示)から次の指示までの、最後の発言に
-    speech・reply_to として載せる。載せる発言が無ければ(会話記録が読めない)、短い返事だけの項目にする。"""
+    flow speech の短い返事は、返事の相手(reply_to の指示、無ければその前の指示)から次の指示までのうち、
+    記録の直後の発言(無ければ記録より前の最後の発言)に speech・reply_to として載せる。載せる発言が無ければ(会話記録が読めない)、短い返事だけの項目にする。"""
     mine = [{"who": "you", "at": record_epoch(x), "text": str(x.get("text", "")),
              **({"id": x["deliver_id"]} if isinstance(x.get("deliver_id"), str) else {})}
             for x in lines if x.get("kind") == "instruct"]
@@ -268,13 +269,22 @@ def _with_speech(items: list[dict], speeches: list[dict]) -> list[dict]:
         if start is None:
             start = max((i for i in yous if out[i]["at"] <= at), default=-1)
         end = next((i for i in yous if i > start), len(out))
-        mine = [i for i in range(start + 1, end) if out[i]["who"] == "session" and "speech" not in out[i]]
-        if mine:
-            out[mine[-1]] = {**out[mine[-1]], **extra}
+        target = _speech_target(out, range(start + 1, end), at)
+        if target is not None:
+            out[target] = {**out[target], **extra}
         else:
             alone = {"who": "session", "at": at, "text": text, **extra}
             out = sorted([*out, alone], key=lambda x: x["at"])
     return out
+
+
+def _speech_target(out: list[dict], span: range, at: float) -> int | None:
+    """短い返事を載せる発言。記録した直後(SPEECH_AFTER 秒以内)の最初の発言、無ければ記録より前の最後の発言。
+    次の指示が無いとき、あとの別の返事にまで古い短い返事が付き続けないよう、記録の時刻で絞る。"""
+    mine = [i for i in span if out[i]["who"] == "session" and "speech" not in out[i]]
+    after = [i for i in mine if at <= out[i]["at"] <= at + SPEECH_AFTER]
+    before = [i for i in mine if out[i]["at"] < at]
+    return after[0] if after else (before[-1] if before else None)
 
 
 def first_line(said: list[dict]) -> str | None:
