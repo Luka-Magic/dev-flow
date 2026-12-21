@@ -174,6 +174,7 @@ $( [[ -n "$HUB" ]] && echo "hub セッション: 「$HUB」（SendMessage で直
 進み具合は flow コマンドで記録する（hub へは送らない。board の画面に出る）。この決まりは agent 定義の「報告」より優先する:
   段階が変わったら flow step <段階> / 区切りの報告は flow report "<1 行>"（質問票を出したら --link 質問票=<URL> を添える）
   質問票の回答を受け取ったら flow report "回答を受け取った（topic・ラウンド）"
+  返答のたびに（少なくとも段階の変わり目と詰まったとき）flow status <ok|stuck> [--mood good|unsure|tired] [--note "<一言 60 字まで>"] でいまの調子を記録する（flow stuck の代わりではない）
   hub へ SendMessage で直接送らない。「詰まった」は flow stuck "<理由>"、「PR 案」は flow pr-draft <ファイル> で記録する（board の配達係が hub へ知らせる）
   board: で始まるメッセージは board から届く（ユーザーの指示・答え・承認、詰まったへの返事）
   質問票や説明のページを出したら flow report --link で記録するだけ（答えはページから届く。「質問票に答えて」と頼まない）
@@ -217,6 +218,7 @@ hub セッション「$HUB」が統合ブランチ・マージ・ボード・本
   段階が変わったとき … flow step 計画|仕様|チケット|テストケース|UI確認|実装前の説明|実装|レビュー|完了
   質問票を出したとき … flow report "計画の質問票を出した" --link 質問票=<URL>
   回答を受け取ったとき・仕様確定・実装 green … flow report "<1 行>"
+  いまの調子 … 返答のたびに（少なくとも段階の変わり目と詰まったとき）flow status <ok|stuck> [--mood good|unsure|tired] [--note "<一言 60 字まで>"]（flow stuck の代わりではない）
   実装前の説明を出したとき … flow report "実装前の説明を出した" --link 実装前の説明=<URL>
 「$HUB」へ SendMessage で直接送ることはしません。次の 3 つは flow で記録すると、board の配達係が hub へ知らせます:
   テストケースを頼む … 仕様を書き終えたら flow test-request <spec のパス>（hub が凍結したら SendMessage で知らせてくる）

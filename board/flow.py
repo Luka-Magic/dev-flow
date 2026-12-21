@@ -15,6 +15,8 @@
   flow say "<ひとこと>" [--scene <場面>]
                                性格に寄せたひとこと(60 字まで)。書いたときの段階を添える。
                                場面は absent / stuck / full / grill / waiting / work(字幕の場面。場面が変わったときに書く)
+  flow status <ok|stuck> [--mood good|unsure|tired] [--note "<一言>"]
+                               いまの調子(返答のたびに。flow stuck の代わりではない。一言は 60 字まで)
   flow speech "<短い返事>" [--reply-to <id>]  会話(board から届いた指示)への短い返事。原文とは別に、口調に沿って 1〜2 文・60 字
 
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
@@ -36,6 +38,7 @@ from pathlib import Path
 
 import bug_cli
 import confirms
+import feeling
 import persona
 import records
 import rows
@@ -213,6 +216,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("text")
     sp.add_argument("--reply-to", dest="reply_to", help="どの発言への返事か(board の指示の ID。i-…)")
     common(sp)
+    sp = sub.add_parser("status", help="いまの調子(状態・気分・一言)")
+    sp.add_argument("state", nargs="?", help=f"状態({' / '.join(feeling.STATES)})")
+    sp.add_argument("--mood", help="気分")
+    sp.add_argument("--note", help="一言")
+    common(sp)
     sp = sub.add_parser("answers", help="自分の確認への答えを読む")
     sp.add_argument("--project", help="プロジェクト名(既定: 作業フォルダから)")
     for name in ("pr-draft", "issue-draft"):
@@ -249,6 +257,9 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
         return build_ask(args, cwd, env)
     if args.cmd == "persona":
         return {"kind": "persona", "tone": persona.check_tone(args.tone), "note": persona.check_note(args.note)}
+    if args.cmd == "status":
+        return {"kind": "status", "state": feeling.check_state(args.state), "mood": feeling.check_mood(args.mood),
+                "note": feeling.check_note(args.note)}
     if args.cmd == "withdraw":  # 題は main で添える(記録を読むため)
         entry = {"kind": "withdraw", "draft_id": one_line(args.draft_id)}
         return {**entry, "reason": one_line(args.reason)} if args.reason else entry
