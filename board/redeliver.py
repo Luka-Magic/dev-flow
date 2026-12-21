@@ -14,6 +14,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
+import teams
 from deliver import BUSY_ERROR_TEXT
 
 WAIT = 120.0          # 回答のあと、これだけ動かなければ届いていないとみなす(秒)
@@ -65,37 +66,42 @@ def _for_answer(row: dict, a: dict, hub: dict | None, now: float, wait: float) -
                                       f"子が動かない。子を確かめて回答を渡して(回答: {a['path']})")
 
 
-def _slot_action(tab: dict, now: float, wait: float) -> dict | None:
-    """空きの知らせ: 動いている子が数より少なく、着手できる issue(開いていて子がいない)があり、
-    hub が手を止めて待つ時間たったら、hub へ 1 回。同じ空きの状態(数と、動いている子の題材)が続くあいだは 1 回だけ
-    (状態が変わってまた同じ空きに戻れば、もう一度知らせる。着手できる issue が増えただけでは知らせ直さない)。"""
+def _slot_actions(tab: dict, now: float, wait: float) -> list[dict]:
+    """空きの知らせ(班ごとに多くて 1 通): その班の決めた数があり、動いている子が数より少なく、その班の着手できる
+    issue(開いていて子がいない)があり、hub が手を止めて待つ時間たったら、hub へ 1 回。同じ空きの状態(数と、
+    その班の動いている子の題材)が続くあいだは 1 回だけ(状態が変わってまた同じ空きに戻れば、もう一度知らせる。
+    着手できる issue が増えただけでは知らせ直さない)。"""
     h = tab.get("hub") or {}
     s = h.get("slots")
     session = (h.get("row") or {}).get("session")
-    if not s or not s.get("max") or not session or session.get("state") == "working":
-        return None
-    free = s["max"] - s["running"]
-    ready = [r for r in tab.get("rows", []) if r.get("issue") is not None and r.get("status") != "done"
-             and not r.get("session")]
-    since = session.get("since")
-    key = f"slots:{s['max']}:{','.join(s.get('busy_topics', []))}"
-    if free <= 0 or not ready or since is None or now - since < wait or key == s.get("last_told"):
-        return None
-    if s.get("changed_at") is not None and since <= s["changed_at"]:
-        return None  # 数を変えたときの知らせのあと、hub がまだ動いていない(同じことを 2 度言わない)
-    return {"kind": "vacancy", "project": tab["project"], "topic": "_hub", "key": key, "to": "hub",
-            "target": {"name": session.get("name"), "tmux": session.get("tmux")},
-            "text": f"board: {tab['project']} の子の空きが {free} ある(子 {s['running']} / {s['max']})。"
-                    f"次の issue を選んで子を始めて(選んだ理由は flow report で 1 行)"}
+    if not s or not session or session.get("state") == "working" or session.get("since") is None:
+        return []
+    since = session["since"]
+    out = []
+    for team, view in (s.get("teams") or {}).items():
+        state = (h.get("slot_state") or {}).get(team) or {}
+        count = view.get("max")
+        ready = [r for r in tab.get("rows", []) if r.get("issue") is not None and r.get("status") != "done"
+                 and not r.get("session") and r.get("team") == team]
+        key = (f"slots:{count}:{','.join(state.get('busy_topics', []))}" if team == "dev"
+               else f"slots:{team}:{count}:{','.join(state.get('busy_topics', []))}")
+        if not count or view["free"] <= 0 or not ready or now - since < wait or key == state.get("last_told"):
+            continue
+        if state.get("changed_at") is not None and since <= state["changed_at"]:
+            continue  # 数を変えたときの知らせのあと、hub がまだ動いていない(同じことを 2 度言わない)
+        out.append({"kind": "vacancy", "project": tab["project"], "topic": "_hub", "key": key, "to": "hub",
+                    "target": {"name": session.get("name"), "tmux": session.get("tmux")},
+                    "text": f"board: {tab['project']} の{teams.NAMES[team]}の子の空きが {view['free']} ある"
+                            f"(子 {view['running']} / {count})。次の issue を選んで子を始めて(選んだ理由は flow report で 1 行)"})
+    return out
 
 
 def plan(board: dict, now: float, wait: float = WAIT) -> list[dict]:
-    """今送るもの(1 回の見張りで、1 つの回答につき多くて 1 通。空きの知らせはプロジェクトごとに多くて 1 通)。"""
+    """今送るもの(1 回の見張りで、1 つの回答につき多くて 1 通。空きの知らせは班ごとに多くて 1 通)。"""
     out = []
     for tab in board.get("tabs", []):
-        slot = _slot_action(tab, now, wait) if tab.get("project") else None
-        if slot:
-            out.append(slot)
+        if tab.get("project"):
+            out.extend(_slot_actions(tab, now, wait))
         hub = _hub_target(tab.get("hub"))
         for row in tab.get("rows", []):
             if row.get("status") == "done" or not row.get("project"):

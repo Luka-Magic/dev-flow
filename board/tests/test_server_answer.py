@@ -131,7 +131,7 @@ def test_setting_the_child_count_writes_records_and_tells_the_hub(base, app, boa
     assert status == 200 and json.loads(body) == {"ok": True, "max": 4}
     assert slots.read(board_root, "demo") == 4
     assert [x["kind"] for x in records.read(board_root, "demo", "_hub")][:1] == ["slots"]
-    assert app.courier.sent == [("demo_hub", "board: demo の同時に動かす子の数が 4 になった。空きがあれば、次の issue を選んで"
+    assert app.courier.sent == [("demo_hub", "board: demo の開発班の同時に動かす子の数が 4 になった。空きがあれば、次の issue を選んで"
                                              "子を始めて(選んだ理由は flow report で 1 行)。減った分は、いまの子が終わるのを待つ")]
 
 

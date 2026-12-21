@@ -1,6 +1,7 @@
 """同時に動かす子の数(プロジェクトごと)。board が書き、dev-flow の parallel.sh が読む。
 
-置き場所: <BOARD_ROOT>/settings/<プロジェクト>.json の "max_children"(整数)。
+置き場所: <BOARD_ROOT>/settings/<プロジェクト>.json の "max_children_<班>"(整数。班は teams.TEAMS)。
+開発班だけ、"max_children_dev" が無いときに古い "max_children" を読む(ほかの班には使わない)。
 ファイルに数があれば、parallel.sh は PARALLEL_MAX より優先する(無ければ今までどおり)。
 """
 from __future__ import annotations
@@ -14,10 +15,11 @@ from pathlib import Path
 from typing import Callable
 
 import records
+import teams
 
 LIMIT = 6  # 画面で選べる上限の既定(設定の slots_limit で変えられる)
-DEFAULT = 3  # 数が決まっておらず、ラッパーからも読めないときに効く数(parallel.sh の PARALLEL_MAX の既定と同じ)
-FIELD = "max_children"
+DEFAULT = teams.DEFAULTS["dev"]  # 開発班の数が決まっておらず、ラッパーからも読めないときに効く数(parallel.sh の既定と同じ)
+FIELD = "max_children"  # 古いキー(開発班の数として読む)
 WRAPPER_TIMEOUT = 5.0
 
 
@@ -33,9 +35,21 @@ def _load(path: Path) -> dict:
     return doc if isinstance(doc, dict) else {}
 
 
-def read(root: Path, project: str) -> int | None:
-    value = _load(settings_path(root, project)).get(FIELD)
+def field_of(team: str) -> str:
+    return f"{FIELD}_{teams.check_team(team)}"
+
+
+def _valid(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def read(root: Path, project: str, team: str = "dev") -> int | None:
+    """その班の決めた数(決めていなければ None)。開発班だけ、新しいキーが無いか数でなければ古いキーを読む(parallel.sh と同じ)。"""
+    doc = _load(settings_path(root, project))
+    value = _valid(doc.get(field_of(team)))
+    if value is not None or team != "dev":
+        return value
+    return _valid(doc.get(FIELD))
 
 
 def check(value: object, limit: int = LIMIT) -> int:
@@ -44,9 +58,9 @@ def check(value: object, limit: int = LIMIT) -> int:
     return value
 
 
-def write(root: Path, project: str, value: int) -> None:
-    """ほかの設定は残して数だけ書き換える。"""
-    write_field(root, project, FIELD, value)
+def write(root: Path, project: str, value: int, team: str = "dev") -> None:
+    """ほかの設定は残して、その班の数だけ書き換える。開発班なら古いキーを消す。"""
+    _update(root, project, {field_of(team): value}, (FIELD,) if team == "dev" else ())
 
 
 def read_field(root: Path, project: str, field: str) -> object:
@@ -54,10 +68,15 @@ def read_field(root: Path, project: str, field: str) -> object:
 
 
 def write_field(root: Path, project: str, field: str, value: object) -> None:
-    """設定ファイルの 1 項目だけ書き換える。途中で読まれても壊れないように、別名で書いてから置き換える。"""
+    """設定ファイルの 1 項目だけ書き換える。"""
+    _update(root, project, {field: value}, ())
+
+
+def _update(root: Path, project: str, put: dict, drop: tuple[str, ...]) -> None:
+    """項目を足し(drop は消し)て書く。途中で読まれても壊れないように、別名で書いてから置き換える。"""
     path = settings_path(root, project)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    doc = {**_load(path), field: value}
+    doc = {**{k: v for k, v in _load(path).items() if k not in drop}, **put}
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

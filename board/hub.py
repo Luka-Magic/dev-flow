@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Callable
 
 import sessions
+import teams
 from rows import Topic
 
 HUB_KEY = "_hub"           # hub の記録の題材のキー(<BOARD_ROOT>/records/<project>/_hub.jsonl)
@@ -115,7 +116,7 @@ def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row:
 SLOTS_LIMIT = 6  # slots.LIMIT と同じ(画面で選べる上限の既定)
 
 
-SLOTS_DEFAULT = 3  # slots.DEFAULT と同じ(設定の slots_default で変えられる)
+SLOTS_DEFAULT = teams.DEFAULTS["dev"]  # slots.DEFAULT と同じ(開発班)(設定の slots_default で変えられる)
 
 
 def _count(value: object, low: int, high: int) -> int | None:
@@ -125,7 +126,7 @@ def _count(value: object, low: int, high: int) -> int | None:
 def slots_view(conf: dict, count: int | None, running: int, wrapper_default: int | None = None) -> dict | None:
     """同時に動かす子の数と、動いている子の数。並列運用のラッパーが無ければ None。
     max は board で決めた数(決めていなければ None。見張りの空きの知らせは max があるときだけ)。
-    effective は実際に効く数: 決めた数 → ラッパーの値(--max) → 設定の slots_default → 3。画面には必ず数で出す。"""
+    effective は実際に効く数: 決めた数 → ラッパーの値(--max) → 設定の slots_default → 5。画面には必ず数で出す。"""
     if not conf.get("wrapper"):
         return None
     limit = _count(conf.get("slots_limit"), 1, 20) or SLOTS_LIMIT
@@ -133,3 +134,17 @@ def slots_view(conf: dict, count: int | None, running: int, wrapper_default: int
                       if v is not None), SLOTS_DEFAULT)
     return {"max": count, "effective": effective, "running": running, "limit": max(limit, effective),
             "label": f"子 {running} / {effective}"}
+
+
+def teams_view(conf: dict, counts: dict[str, int], running: dict[str, int], wrapper_default: int | None = None) -> dict:
+    """班ごとの枠: {班: {max, effective, running, free}}。
+    effective は、開発班が slots_view と同じ(決めた数 → ラッパーの値 → slots_default → 5)、ほかの班は 決めた数 → 2。
+    free は 0 未満にしない。"""
+    out = {}
+    for team in teams.TEAMS:
+        count = counts.get(team)
+        effective = (slots_view(conf, count, 0, wrapper_default) or {"effective": SLOTS_DEFAULT})["effective"] \
+            if team == "dev" else (count if count is not None else teams.DEFAULTS[team])
+        n = running.get(team, 0)
+        out[team] = {"max": count, "effective": effective, "running": n, "free": max(0, effective - n)}
+    return out

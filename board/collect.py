@@ -32,6 +32,7 @@ import hub_memory
 import records
 import sessions
 import slots
+import teams
 import transcripts
 
 GH_TTL = 60.0
@@ -356,7 +357,9 @@ class Collector:
     def inputs(self) -> dict:
         projects, conf = self.projects()
         live = self.sessions()
-        counts = {name: n for name in projects if (n := slots.read(self.root, name)) is not None}
+        # 班ごとの決めた数: {プロジェクト: {班: 数}}(決めた班だけ)
+        counts = {name: {t: n for t in teams.TEAMS if (n := slots.read(self.root, name, t)) is not None}
+                  for name in projects}
         return {
             "now": time.time(),
             "projects": projects,
@@ -382,7 +385,7 @@ class Collector:
             "hub_panes": self.hub_panes(projects),
             # 数が決まっていないプロジェクトだけ、ラッパーで効く数を読む(覚えておくので毎回は呼ばない)
             "slots_default": {name: n for name, c in projects.items()
-                              if name not in counts and c.get("wrapper")
+                              if "dev" not in counts[name] and c.get("wrapper")
                               and (n := self.slot_defaults.get(str(c["wrapper"]))) is not None},
             "config_error": conf.get("error"),
         }

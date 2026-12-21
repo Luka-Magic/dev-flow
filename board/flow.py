@@ -12,6 +12,7 @@
   flow answers                 自分の確認への答えを読む(届かなかったときの取り直し)
   flow persona <口調> ["<性格の説明>"]
                                子の性格(口調は polite / cheerful / cool / careful / hot / kansai / logical / mellow / senior / sleepy)。起動直後に 1 回
+  flow team <班>               自分の班(dev / design / research / test / docs)。知らない班は終了コード 1 で断る
   flow say "<ひとこと>" [--scene <場面>]
                                性格に寄せたひとこと(60 字まで)。書いたときの段階を添える。
                                場面は absent / stuck / full / grill / waiting / work(字幕の場面。場面が変わったときに書く)
@@ -43,6 +44,7 @@ import persona
 import records
 import rows
 import stages
+import teams
 from records import LEADING_NUMBER_RE, sanitize_key
 from rows import DRAFT_KINDS
 
@@ -204,6 +206,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("tone", help=f"口調({' / '.join(persona.TONES)})")
     sp.add_argument("note", nargs="?", help=f"性格の説明({persona.MAX_NOTE} 字まで)")
     common(sp)
+    sp = sub.add_parser("team", help="自分の班")
+    sp.add_argument("team", help=f"班({' / '.join(teams.TEAMS)})")
+    common(sp)
     sp = sub.add_parser("withdraw", help="案を取り下げる(承認を通さずに済ませた・要らなくなった)")
     sp.add_argument("draft_id")
     sp.add_argument("--reason", help="理由(1 行)")
@@ -260,6 +265,8 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
     if args.cmd == "status":
         return {"kind": "status", "state": feeling.check_state(args.state), "mood": feeling.check_mood(args.mood),
                 "note": feeling.check_note(args.note)}
+    if args.cmd == "team":
+        return {"kind": "team", "team": teams.check_team(args.team)}
     if args.cmd == "withdraw":  # 題は main で添える(記録を読むため)
         entry = {"kind": "withdraw", "draft_id": one_line(args.draft_id)}
         return {**entry, "reason": one_line(args.reason)} if args.reason else entry
@@ -307,7 +314,7 @@ def main(argv: list[str] | None = None, cwd: Path | None = None, env: dict[str, 
         records.append(root, project, topic, entry)
     except (ValueError, OSError) as exc:
         print(f"flow: {exc}", file=sys.stderr)
-        return 2
+        return 1 if args.cmd == "team" and isinstance(exc, ValueError) else 2
     print(f"flow: {project}/{topic} に {entry['kind']} を記録した")
     return 0
 
