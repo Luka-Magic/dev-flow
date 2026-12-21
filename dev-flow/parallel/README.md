@@ -10,7 +10,7 @@
 - **子セッション**: issue ごとの worktree で動くセッション。1 つの issue を計画から PR 案まで進める。
 - **worktree**: `<repo>/.claude/worktrees/<番号>-<slug>` に作る作業ツリー。`.gitignore` と `.dockerignore` で除外してある。置き場所は `PARALLEL_WORKTREE_DIR` で変えられる。
 - **PR 案**: 子が hub に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・UI の深さ。UI の深さが `ui:detail` か `ui:full` なら、ui-check の質問票の URL も含める。
-- **枠**: 同時に動かせる子の数。ユーザーが board の hub の枠で決めた数(`~/.agent/devflow/settings/<repo>.json` の `max_children`)があればそれ、無ければ `PARALLEL_MAX`(既定 3)。`parallel.sh --max` で今の数と出所を確かめられる。
+- **枠**: 同時に動かせる子の数。ユーザーが board の hub の枠で決めた数(`~/.agent/devflow/settings/<プロジェクト名>.json` の `max_children`。プロジェクト名は `PARALLEL_PROJECT`、無ければ repo のフォルダ名)があればそれ、無ければ `PARALLEL_MAX`(既定 3)。`parallel.sh --max` で今の数と出所を確かめられる。
 - **停滞★**: 入力待ちが一定時間(既定 10 分)続いた窓に付く印。
 
 ## 役割の分担
@@ -51,10 +51,13 @@ hub は名前で 1 つに決める。名前はラッパーの `PARALLEL_HUB`(決
 
 ### 2. 子を起動する
 
+`PARALLEL_PROJECT` は board がプロジェクトを呼ぶ名前で、子の数の設定ファイル名・子の `BOARD_PROJECT`・質問票の `project` に使う。tmux のセッション名(`PARALLEL_SESSION`)とは別。使えない名前なら起動せずに止まる。
+
 プロジェクト用のラッパーを `~/bin` に 1 つ置く(例: `~/bin/birdlog-parallel.sh`)。
 
 ```bash
 export PARALLEL_ROOT=~/projects/<repo> PARALLEL_SESSION=<repo> PARALLEL_HUB="<repo>-hub"
+export PARALLEL_PROJECT="<プロジェクト名>"           # board のプロジェクト名(省くと repo のフォルダ名。英数字と - _ だけ、80 字まで)
 export PARALLEL_GRILL_URL="http://<host>:8374/"   # 質問票の URL の根(空なら http://localhost:8787/)
 export PARALLEL_STALL=10                          # 入力待ちが何分続いたら停滞★か
 exec ~/.claude/skills/dev-flow/parallel/parallel.sh "$@"
