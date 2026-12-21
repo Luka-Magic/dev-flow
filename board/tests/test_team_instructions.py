@@ -306,3 +306,46 @@ def test_r4_7_what_to_answer_and_what_to_escalate(tmp_path: Path, team: str):
     out = _lead(tmp_path, team)
     assert "班の中で済むものは自分で返事をします" in out
     assert "ユーザーの判断が要るものは PM へ上げます" in out
+
+
+# ---- R5 リーダーの文面には班ごとの確かめ方が入る ----
+
+def test_r5_1_dev_lead(tmp_path: Path):
+    out = _lead(tmp_path, "dev")
+    assert "test-review" in out and "凍結" in out
+    assert "skip・削除・アサーションの弱体化" in out
+    assert "CI" in out
+    assert "research・test の結果" in out and "issue にするかを決め" in out
+    assert "flow issue-draft" in out
+    assert "freeze-cases.sh" in out
+
+
+def test_r5_2_design_lead(tmp_path: Path):
+    out = _lead(tmp_path, "design")
+    assert "説明のページが、決まったことを言葉で書いている" in out
+    assert "モックへのリンクを持っている" in out
+
+
+def test_r5_3_research_lead(tmp_path: Path):
+    out = _lead(tmp_path, "research")
+    assert "問いに答えているか" in out
+    assert "主張のそれぞれに出典があるか" in out
+
+
+def test_r5_4_test_lead(tmp_path: Path):
+    out = _lead(tmp_path, "test")
+    assert "手順・期待・結果・画面の写し" in out
+    assert "失敗には再現の手順" in out
+    assert "既存のテストを弱めていない" in out
+    assert "テストコードの PR の案" in out
+
+
+def test_r5_5_docs_lead(tmp_path: Path):
+    out = _lead(tmp_path, "docs")
+    assert "目次と要点の案に OK があるか" in out
+    assert "リンクが切れていないか" in out
+
+
+@pytest.mark.parametrize("team", ["design", "research", "test", "docs"])
+def test_r5_6_non_dev_leaders_do_not_freeze(tmp_path: Path, team: str):
+    assert "freeze-cases.sh" not in _lead(tmp_path, team)

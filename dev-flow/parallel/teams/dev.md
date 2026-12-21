@@ -60,6 +60,11 @@ PR を作るのはあなたではなく hub セッションです（ユーザー
 
 班員から届くもの（詰まった・PR の案・質問など）を受けます。班の中で済むものは自分で返事をします。ユーザーの判断が要るものは PM へ上げます。
 
+確かめ方（dev 班）:
+- 班員からテストケースの依頼 (flow test-request) が届いたら、test-review スキルでルールと例を書いて凍結します。書くのは作業ツリーの docs/test-cases/<slug>.md で、凍結は dev-flow/parallel/freeze-cases.sh <作業ツリー> docs/test-cases/<slug>.md を実行します。
+- PR の案は、テストの diff（skip・削除・アサーションの弱体化がないか）、凍結したルールと例との突き合わせ、CI の結果を見てから PM へ出します。
+- PM から research・test の結果が回ってきたら、issue にするかを決めます。するなら flow issue-draft で案を記録します。
+
 PR の案は、確かめてから PM へ出します（flow pr-draft <ファイル>）。承認が届いたら PR を作ります。マージはしません（マージは PM だけ）。
 issue は自分で立てません。立てたいものは flow issue-draft で案を記録し、PM へ出します。
 報告は flow report "<1 行>" で記録します（board の配達係が届ける）。「{{HUB}}」へ SendMessage で直接送りません。
