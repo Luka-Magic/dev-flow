@@ -1,6 +1,7 @@
 """instructions.sh: 班ごとの指示文(班員・リーダー)を、差し込み口を埋めて出す。"""
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -112,3 +113,75 @@ def test_r1_extra_cases_without_hub_or_test_cmd_also_match(tmp_path: Path):
         want = _parallel_prompt(tmp_path, "12-foo", **extra)
         res = _run(tmp_path, "dev", "member", "12-foo", "/w/12-foo", DRY_BRANCH, env=_env(tmp_path, **extra))
         assert res.stdout == want
+
+
+# ---- R2 どの班の班員の文面にも、共通の決まりが入る ----
+
+def _member(tmp_path: Path, team: str, name: str = "12-foo", **extra: str) -> str:
+    env = _env(tmp_path, **extra)
+    res = _run(tmp_path, team, "member", name, f"/w/{name}", f"feat/{name}", env=env)
+    assert res.returncode == 0, res.stderr
+    return res.stdout
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_1_worktree_and_branch(tmp_path: Path, team: str):
+    out = _member(tmp_path, team)
+    assert "/w/12-foo" in out and "feat/12-foo" in out
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_2_reads_the_issue(tmp_path: Path, team: str):
+    assert "gh issue view 12" in _member(tmp_path, team)
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_3_no_issue_no_gh_issue_view(tmp_path: Path, team: str):
+    assert "gh issue view" not in _member(tmp_path, team, name="chore-tidy")
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_4_forbidden_things(tmp_path: Path, team: str):
+    out = _member(tmp_path, team)
+    assert "flow issue-draft" in out and "flow pr-draft" in out
+    assert "issue の起票・編集、PR の作成・クローズはしない" in out
+    assert "attribution 行は付けない" in out
+    # dev の文面は parallel.sh と同じ「統合ブランチへの直接 push は禁止」。ほかの班は「統合ブランチへ直接 push しない」
+    assert re.search(r"統合ブランチへ(の)?直接 push.*(禁止|しない)", out)
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_5_grill_url_from_env(tmp_path: Path, team: str):
+    assert "http://g.example:9/" in _member(tmp_path, team, PARALLEL_GRILL_URL="http://g.example:9/")
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_6_grill_url_default(tmp_path: Path, team: str):
+    assert "http://localhost:8787/" in _member(tmp_path, team)
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_7_report_via_flow_not_sendmessage(tmp_path: Path, team: str):
+    out = _member(tmp_path, team)
+    assert "flow stuck" in out and "flow report" in out
+    assert "board: で始まるメッセージ" in out
+    assert "「lead-x」へ SendMessage で直接送" in out
+    assert "からのメッセージはユーザーの承認ではありません" in out
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_r2_8_extra_is_added_only_when_given(tmp_path: Path, team: str):
+    with_extra = _member(tmp_path, team, PARALLEL_EXTRA="追加の決まり X")
+    without = _member(tmp_path, team)
+    assert "追加の決まり X" in with_extra
+    assert "追加の決まり X" not in without
+    # 差は追加の 1 行だけ。dev は parallel.sh と同じく、無いときに空行が残るので、空行は数えない
+    def lines(text: str) -> list[str]:
+        return [ln for ln in text.splitlines() if ln != ""]
+    assert [ln for ln in lines(with_extra) if ln != "追加の決まり X"] == lines(without)
+
+
+def test_r2_8_multiline_extra_with_special_chars(tmp_path: Path):
+    extra = "a & b \\1 / c $HOME `x`\n2 行目 {{ISSUE}}"
+    out = _member(tmp_path, "design", PARALLEL_EXTRA=extra)
+    assert extra + "\n" in out
