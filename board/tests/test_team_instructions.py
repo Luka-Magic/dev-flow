@@ -185,3 +185,58 @@ def test_r2_8_multiline_extra_with_special_chars(tmp_path: Path):
     extra = "a & b \\1 / c $HOME `x`\n2 行目 {{ISSUE}}"
     out = _member(tmp_path, "design", PARALLEL_EXTRA=extra)
     assert extra + "\n" in out
+
+
+# ---- R3 班員の文面には班ごとの進め方・成果物・PR の扱いが入る ----
+
+def test_r3_1_design_member(tmp_path: Path):
+    out = _member(tmp_path, "design")
+    assert "依頼が曖昧なときだけ" in out and "grill" in out
+    assert "モック" in out
+    assert "~/.agent/diagrams/p/" in out
+    assert "flow report --link" in out
+    assert "PR は出さない" in out
+    assert "flow pr-draft を記録する" not in out and "flow pr-draft で記録する" not in out
+
+
+def test_r3_2_research_member(tmp_path: Path):
+    out = _member(tmp_path, "research")
+    assert "依頼が曖昧なときだけ" in out and "grill" in out
+    assert "documenting-with-sources" in out
+    assert "~/.agent/diagrams/p/" in out
+    assert "flow report --link" in out
+    assert "PR は出さない" in out
+
+
+def test_r3_3_test_member(tmp_path: Path):
+    out = _member(tmp_path, "test")
+    assert "E2E" in out and "flow ask" in out
+    assert "手順・期待・結果・画面の写し" in out
+    assert "flow report --link" in out
+    assert "テストコードを足すときだけ" in out
+    assert "凍結は通さない" in out
+
+
+def test_r3_4_docs_member(tmp_path: Path):
+    out = _member(tmp_path, "docs")
+    assert "目次と要点の案" in out
+    assert "flow ask" in out and "質問票" in out
+    assert "OK" in out
+    assert "flow pr-draft" in out
+    assert "CI" in out
+
+
+@pytest.mark.parametrize("team", ["design", "research", "test", "docs"])
+def test_r3_5_non_dev_members_do_not_ask_for_test_cases(tmp_path: Path, team: str):
+    assert "flow test-request" not in _member(tmp_path, team)
+
+
+def test_r3_6_dev_member_asks_for_test_cases(tmp_path: Path):
+    assert "flow test-request" in _member(tmp_path, "dev")
+
+
+@pytest.mark.parametrize("team", ["design", "research", "test"])
+def test_r3_7_results_are_not_filed_as_issues_by_the_member(tmp_path: Path, team: str):
+    out = _member(tmp_path, team)
+    assert "結果を自分で issue にしない" in out
+    assert "dev のリーダーが決める" in out
