@@ -20,6 +20,7 @@
 - 持ち物: main、マージ、ボード、issue と PR の書き込み(UI の深さのラベルを含む)、子のテストケース(ルールと例)の作成と凍結、本番アプリ、worktree の作成と片付け、rebase の指示、衝突の裁定。PR を作るのは hub である。
 - 起動: `~/bin/<repo>-hub.sh`。次回からもこれで開く。
 - モデル: 何でもよい。
+- 要件: `docs/requirements/` に今の要件を保ち、issue を立てるときと、PR 案・issue 案が出たときに照らす。手順は [requirements.md](requirements.md)。
 - 動き方: 受け身で、報告を受けて動く。返事が要らない報告には返さない。セッションの消費を抑えるためである。
 
 **子セッション**
@@ -140,11 +141,13 @@ tmux new-window -t <repo> -n watch "~/.claude/skills/dev-flow/parallel/watch.sh 
 
 ### issue 案の進め方
 
+issue 案が出たら、承認の前に要件と照らして結果を行に書く。hub が自分で issue を立てるときも、先に照らす([requirements.md](requirements.md))。
+
 issue 案(`flow issue-draft`)は、ユーザーが board で進め方を選んで承認する。hub には「「<進め方>」で承認された」と、することが届く。「issue なし + 全自動」はその場で直して PR・マージまで、「issue + 全自動」は `ui:none` の issue を子に任せて PR 案の承認を待たずにマージまで(PR 案は `flow withdraw <draft_id> --reason 全自動` で閉じる)、「issue + UI 確認」は `ui:detail` の issue で ui-check を通す、「issue + 質問票」は計画の grill から。全自動の 2 つは、その選択がユーザー本人のマージの許可である(board の承認の記録は本人の操作)。
 
 ### 5. PR 案を検証して PR を作る
 
-子から PR 案が来たら、hub はまず機械的に検証する。
+子から PR 案が来たら、hub はまず要件と照らし、結果を `flow report "要件と照らした: …" --topic <番号>` で行に書く([requirements.md](requirements.md) の「PR 案・issue 案が出たとき」。ユーザーが承認の前に読む)。次に、機械的に検証する。
 
 ```bash
 ~/.claude/skills/dev-flow/parallel/check-pr.sh ~/projects/<repo> <ブランチ> [issue番号]
@@ -200,6 +203,7 @@ git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 
 ## 参照
 
+- [requirements.md](requirements.md): 要件の文書の形、文書が無いときの作り方、issue・PR と照らす手順、版の切り方。issue を立てるとき、案が出たときに読む。
 - [enforcement.md](enforcement.md): 決めごとをフックで強制する仕組みと、テストケースの凍結の鍵。フックを直すとき、またはフックに止められた理由を知りたいときに読む。
 
 | ファイル | 役目 |
@@ -208,6 +212,7 @@ git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 | `watch.sh` | tmux の窓を 5 秒ごとに一覧する(停滞★付き) |
 | `state.sh` | 窓の状態と停滞の判定。`parallel.sh` と `watch.sh` が共有し、単体では動かない |
 | `check-pr.sh` | 子から来た PR 案の機械的な検証 |
+| `requirements-version.sh` | 要件の文書を `versions/<版>/` に写す |
 
 ## 班ごとの指示文
 

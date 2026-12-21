@@ -33,7 +33,7 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
 
 1. **計画**。grill-visual で問い詰める。質問票の JSON に `"kind": "計画"` を書く。issue があれば、まずラベルで UI の深さを読む(深さは聞かない。ラベルが無いときだけ、ラウンド 1 の先頭で 1 問聞く。[references/depth.md](references/depth.md))。画面の構造が論点になり、UI の深さが `ui:full` なら、議論を続けずに粗いモックを質問票に埋め込む([references/mock-in-plan.md](references/mock-in-plan.md))。CONTEXT.md や ADR が要る題材は domain-modeling スキルの規律に従う。
    終わり: UI の深さが分かり、決めることが尽きた。
-2. **仕様化**。会話を spec に合成する(mattpocock の to-spec 準拠)。seam は AI が決めて spec に書く(人には確認しない。人が分かりにくい用語のため。人から指定があれば従う)。seam は既存のものを優先し、できるだけ高い位置に置き、数は最少(理想は 1)にする。モックで決まった画面一覧・遷移・必須項目は言葉で spec に書き、モックはリンクで添える。
+2. **仕様化**。会話を spec に合成する(mattpocock の to-spec 準拠)。seam は AI が決めて spec に書く(人には確認しない。人が分かりにくい用語のため。人から指定があれば従う)。seam は既存のものを優先し、できるだけ高い位置に置き、数は最少(理想は 1)にする。モックで決まった画面一覧・遷移・必須項目は言葉で spec に書き、モックはリンクで添える。`docs/requirements/`(今の要件の文書)があれば、入口の `README.md` と関係するページを読み(`versions/` は昔の版なので読まない)、要件が変わるなら、どのページをどう変えるかも spec に書く。
    終わり: spec に人の OK がある(seam は spec に書いてあればよく、OK は要らない)。
 3. **チケット分割**。tracer bullet の縦切りで分ける(to-tickets 準拠)。切りすぎない。「終わったら何を見せられるか」の答えが 1 つになる単位でまとめ、分けるのは [references/ticket-size.md](references/ticket-size.md) の条件に当たるときだけにする。題材全体が 1 つのチケットで足りるなら、分割せず 1 つで進める。案を見せて、粒度(まとめるもの、分けるもの)と、チケットごとの UI の深さ(推奨と理由を 1 行ずつ添える)をユーザーに確認する。git リポジトリなら issue にし、UI の深さのラベル(`ui:none` / `ui:detail` / `ui:full`)を付ける。複数の issue を同時に走らせるなら [parallel/README.md](parallel/README.md) の運用に従う。git でない playground などは `<app>/docs/tickets/NN-<slug>.md` に 1 チケット 1 ファイルで置く。
    終わり: チケットが縦切りで並び、粒度と UI の深さにユーザーの OK があり、順番が決まった。
@@ -50,6 +50,7 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
    - 守らせること: 1 例ずつ red → green で進める(tdd スキル準拠)。凍結した一覧があっても、テストコードは 1 例ずつ書く。テストを一括で先に生成する横切り(horizontal slicing)は、Pocock と t-wada の両系譜がアンチパターンとしている。凍結ファイルは編集しない。
    - 返させるもの: 例ごとの red → green の記録、変更したファイル、詰まったならその理由。
    - 詰まって返ってきたら、理由を読み、同じサブエージェントに SendMessage で続けさせる(新しく立てると読み直しになる)。
+   - 要件のページ: spec で変えると決めた `docs/requirements/` のページは、コードと同じブランチで直す。PR 案の本文に、変えたページか「要件の変更なし」を書く。
    終わり: 全ルールの全例が green で、テストスイートを自分で走らせて確かめた。
 8. **レビュー**。この順に見る。①テストファイルの diff(skip・削除・アサーションの弱体化がないか)。②凍結ファイルとの突合(全ルールの全例が実装されているか)。③code-review スキル。git なら PR を作り、人が承認してマージする。
    終わり: マージされた。
@@ -68,6 +69,7 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
 - [references/ticket-size.md](references/ticket-size.md): チケットをまとめる条件・分ける条件、その場で進める変更の条件と進め方
 - [references/mock-in-plan.md](references/mock-in-plan.md): 計画の grill にモックを埋め込む段階と見せ方
 - [references/pre-implementation-brief.md](references/pre-implementation-brief.md): 実装前の説明文書の中身と回答欄
+- [parallel/requirements.md](parallel/requirements.md): 要件の文書(`docs/requirements/`)の形と書き方、PM が issue・PR と照らす手順、版の切り方
 - [parallel/README.md](parallel/README.md): worktree と tmux で複数 issue を同時に進める運用(強制の仕組みは parallel/enforcement.md)。子に性格を付けるプロジェクト(pixel-agents)では、hub が issue の内容から性格(口調 1 つと 1〜2 文の説明)を作り、`PARALLEL_PERSONA="<口調>:<説明>"` を付けて子を起動してよい(任意。使わないプロジェクトでは付けない。説明は hub が自分の言葉でまとめ、issue の本文を写さない)
 - `docs/2026-11-28-research-ticket-size.md`(このリポジトリ): チケットを切りすぎない理由と、その場で進める基準の根拠
 - `docs/2026-10-17-research-test-review-and-mocks.md`(このリポジトリ): ルールと例の形と、早いモックの根拠
