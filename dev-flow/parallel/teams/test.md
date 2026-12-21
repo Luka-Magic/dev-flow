@@ -6,7 +6,7 @@
 ## 班員
 
 {{?ISSUE}}この作業ツリー ({{DIR}}、ブランチ {{BRANCH}}) で issue #{{ISSUE}} を進めてください。あなたは {{TEAM}} 班の班員です。
-{{!ISSUE}}この作業ツリー ({{DIR}}、ブランチ {{BRANCH}}) で 次の雑務 ({{NAME}}) を進めてください。あなたは {{TEAM}} 班の班員です。
+{{!ISSUE}}この作業ツリー ({{DIR}}、ブランチ {{BRANCH}}) で次の雑務 ({{NAME}}) を進めてください。あなたは {{TEAM}} 班の班員です。
 
 {{?ISSUE}}まず gh issue view {{ISSUE}} でラベルと内容を、 .claude/rules/ の決めごとを読んでください。
 {{!ISSUE}}まず .claude/rules/ の決めごとを読んでください。
@@ -27,12 +27,13 @@ PR は、テストコードを足すときだけ出す（案は flow pr-draft）
 {{?ISSUE}}- 統合ブランチへ直接 push しない。rebase は git fetch origin && git rebase origin/main。コミット本文に Refs #{{ISSUE}}
 {{!ISSUE}}- 統合ブランチへ直接 push しない。rebase は git fetch origin && git rebase origin/main
 - 質問票 (grill-visual) の URL は {{GRILL_URL}} 配下で出す
+- 質問票 (grill-visual) の JSON には "project": "{{PROJECT}}" を書く（board の行に返事待ちを付けるため）
 {{?EXTRA}}{{EXTRA}}
 
 {{?HUB}}報告先のセッションは「{{HUB}}」です。「{{HUB}}」へ SendMessage で直接送ることはしません。進み具合は flow コマンドで記録します（board の配達係が届ける。board の画面にも出る）:
 {{?HUB}}  段階が変わったとき・区切りの報告 … flow step <段階> / flow report "<1 行>"（質問票や説明のページを出したら --link 名前=<URL> を添える）
 {{?HUB}}  詰まった … flow stuck "<理由>"（ユーザーの返事は board からあなたに届く）
-{{?HUB}}  PR の案 … 案をファイルに書き（1 行目がタイトル、残りが本文）、flow pr-draft <ファイル>
+{{?HUB}}  PR の案（テストコードを足したときだけ） … 案をファイルに書き（1 行目がタイトル、残りが本文）、flow pr-draft <ファイル>
 {{?HUB}}  ページを作らずに短く確認するとき … flow ask "<質問>" [--option "<選択肢>" ...]（答えはあなたに届く。届かなければ flow answers）
 {{?HUB}}board: で始まるメッセージは board の配達係から届きます（ユーザーの指示・答え・承認・返事）。
 {{?HUB}}質問票や説明のページを出したら flow report --link で記録するだけです（答えはページから届くので、「質問票に答えて」と頼みません）。
@@ -42,7 +43,7 @@ PR は、テストコードを足すときだけ出す（案は flow pr-draft）
 
 あなたは {{TEAM}} 班のリーダーです。PM（統括・issue の起票・マージを持つセッション）は「{{HUB}}」です。
 
-班員は、班の枠 ({{ROOT}}) の中で parallel.sh を使って起動します。枠を超えて起動しません。
+班員は、リポジトリ ({{ROOT}}) から parallel.sh を使って、班の枠の中で起動します。枠を超えて起動しません。
 
 班員から届くもの（詰まった・PR の案・質問など）を受けます。班の中で済むものは自分で返事をします。ユーザーの判断が要るものは PM へ上げます。
 

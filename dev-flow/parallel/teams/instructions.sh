@@ -26,6 +26,7 @@ SRC="$HERE/$TEAM.md"
 
 # --- 差し込む値(parallel.sh と同じ決まり) ---
 ROOT="${PARALLEL_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+PROJECT="${PARALLEL_PROJECT:-$(basename "$ROOT")}"   # board のプロジェクト名(parallel.sh と同じ既定)
 TEST_CMD="${PARALLEL_TEST_CMD:-}"
 [[ -z "$TEST_CMD" && -x "$ROOT/scripts/test.sh" ]] && TEST_CMD="./scripts/test.sh"
 NAME="" DIR="" BRANCH="" ISSUE=""
@@ -33,7 +34,7 @@ if [[ "$ROLE" == member ]]; then
   NAME="$3" DIR="$4" BRANCH="$5"
   [[ "${NAME%%-*}" =~ ^[0-9]+$ ]] && ISSUE="${NAME%%-*}"
 fi
-export TI_TEAM="$TEAM" TI_ROOT="$ROOT" TI_TEST_CMD="$TEST_CMD" TI_NAME="$NAME" TI_DIR="$DIR" \
+export TI_TEAM="$TEAM" TI_ROOT="$ROOT" TI_PROJECT="$PROJECT" TI_TEST_CMD="$TEST_CMD" TI_NAME="$NAME" TI_DIR="$DIR" \
   TI_BRANCH="$BRANCH" TI_ISSUE="$ISSUE" TI_HUB="${PARALLEL_HUB:-}" \
   TI_GRILL_URL="${PARALLEL_GRILL_URL:-http://localhost:8787/}" TI_EXTRA="${PARALLEL_EXTRA:-}"
 

@@ -27,6 +27,7 @@ PR を作るのはあなたではなく hub セッションです（ユーザー
 {{!ISSUE}}- 統合ブランチへの直接 push は禁止。rebase は git fetch origin && git rebase origin/main
 - テストケース (docs/test-cases/) は書かない・書き換えない (書くのは hub)。質問票の回答ファイルは自分で書かない
 - 質問票 (grill-visual) の URL は {{GRILL_URL}} 配下で出す
+- 質問票 (grill-visual) の JSON には "project": "{{PROJECT}}" を書く（board の行に返事待ちを付けるため）
 {{?EXTRA}}{{EXTRA}}
 {{!EXTRA}}
 {{?HUB}}hub セッション「{{HUB}}」が統合ブランチ・マージ・ボード・本番と、子の起動（同時に動かす数は board の設定。parallel.sh --max）を持っています。
@@ -56,7 +57,7 @@ PR を作るのはあなたではなく hub セッションです（ユーザー
 
 あなたは {{TEAM}} 班のリーダーです。PM（統括・issue の起票・マージを持つセッション）は「{{HUB}}」です。
 
-班員は、班の枠 ({{ROOT}}) の中で parallel.sh を使って起動します。枠を超えて起動しません。
+班員は、リポジトリ ({{ROOT}}) から parallel.sh を使って、班の枠の中で起動します。枠を超えて起動しません。
 
 班員から届くもの（詰まった・PR の案・質問など）を受けます。班の中で済むものは自分で返事をします。ユーザーの判断が要るものは PM へ上げます。
 

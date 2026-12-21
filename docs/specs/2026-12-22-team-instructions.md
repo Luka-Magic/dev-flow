@@ -29,7 +29,7 @@ instructions.sh <班> lead
 ```
 
 - `<名前>` は parallel.sh の引数と同じ `<番号>-<slug>`(番号が無ければ issue の無い雑務)。
-- 環境変数は parallel.sh と同じものを読む: `PARALLEL_HUB`(報告先の名前。班員なら報告先、リーダーなら PM)、`PARALLEL_GRILL_URL`(既定 `http://localhost:8787/`)、`PARALLEL_TEST_CMD`、`PARALLEL_EXTRA`。リーダーは `PARALLEL_ROOT`(既定: cwd の git toplevel)も読む。
+- 環境変数は parallel.sh と同じものを読む: `PARALLEL_HUB`(報告先の名前。班員なら報告先、リーダーなら PM)、`PARALLEL_GRILL_URL`(既定 `http://localhost:8787/`)、`PARALLEL_TEST_CMD`、`PARALLEL_EXTRA`、`PARALLEL_PROJECT`(質問票の `project`。既定は `PARALLEL_ROOT` のフォルダ名。#40 で parallel.sh に入ったものに合わせた)。`PARALLEL_ROOT` の既定は cwd の git toplevel。
 - 知らない班・役割、引数の数の違いは、使い方を標準エラーに出して終了コード 1。
 
 ## 班員の文面
