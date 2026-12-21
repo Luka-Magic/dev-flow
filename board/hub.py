@@ -30,6 +30,21 @@ def hub_command(conf: dict) -> list[str] | None:
     return [str(script)] if isinstance(script, str) and script else None
 
 
+def launch_script(project: str, conf: dict) -> str:
+    """利用者が hub を開くときに叩く起動スクリプト(表示用)。設定 → ~/bin/<repo>-hub.sh → プロジェクト名。"""
+    cmd = hub_command(conf)
+    if cmd:
+        return " ".join(cmd)
+    repo = conf.get("repo")
+    name = repo.split("/")[-1] if isinstance(repo, str) and repo.strip("/") else project
+    return f"~/bin/{name}-hub.sh"
+
+
+def outside_tmux_note(project: str, conf: dict) -> str:
+    return ("hub が tmux の外で動いています(縮める・言葉を打つが使えません)。その端末で /exit し、"
+            f"`{launch_script(project, conf)}` で開き直すと tmux の窓 hub で開きます")
+
+
 def hub_sessions(name: str | None, alive: list[dict]) -> list[dict]:
     """名前が hub と同じ、動いているセッション。tmux の窓にいるものを先に(配達係が名前で決められないとき、tmux で届けられる)。"""
     if not name:
@@ -102,7 +117,8 @@ def hub_view(project: str, conf: dict, data: dict, alive: list[dict], build_row:
     return {
         "note": (f"hub の窓で確認が出ています(tmux attach -t {session} の窓 {HUB_WINDOW})。答えると始まります" if waiting_confirm
                  else root_note(project, conf, name, alive, data.get("projects", {})) if view is None
-                 else duplicate_note(name, alive)),
+                 else duplicate_note(name, alive)
+                 or (outside_tmux_note(project, conf) if sessions.tmux_target(found.get("tmux")) is None else None)),
         "name": name,
         "state": state,
         "label": label,

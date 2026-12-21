@@ -95,11 +95,12 @@ class TmuxLauncher:
             return Result(False, None, f"起動スクリプトを動かせない(見つからないか、実行の権限が無い): {plan.argv[0]}")
         target = f"={plan.session}"
         try:
+            env = ("-e", f"PARALLEL_SESSION={plan.session}")  # hub-session.py が「今いるのは窓 hub」と判定できる
             has = self._run(["tmux", "has-session", "-t", target], 5)
             if has.returncode == 0:
-                cmd = ["tmux", "new-window", "-d", "-t", f"{target}:", "-n", plan.window, "-c", plan.cwd, *NO_ATTACH, *plan.argv]
+                cmd = ["tmux", "new-window", "-d", "-t", f"{target}:", "-n", plan.window, "-c", plan.cwd, *NO_ATTACH, *env, *plan.argv]
             else:
-                cmd = ["tmux", "new-session", "-d", "-s", plan.session, "-n", plan.window, "-c", plan.cwd, *NO_ATTACH,
+                cmd = ["tmux", "new-session", "-d", "-s", plan.session, "-n", plan.window, "-c", plan.cwd, *NO_ATTACH, *env,
                        *plan.argv]
             res = self._run(cmd, 10)
         except subprocess.TimeoutExpired:

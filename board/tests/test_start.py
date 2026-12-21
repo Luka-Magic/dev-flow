@@ -27,7 +27,7 @@ def test_hub_opens_a_window_named_hub_in_the_projects_session_with_the_hub_name(
 
     assert result.ok is True
     assert runner.calls[-1] == ["tmux", "new-window", "-d", "-t", "=demo:", "-n", "hub", "-c", "/work/demo",
-                                "-e", "HUB_SESSION_NO_ATTACH=1",
+                                "-e", "HUB_SESSION_NO_ATTACH=1", "-e", "PARALLEL_SESSION=demo",
                                 "/opt/bin/demo-hub.sh", "--name", "demo hub"]
 
 
@@ -39,7 +39,7 @@ def test_hub_creates_the_session_when_missing_and_prefers_hub_command():
     start.TmuxLauncher(runner, which=lambda p: p).start_hub(start.hub_plan("demo", conf))
 
     assert runner.calls[-1] == ["tmux", "new-session", "-d", "-s", "demo", "-n", "hub", "-c", "/work/demo",
-                                "-e", "HUB_SESSION_NO_ATTACH=1",
+                                "-e", "HUB_SESSION_NO_ATTACH=1", "-e", "PARALLEL_SESSION=demo",
                                 "/opt/bin/other-hub", "--model", "opus", "--name", "demo_hub"]
 
 
@@ -79,3 +79,30 @@ def test_hub_with_a_script_that_cannot_run_is_not_started():
     assert (result.ok, result.settled) == (False, True)
     assert "動かせない" in result.output
     assert runner.calls == []
+
+
+# ---- #34 R9: 窓 hub であると分かるよう、セッション名を渡す ----
+
+def _hub_conf() -> dict:
+    return {"path": "/work/dev-flow", "hub": "dev-flow-board-hub", "tmux_session": "dev-flow-board",
+            "hub_script": "/opt/bin/dev-flow-hub.sh"}
+
+
+def test_R9_1_an_existing_session_gets_a_hub_window_with_the_session_name():
+    runner = FakeRunner(has_session=True)
+
+    start.TmuxLauncher(runner, which=lambda p: p).start_hub(start.hub_plan("dev-flow", _hub_conf()))
+
+    cmd = runner.calls[-1]
+    assert cmd[:7] == ["tmux", "new-window", "-d", "-t", "=dev-flow-board:", "-n", "hub"]
+    assert ("-e", "PARALLEL_SESSION=dev-flow-board") in list(zip(cmd, cmd[1:]))
+
+
+def test_R9_2_a_missing_session_is_created_with_the_session_name_too():
+    runner = FakeRunner(has_session=False)
+
+    start.TmuxLauncher(runner, which=lambda p: p).start_hub(start.hub_plan("dev-flow", _hub_conf()))
+
+    cmd = runner.calls[-1]
+    assert cmd[:7] == ["tmux", "new-session", "-d", "-s", "dev-flow-board", "-n", "hub"]
+    assert ("-e", "PARALLEL_SESSION=dev-flow-board") in list(zip(cmd, cmd[1:]))
