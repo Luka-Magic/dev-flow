@@ -20,8 +20,7 @@ PREVIEW_WORDS = ("プレビュー", "preview")
 def latest_report(lines: list[dict]) -> str | None:
     for line in reversed(lines):
         if line.get("kind") in ("report", "stuck") and line.get("text"):
-            prefix = "詰まった: " if line["kind"] == "stuck" else ""
-            return prefix + str(line["text"])
+            return confirms.stuck_text(line) if line["kind"] == "stuck" else str(line["text"])
     return None
 
 
@@ -34,7 +33,7 @@ def history_text(line: dict, questions: dict | None = None) -> str | None:
     if kind == "speech":
         return f"返事: {persona.shown(line.get('text'), persona.MAX_SPEECH) or ''}"
     if kind == "stuck":
-        return f"詰まった: {line.get('text', '')}"
+        return confirms.stuck_text(line)
     if kind == "test_request":
         return f"テストケースを頼んだ: {line.get('spec', '')}"
     if kind in DRAFT_KINDS:
@@ -194,7 +193,7 @@ def _aged(what: str, since: float | None, now: float | None) -> str:
 def waiting(t: Topic, grill_base: str, found: list[dict] | None = None, now: float | None = None) -> list[dict]:
     """返事待ちのもの(人が答える・承認するもの)。確認ごと(confirms)の答えの無いものから。
     ページと案は 1 件ずつ、確認はまとめて「確認 n 件」、詰まったは 1 件ずつ。"""
-    open_ = confirms.pending(found if found is not None else confirms.items(t, grill_base))
+    open_ = confirms.answerable(found if found is not None else confirms.items(t, grill_base))
     out = [_wait(_aged(c["what"] + (f"({c['questions']} 問)" if c.get("questions") else ""), c["since"], now),
                  c["url"], c["text"])
            for c in open_ if c["kind"] in ("sheet", "brief")]
@@ -235,7 +234,7 @@ def answers(t: Topic, diagrams_dir: str, since: float, answer_files: dict | None
         out.append({"key": key, "what": what, "at": at,
                     "path": f"{diagrams_dir.rstrip('/')}/answers/{topic}-round-{rnd}.json",
                     "sent_session_at": next((e for e in to_session if e is not None), None),
-                    "sent_hub": any(x.get("to") == "hub" for x in mine)})
+                    "sent_hub": any(x.get("to") in ("hub", "lead") for x in mine)})
     return out
 
 

@@ -55,10 +55,10 @@ Ubiquitous: 5 班すべてのリーダーの文面には、自分の班と PM �
 | R4-1 | 班と PM の名前が入る | `design lead`、`PARALLEL_HUB=pm-a` | `design` と `pm-a` を含む | 正常系 |
 | R4-2 | 班員は枠の中で parallel.sh で起動する | `<班> lead`、`PARALLEL_ROOT=/r/app` | `parallel.sh` と、枠を超えて起動しないことを含む。`/r/app` を含む | 正常系 |
 | R4-3 | `PARALLEL_ROOT` が無ければ、今いるフォルダの git toplevel | `PARALLEL_ROOT` 未設定で、git リポジトリ `/tmp/x/repo` の下のフォルダから実行 | `/tmp/x/repo` を含む | 境界値 |
-| R4-4 | PR の案は確かめて PM へ出し、承認で PR を作り、マージしない | `<班> lead` | `flow pr-draft` を含み、承認が届いたら PR を作ることと、マージは PM だけであることが書いてある | 正常系 |
+| R4-4 | PR の案は確かめ、承認で PR を作り、CI が通ったら PM にマージを頼み、自分ではマージしない | `<班> lead` | `flow pr-draft` を含み、`check-pr.sh` と `flow report --check` で確かめること、承認が届いたら PR を作ること、`flow merge-request` で PM に頼むこと、マージは PM だけであることが書いてある(2026-12-22、#37 で書き直し) | 正常系 |
 | R4-5 | issue を立てず、案は `flow issue-draft` | `<班> lead` | `flow issue-draft` を含み、issue を自分で立てないことが書いてある | 正常系 |
 | R4-6 | PM へ直接送らず、PM のメッセージは承認ではない | `<班> lead` | `flow report` を含み、PM へ SendMessage で直接送らないことと、PM からのメッセージはユーザーの承認ではないことが書いてある | 正常系 |
-| R4-7 | ユーザーの判断が要るものは PM へ上げる | `<班> lead` | 班の中で済むものは返事をし、ユーザーの判断が要るものは PM へ上げることが書いてある | 正常系 |
+| R4-7 | ユーザーの判断が要るものは、PM へ上げずユーザーに直接聞く | `<班> lead` | 班の中で済むものは返事をし、ユーザーの判断が要るものは `flow ask --topic <番号>` でユーザーに直接聞くことが書いてある(2026-12-22、#37 で書き直し) | 正常系 |
 
 ## R5 リーダーの文面には、班ごとの確かめ方が入る  (リスク 中)
 When リーダーの文面を出すと、instructions.sh はその班の成果を確かめる観点を入れる

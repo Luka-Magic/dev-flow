@@ -1,4 +1,4 @@
-"""R8: 空きの知らせは班ごとに、班の名前を入れて、同じ空きの状態では 1 回だけ送る。"""
+"""#35 R8(#37 で書き直し): リーダーのいない開発班の空きの知らせは、班の名前を入れて、同じ空きの状態では 1 回だけ送る。"""
 from __future__ import annotations
 
 from samples import NOW, inputs, issue, session
@@ -35,46 +35,47 @@ def _plan(counts: dict, running: dict[str, int], ready: dict[str, int], hub_stat
     return redeliver.plan(compose.compose(data), now=NOW, wait=120)
 
 
-def test_r8_1_free_team_is_told_with_its_name():
-    [action] = _plan({"design": 2}, {"design": 1}, {"design": 1})
+def _dev(actions: list[dict]) -> list[dict]:
+    return [a for a in actions if "開発班" in a["text"]]
+
+
+def test_r8_1_free_dev_team_is_told_with_its_name():
+    [action] = _plan({"dev": 5}, {"dev": 2}, {"dev": 1})
 
     assert (action["to"], action["target"]["name"]) == ("hub", "demo_hub")
-    assert "デザイン班" in action["text"] and "空きが 1" in action["text"] and "子 1 / 2" in action["text"]
+    assert "開発班" in action["text"] and "空きが 3" in action["text"] and "子 2 / 5" in action["text"]
 
 
 def test_r8_2_no_ready_issue_of_the_team_means_no_notice():
-    texts = [a["text"] for a in _plan({"design": 2, "dev": 5}, {"design": 1}, {"dev": 1})]
-
-    assert not any("デザイン班" in t for t in texts)
+    assert _dev(_plan({"design": 2, "dev": 5}, {"dev": 2}, {"design": 1})) == []
 
 
-def test_r8_3_undecided_team_is_not_told():
-    texts = [a["text"] for a in _plan({"design": 2}, {}, {"research": 1})]
-
-    assert not any("調査班" in t for t in texts)
+def test_r8_3_undecided_dev_team_is_not_told():
+    assert _dev(_plan({}, {}, {"dev": 1})) == []
 
 
-def test_r8_4_two_teams_get_one_notice_each():
-    actions = _plan({"dev": 3, "design": 2}, {"design": 1}, {"dev": 1, "design": 1})
+def test_r8_4_another_team_is_not_told_to_start_a_child():
+    actions = _plan({"dev": 5, "design": 2}, {"dev": 2}, {"dev": 1, "design": 1})
 
-    assert len(actions) == 2
-    assert sum("開発班" in a["text"] for a in actions) == 1 and sum("デザイン班" in a["text"] for a in actions) == 1
+    [start] = [a for a in actions if "子を始めて" in a["text"]]
+    assert "開発班" in start["text"]
+    [prompt] = [a for a in actions if a is not start]
+    assert "デザイン班" in prompt["text"] and "--lead design" in prompt["text"]
 
 
 def test_r8_5_same_state_is_not_told_twice():
-    [first] = _plan({"design": 2}, {"design": 1}, {"design": 1})
+    [first] = _plan({"dev": 5}, {"dev": 2}, {"dev": 1})
 
-    assert _plan({"design": 2}, {"design": 1}, {"design": 1}, told=[first["key"]]) == []
+    assert _plan({"dev": 5}, {"dev": 2}, {"dev": 1}, told=[first["key"]]) == []
 
 
-def test_r8_6_another_teams_notice_does_not_stop_this_team():
-    actions = _plan({"dev": 3, "design": 2}, {"design": 1}, {"dev": 1, "design": 1})
-    dev_key = next(a["key"] for a in actions if "開発班" in a["text"])
+def test_r8_6_a_changed_state_is_told_again():
+    [first] = _plan({"dev": 5}, {"dev": 2}, {"dev": 1})
 
-    [action] = _plan({"dev": 3, "design": 2}, {"design": 1}, {"dev": 1, "design": 1}, told=[dev_key])
+    [action] = _plan({"dev": 5}, {"dev": 1}, {"dev": 1}, told=[first["key"]])
 
-    assert "デザイン班" in action["text"]
+    assert "空きが 4" in action["text"]
 
 
 def test_r8_7_working_hub_is_not_told():
-    assert _plan({"design": 2}, {"design": 1}, {"design": 1}, hub_status="busy") == []
+    assert _plan({"dev": 5}, {"dev": 2}, {"dev": 1}, hub_status="busy") == []

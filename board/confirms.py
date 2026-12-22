@@ -25,6 +25,8 @@ PAGE_PATH_RE = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9._-]*\.html)$")
 SHEET_WHAT = {"plan": "計画の質問票", "spec": "仕様の質問票", "review": "レビューの質問票"}
 STUCK_WHAT = "詰まった"
 PAGE_WORDS = ("質問票", "実装前の説明")
+STUCK_SCOPES = ("user", "team", "cross")  # flow stuck --kind
+INTERNAL_SCOPES = ("team", "cross")       # 班と PM が解く詰まり。ユーザーの答える一覧には出さない
 MOVED_ON = ("step", "report", "pr_draft", "issue_draft")  # 詰まったのあとにこれがあれば、子は先へ進んだ
 
 
@@ -54,6 +56,18 @@ def record_epoch(line: dict) -> float | None:
         return time.mktime(time.strptime(str(line.get("ts")), "%Y-%m-%dT%H:%M:%S"))
     except (ValueError, OverflowError):
         return None
+
+
+def scope_of(line: dict) -> str | None:
+    """詰まりの種類。無い・知らない値・文字列でないものは、種類なし。"""
+    value = line.get("scope")
+    return value if isinstance(value, str) and value in STUCK_SCOPES else None
+
+
+def stuck_text(line: dict) -> str:
+    """詰まりの言い方(履歴・最新の文): 種類があれば添える。"""
+    scope = scope_of(line)
+    return f"詰まった{f'({scope})' if scope else ''}: {line.get('text', '')}"
 
 
 def stuck_id(line: dict) -> str:
@@ -128,7 +142,8 @@ def _from_records(t: Topic) -> list[dict]:
             sid = stuck_id(x)
             moved = any(y.get("kind") in MOVED_ON and not is_check(y) for y in lines[i + 1:])
             out.append(_item("stuck", sid, t.key, STUCK_WHAT, str(x.get("text", "")), record_epoch(x),
-                             answer=answers.get(sid), closed=moved, options=[], recommend=None, ts=str(x.get("ts", ""))))
+                             answer=answers.get(sid), closed=moved, options=[], recommend=None, ts=str(x.get("ts", "")),
+                             scope=scope_of(x)))
         elif kind in DRAFT_KINDS and isinstance(x.get("draft_id"), str):
             out.append(_draft(x, lines, latest_draft.get(kind) != x["draft_id"], t.key))
     return out
@@ -211,6 +226,11 @@ def _settled_by_done(c: dict, done_at: float | None) -> bool:
 def pending(found: list[dict]) -> list[dict]:
     """答えを待っているもの。"""
     return [c for c in found if c["answer"] is None and not c["closed"]]
+
+
+def answerable(found: list[dict]) -> list[dict]:
+    """ユーザーが答えるもの(答えを待っているもののうち、班や PM が解く詰まりを除く)。"""
+    return [c for c in pending(found) if not (c["kind"] == "stuck" and c.get("scope") in INTERNAL_SCOPES)]
 
 
 def ask_view(c: dict) -> dict:

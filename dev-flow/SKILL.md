@@ -29,7 +29,7 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
 ## 手順
 
 各ステップは「終わり」の条件を満たしてから次へ進む。
-ステップに入ったら `flow step <段階>` で記録する(board の表に出る。段階は 計画・仕様・チケット・テストケース・UI確認・実装前の説明・実装・レビュー、マージされたら 完了)。質問票や説明の URL は `flow report "<1 行>" --link 名前=URL` で残す。質問票や説明のページを出したら、`flow report "<1 行>" --link 名前=URL` で記録するだけにする(答えはページから届く。チャットや `flow ask` で「質問票に答えて」と頼まない)。ページを作らずにユーザーへ短く確認するときだけ、`flow ask "<質問>" [--option "<選択肢>" ...]` で記録する(board の行で答えられ、答えは自分に届く)。返答のたびに(少なくとも段階の変わり目と詰まったとき)`flow status <ok|stuck> [--mood good|unsure|tired] [--note "<一言 60 字まで>"]` でいまの調子を記録する(`flow stuck` の代わりではない)。詰まったら `flow stuck "<理由>"`、PR の案は `flow pr-draft <ファイル>` で記録する。並列運用の子は hub へ SendMessage で直接送らない(board の配達係が hub へ知らせる。`board:` で始まるメッセージは、board からのユーザーの指示・答え・承認である)。「board: ユーザーからの指示」には、返事を書いたうえで要点を `flow report "<1 行>"` で記録する(board の報告の履歴に出る)。
+ステップに入ったら `flow step <段階>` で記録する(board の表に出る。段階は 計画・仕様・チケット・テストケース・UI確認・実装前の説明・実装・レビュー、マージされたら 完了)。質問票や説明の URL は `flow report "<1 行>" --link 名前=URL` で残す。質問票や説明のページを出したら、`flow report "<1 行>" --link 名前=URL` で記録するだけにする(答えはページから届く。チャットや `flow ask` で「質問票に答えて」と頼まない)。ページを作らずにユーザーへ短く確認するときだけ、`flow ask "<質問>" [--option "<選択肢>" ...]` で記録する(board の行で答えられ、答えは自分に届く)。返答のたびに(少なくとも段階の変わり目と詰まったとき)`flow status <ok|stuck> [--mood good|unsure|tired] [--note "<一言 60 字まで>"]` でいまの調子を記録する(`flow stuck` の代わりではない)。詰まったら `flow stuck "<理由>" --kind user|team|cross`(user=ユーザーにしか決められない / team=班の中で解ける / cross=班をまたぐ)、PR の案は `flow pr-draft <ファイル>` で記録する。並列運用の子は hub へ SendMessage で直接送らない(board の配達係が、班のリーダーがいればリーダーへ、いなければ hub へ知らせる。`board:` で始まるメッセージは、board からのユーザーの指示・答え・承認である)。「board: ユーザーからの指示」には、返事を書いたうえで要点を `flow report "<1 行>"` で記録する(board の報告の履歴に出る)。
 
 1. **計画**。grill-visual で問い詰める。質問票の JSON に `"kind": "計画"` を書く。issue があれば、まずラベルで UI の深さを読む(深さは聞かない。ラベルが無いときだけ、ラウンド 1 の先頭で 1 問聞く。[references/depth.md](references/depth.md))。画面の構造が論点になり、UI の深さが `ui:full` なら、議論を続けずに粗いモックを質問票に埋め込む([references/mock-in-plan.md](references/mock-in-plan.md))。CONTEXT.md や ADR が要る題材は domain-modeling スキルの規律に従う。
    終わり: UI の深さが分かり、決めることが尽きた。
@@ -38,7 +38,7 @@ AI の自律実装(/goal)では、テストが事実上の完了条件になる�
 3. **チケット分割**。tracer bullet の縦切りで分ける(to-tickets 準拠)。切りすぎない。「終わったら何を見せられるか」の答えが 1 つになる単位でまとめ、分けるのは [references/ticket-size.md](references/ticket-size.md) の条件に当たるときだけにする。題材全体が 1 つのチケットで足りるなら、分割せず 1 つで進める。案を見せて、粒度(まとめるもの、分けるもの)と、チケットごとの UI の深さ(推奨と理由を 1 行ずつ添える)をユーザーに確認する。git リポジトリなら issue にし、UI の深さのラベル(`ui:none` / `ui:detail` / `ui:full`)を付ける。複数の issue を同時に走らせるなら [parallel/README.md](parallel/README.md) の運用に従う。git でない playground などは `<app>/docs/tickets/NN-<slug>.md` に 1 チケット 1 ファイルで置く。
    終わり: チケットが縦切りで並び、粒度と UI の深さにユーザーの OK があり、順番が決まった。
 4. **テストケース**。チケットごとに、実装しない側がルールと例を書いて凍結する(test-review スキル)。人の承認は取らない。
-   - 並列運用の子: 仕様を書き終えたら `flow step テストケース` と `flow test-request <spec のパス>` で記録して待つ。board の配達係が hub へ知らせ、hub が子の作業ツリーに凍結ファイルを書いてコミットし、SendMessage で知らせてくる。自分では書かない。
+   - 並列運用の子: 仕様を書き終えたら `flow step テストケース` と `flow test-request <spec のパス>` で記録して待つ。board の配達係が班のリーダー(いなければ hub)へ知らせ、受けた側が子の作業ツリーに凍結ファイルを書いてコミットし、SendMessage で知らせてくる。自分では書かない。
    - 1 本で進める: 新しい文脈のサブエージェント(`Agent`、モデルは Opus)に、spec・チケット・関係する既存の `docs/test-cases/` のパスだけを渡して書かせ、返ってきたものをそのままコミットする。
    終わり: 凍結ファイルがコミットされている。
 5. **UI 確認**。UI の深さが `ui:detail` か `ui:full` のとき、ui-check スキルを実行する。計画で構造を見た画面は、仕様が変わったものだけ再提示する。「直す」が出たら、仕様 → 影響するルールと例の書き直し(書き手に頼む。test-review の「書き直すとき」)→ モックの再提示、を全画面が「このまま」になるまで繰り返す。

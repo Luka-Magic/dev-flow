@@ -7,6 +7,8 @@
   1. 子がいる → 決まった文を子へ送る
   2. 子がいない → hub へ「子を立ち上げ直して回答を渡して」。hub もいなければ、行の返事待ちに出す
   3. 子へ送ったあとも動かないまま一定時間 → hub へ 1 回
+  2. と 3. の hub は、行の班のリーダーがいればリーダー(leads.py)。
+空きの知らせ: リーダーがいる班はリーダーへ。いない開発班は PM へ「子を始めて」、ほかの班は PM へリーダーの起動を促す。
 判定(plan)は純粋関数。送る(run_once)のは配達の部品(テストと見本では偽物)。
 """
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
+import leads
 import teams
 from deliver import BUSY_ERROR_TEXT
 
@@ -46,53 +49,120 @@ def _action(row: dict, answer: dict, to: str, target: dict, text: str) -> dict:
             "target": target, "text": text}
 
 
-def _for_answer(row: dict, a: dict, hub: dict | None, now: float, wait: float) -> dict | None:
+def _boss(tab: dict, row: dict, pm: dict | None) -> tuple[str, dict | None]:
+    """子の代わりに知らせる相手: 行の班のリーダー、いなければ PM。動いている最中なら宛先は None(次の回に)。"""
+    lead = None if row.get("is_lead") else (tab.get("leads") or {}).get(row.get("lead_route"))
+    if lead is None:
+        return "hub", pm
+    target = None if lead.get("state") == "working" else {"name": lead.get("name"), "tmux": lead.get("tmux")}
+    return "lead", target
+
+
+def _for_answer(row: dict, a: dict, to: str, boss: dict | None, now: float, wait: float) -> dict | None:
     if a.get("at") is None or now - a["at"] < wait:
         return None
     s = row.get("session")
     if s is None:
-        if a["sent_hub"] or hub is None:
+        if a["sent_hub"] or boss is None:
             return None
-        return _action(row, a, "hub", hub, f"board: {row['project']} {_where(row)} の{a['what']}に回答が届いたが、子がいない。"
+        return _action(row, a, to, boss, f"board: {row['project']} {_where(row)} の{a['what']}に回答が届いたが、子がいない。"
                                           f"子を立ち上げ直して回答を渡して(回答: {a['path']})")
     if s["state"] == "working" or s.get("since") is None or s["since"] > a["at"]:
         return None  # 動いている最中か、回答のあとに動いた(届いている)
     if a["sent_session_at"] is None:
         return _action(row, a, "session", {"name": s.get("name"), "tmux": s.get("tmux")},
                        f"board: {a['what']}に回答が届いている。{a['path']} を読んで続けて")
-    if a["sent_hub"] or hub is None or now - a["sent_session_at"] < wait or s["since"] > a["sent_session_at"]:
+    if a["sent_hub"] or boss is None or now - a["sent_session_at"] < wait or s["since"] > a["sent_session_at"]:
         return None
-    return _action(row, a, "hub", hub, f"board: {row['project']} {_where(row)} の{a['what']}の回答を子へ届け直したが、"
+    return _action(row, a, to, boss, f"board: {row['project']} {_where(row)} の{a['what']}の回答を子へ届け直したが、"
                                       f"子が動かない。子を確かめて回答を渡して(回答: {a['path']})")
 
 
+def _waited(session: dict | None, now: float, wait: float) -> float | None:
+    """手を止めて待つ時間がたったセッションの、止まった時刻。それ以外は None。"""
+    if not session or session.get("state") == "working" or session.get("since") is None:
+        return None
+    return session["since"] if now - session["since"] >= wait else None
+
+
+def _vacancy(tab: dict, key: str, to: str, topic: str, session: dict, text: str) -> dict:
+    return {"kind": "vacancy", "project": tab["project"], "topic": topic, "key": key, "to": to,
+            "target": {"name": session.get("name"), "tmux": session.get("tmux")}, "text": text}
+
+
+def _busy_key(state: dict) -> str:
+    return ",".join(state.get("busy_topics", []))
+
+
+def _already_said(since: float, state: dict) -> bool:
+    """数を変えたときの知らせのあと、相手がまだ動いていない(同じことを 2 度言わない)。"""
+    return state.get("changed_at") is not None and since <= state["changed_at"]
+
+
+def _lead_free(tab: dict, team: str, view: dict, state: dict, lead: dict, now: float, wait: float) -> dict | None:
+    """リーダーのいる班の空き: 効く枠に空きがあれば、数を決めていなくてもリーダーへ。"""
+    since = _waited(lead, now, wait)
+    key = f"slots:lead:{team}:{view['effective']}:{_busy_key(state)}"
+    if since is None or view["free"] <= 0 or key == state.get("lead_last_told") or _already_said(since, state):
+        return None
+    text = (f"board: {tab['project']} の{teams.NAMES[team]}の子の空きが {view['free']} ある"
+            f"(子 {view['running']} / {view['effective']})。班の Todo の上から選んで始めて(選んだ理由は flow report で 1 行)")
+    return _vacancy(tab, key, "lead", leads.topic_of(team), lead, text)
+
+
+def _dev_free(tab: dict, view: dict, state: dict, now: float, wait: float) -> dict | None:
+    """リーダーのいない開発班の空き: 決めた数があるときだけ、PM へ。"""
+    session, count = (tab["hub"].get("row") or {}).get("session"), view.get("max")
+    since = _waited(session, now, wait)
+    key = f"slots:{count}:{_busy_key(state)}"
+    if (since is None or not count or view["free"] <= 0 or key == state.get("last_told")
+            or _already_said(since, state)):
+        return None
+    text = (f"board: {tab['project']} の{teams.NAMES['dev']}の子の空きが {view['free']} ある"
+            f"(子 {view['running']} / {count})。次の issue を選んで子を始めて(選んだ理由は flow report で 1 行)")
+    return _vacancy(tab, key, "hub", "_hub", session, text)
+
+
+def _lead_command(wrapper: object) -> str:
+    """リーダーを起動するコマンド(ラッパーが parallel.sh を名乗らない名前なら parallel.sh で書く)。"""
+    path = str(wrapper or "")
+    return path if path.endswith("parallel.sh") else "parallel.sh"
+
+
+def _ask_for_lead(tab: dict, team: str, view: dict, state: dict, ready: list[dict], now: float,
+                  wait: float) -> dict | None:
+    """リーダーのいない開発以外の班: PM へリーダーの起動を促す(知らせていない issue があるときだけ)。"""
+    session = (tab["hub"].get("row") or {}).get("session")
+    numbers = sorted(r["issue"] for r in ready)
+    if _waited(session, now, wait) is None or view["effective"] == 0 or set(numbers) <= set(state.get("lead_told", [])):
+        return None
+    listed = "、".join(f"#{n}" for n in numbers)
+    text = (f"board: {tab['project']} の{teams.NAMES[team]}にリーダーがいない。着手できる issue: {listed}。"
+            f"`{_lead_command(tab['hub'].get('wrapper'))} --lead {team}` でリーダーを起動して")
+    return _vacancy(tab, f"lead:{team}:{','.join(map(str, numbers))}", "hub", "_hub", session, text)
+
+
 def _slot_actions(tab: dict, now: float, wait: float) -> list[dict]:
-    """空きの知らせ(班ごとに多くて 1 通): その班の決めた数があり、動いている子が数より少なく、その班の着手できる
-    issue(開いていて子がいない)があり、hub が手を止めて待つ時間たったら、hub へ 1 回。同じ空きの状態(数と、
-    その班の動いている子の題材)が続くあいだは 1 回だけ(状態が変わってまた同じ空きに戻れば、もう一度知らせる。
-    着手できる issue が増えただけでは知らせ直さない)。"""
+    """空きの知らせ(班ごとに多くて 1 通)。その班に着手できる issue(開いていて子がいない)があり、知らせる相手が
+    手を止めて待つ時間がたったら送る。リーダーがいれば リーダー、いない開発班は PM、ほかの班は PM へ起動の促し。
+    空きの知らせは、同じ空きの状態(数と、その班の動いている子の題材)が続くあいだは 1 回だけ。"""
     h = tab.get("hub") or {}
-    s = h.get("slots")
-    session = (h.get("row") or {}).get("session")
-    if not s or not session or session.get("state") == "working" or session.get("since") is None:
-        return []
-    since = session["since"]
     out = []
-    for team, view in (s.get("teams") or {}).items():
+    for team, view in ((h.get("slots") or {}).get("teams") or {}).items():
         state = (h.get("slot_state") or {}).get(team) or {}
-        count = view.get("max")
         ready = [r for r in tab.get("rows", []) if r.get("issue") is not None and r.get("status") != "done"
                  and not r.get("session") and r.get("team") == team]
-        key = (f"slots:{count}:{','.join(state.get('busy_topics', []))}" if team == "dev"
-               else f"slots:{team}:{count}:{','.join(state.get('busy_topics', []))}")
-        if not count or view["free"] <= 0 or not ready or now - since < wait or key == state.get("last_told"):
+        if not ready:
             continue
-        if state.get("changed_at") is not None and since <= state["changed_at"]:
-            continue  # 数を変えたときの知らせのあと、hub がまだ動いていない(同じことを 2 度言わない)
-        out.append({"kind": "vacancy", "project": tab["project"], "topic": "_hub", "key": key, "to": "hub",
-                    "target": {"name": session.get("name"), "tmux": session.get("tmux")},
-                    "text": f"board: {tab['project']} の{teams.NAMES[team]}の子の空きが {view['free']} ある"
-                            f"(子 {view['running']} / {count})。次の issue を選んで子を始めて(選んだ理由は flow report で 1 行)"})
+        lead = (tab.get("leads") or {}).get(team)
+        if lead:
+            action = _lead_free(tab, team, view, state, lead, now, wait)
+        elif team == "dev":
+            action = _dev_free(tab, view, state, now, wait)
+        else:
+            action = _ask_for_lead(tab, team, view, state, ready, now, wait)
+        if action:
+            out.append(action)
     return out
 
 
@@ -102,20 +172,21 @@ def plan(board: dict, now: float, wait: float = WAIT) -> list[dict]:
     for tab in board.get("tabs", []):
         if tab.get("project"):
             out.extend(_slot_actions(tab, now, wait))
-        hub = _hub_target(tab.get("hub"))
+        pm = _hub_target(tab.get("hub"))
         for row in tab.get("rows", []):
             if row.get("status") == "done" or not row.get("project"):
                 continue
+            to, boss = _boss(tab, row, pm)
             for a in row.get("answers", []):
-                act = _for_answer(row, a, hub, now, wait)
+                act = _for_answer(row, a, to, boss, now, wait)
                 if act:
                     out.append(act)
     return out
 
 
-def mark_stranded(row: dict, tab_hub: dict | None, now: float, wait: float = WAIT) -> dict:
-    """子も hub もいなくて回答を渡せないときだけ、行の返事待ちに出す(ユーザーに見える唯一の場合)。"""
-    if not row.get("project") or row.get("session") or row.get("status") == "done" or _hub_session(tab_hub):
+def mark_stranded(row: dict, tab_hub: dict | None, now: float, wait: float = WAIT, lead: dict | None = None) -> dict:
+    """子も hub もリーダーもいなくて回答を渡せないときだけ、行の返事待ちに出す(ユーザーに見える唯一の場合)。"""
+    if not row.get("project") or row.get("session") or row.get("status") == "done" or _hub_session(tab_hub) or lead:
         return row
     if not any(a.get("at") is not None and now - a["at"] >= wait and not a["sent_hub"] for a in row.get("answers", [])):
         return row

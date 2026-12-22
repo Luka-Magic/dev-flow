@@ -617,29 +617,18 @@ def test_r8_3_dev_has_no_team_line(env: Env, agent: bool):
     assert not [x for x in prompt.splitlines() if x.startswith("班:")]
 
 
-@pytest.mark.parametrize("agent", [False, True], ids=["prompt", "kickoff(agent)"])
 @pytest.mark.parametrize("name", ["13-api", "chore-tidy"])
-def test_r8_4_dev_prompt_is_the_same_as_before(env: Env, tmp_path: Path, agent: bool, name: str):
-    """9feddb2 の parallel.sh の同じ入力の出力と 1 字も違わない。"""
-    if agent:
-        _with_agent(env)
-    old = tmp_path / "old"
-    old.mkdir()
-    for f in ("parallel.sh", "state.sh"):
-        src = subprocess.run(["git", "show", f"9feddb2:dev-flow/parallel/{f}"], cwd=REPO, check=True,
-                             capture_output=True, text=True).stdout
-        (old / f).write_text(src)
+def test_r8_4_dev_prompt_is_the_dev_member_text(env: Env, name: str):
+    """agent 定義の無い開発班の指示は、teams/instructions.sh dev member の出力と一致する(#37 で書き直し)。"""
     extra = {"PARALLEL_TEST_CMD": "uvx pytest -q", "PARALLEL_EXTRA": "追加の決まり X"}
-    want = subprocess.run(["bash", str(old / "parallel.sh"), "--dry-run", name], capture_output=True, text=True,
-                          env={"PATH": "/usr/bin:/bin", "HOME": str(env.tmp), "PARALLEL_ROOT": str(env.root),
-                               "PARALLEL_PROJECT": "p", "PARALLEL_SESSION": "s", "PARALLEL_WORKTREE_DIR": str(env.wt),
-                               "BOARD_ROOT": str(env.board), "PARALLEL_LEAN": "0", "PARALLEL_HUB": "p-hub", **extra},
-                          timeout=30)
+    want = subprocess.run(["bash", str(REPO / "dev-flow/parallel/teams/instructions.sh"), "dev", "member", name,
+                           f"{env.wt}/{name}", "(dry-run)"], capture_output=True, text=True, timeout=10,
+                          env={"PATH": "/usr/bin:/bin", "HOME": str(env.tmp), "PARALLEL_HUB": "p-hub",
+                               "PARALLEL_ROOT": str(env.root), "PARALLEL_PROJECT": "p",
+                               "BOARD_ROOT": str(env.board), **extra})
     assert want.returncode == 0, want.stderr
 
-    got = env.dry(name, **extra)
-
-    assert _prompt(got.stdout) == _prompt(want.stdout)
+    assert _prompt(env.dry(name, **extra).stdout) == want.stdout
 
 
 def test_r8_5_matches_instructions_sh(env: Env):

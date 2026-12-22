@@ -6,10 +6,12 @@
 
 ## 用語
 
-- **hub セッション**: リポジトリ本体(main)で動く 1 つのセッション。名前は `<repo>-hub`(例: `myapp-hub`)。子の報告先になる。
+- **hub セッション(PM)**: リポジトリ本体(main)で動く 1 つのセッション。名前は `<repo>-hub`(例: `myapp-hub`)。issue を立てる・マージする・班をまたぐ裁定を持つ。リーダーのいない班では、子の報告先にもなる。
+- **リーダー**: 班ごとの hub。本体で動き、名前は PM の名前から末尾の `-hub` を取って `-<班>-lead` を付けたもの(例 `myapp-design-lead`)。tmux の窓は `<班>-lead`。起こすかは班ごとに自由で、いないプロジェクトの開発班は今までどおりに動く。
+- **班員**: 班の子セッション。
 - **子セッション**: issue ごとの worktree で動くセッション。1 つの issue を計画から PR 案まで進める。
 - **worktree**: `<repo>/.claude/worktrees/<番号>-<slug>` に作る作業ツリー。`.gitignore` と `.dockerignore` で除外してある。置き場所は `PARALLEL_WORKTREE_DIR` で変えられる。
-- **PR 案**: 子が hub に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・UI の深さ。UI の深さが `ui:detail` か `ui:full` なら、ui-check の質問票の URL も含める。
+- **PR 案**: 子が記録する、PR のタイトル・本文の全文・変更ファイル・テスト結果・UI の深さ。UI の深さが `ui:detail` か `ui:full` なら、ui-check の質問票の URL も含める。
 - **枠**: 同時に動かせる子の数。ユーザーが board の hub の枠で決めた数(`~/.agent/devflow/settings/<プロジェクト名>.json` の `max_children_dev`。プロジェクト名は `PARALLEL_PROJECT`、無ければ repo のフォルダ名。古い `max_children` も開発班の数として読む)があればそれ、無ければ `PARALLEL_MAX`(既定 5)。班ごとの枠は `max_children_<班>`(決めていない班は 2)。`parallel.sh --max [--team <班>]` で今の数と出所を確かめられる。
 - **班**: 子の種類(`dev` 開発班 / `design` デザイン班 / `research` 調査班 / `test` テスト班 / `docs` 文書班)。起動のたびに `parallel.sh` が決め、作業ツリーで `flow team <班>` を実行して記録する。子の起動行には `PARALLEL_TEAM="<班>"` が載る。窓の名前は、開発班は `<番号>`、ほかの班は `<班>-<番号>`(雑務は `<班>-<名前の最初の - まで>`)。動いている子の班は窓の名前で見分け、枠は班ごとに見る(1 つの班でも超えれば何も起動しない)。
 - **停滞★**: 入力待ちが一定時間(既定 10 分)続いた窓に付く印。
@@ -24,14 +26,20 @@
 - 要件: `docs/requirements/` に今の要件を保ち、issue を立てるときと、PR 案・issue 案が出たときに照らす。手順は [requirements.md](requirements.md)。
 - 動き方: 受け身で、報告を受けて動く。返事が要らない報告には返さない。セッションの消費を抑えるためである。
 
+**リーダー**(起こした班だけ)
+
+- 持ち物: 自分の班の子の起動と返事、テストケース(開発班)、PR 案の点検、PR の作成、マージの依頼(`flow merge-request`)。issue の起票とマージはしない。
+- 受けるもの: 班の子のテストケースの依頼・PR 案の知らせと承認・詰まり、班の空きの知らせと子の数の変更、PM からの `flow tell`。
+- ユーザーの判断が要るものは、PM を通さず `flow ask "<質問>" --topic <番号>` で直接聞く。
+
 **子セッション**
 
 - 持ち物: 自分の worktree、ブランチ、ポート、作業用ライブラリだけ。
-- 起動: hub が `~/bin/<repo>-parallel.sh` で起動する。
+- 起動: PM か班のリーダーが `~/bin/<repo>-parallel.sh` で起動する。
 - 軽い起動: 子は MCP を読まず(`--strict-mcp-config`)、要らないプラグインを切り(`child-settings.json`)、Artifact 系と Workflow のツールを外して起動する。毎回の読み直しが約 1 万トークン減る(2026-12-09 の実測で 47k → 36k)。子に MCP が要る題材だけ `PARALLEL_LEAN=0` にする。
 - 起動の追加指示(`PARALLEL_EXTRA`)に深さを書かない。UI の深さは issue のラベル(`ui:none` / `ui:detail` / `ui:full`)で渡る。ラベルが無い issue だけ、子が計画の grill で聞く
 - モデル: Opus 5 で動かす(`--model opus[1m]`)。計画・質問票・レビューは Opus で、実装(手順 7)だけは Sonnet のサブエージェントに任せる。
-- 動き方: dev-flow の手順どおりに進める。計画(UI の深さはラベルから読む)、spec、テストケースを hub に頼む(`flow test-request`)、ui-check(ラベルが `ui:detail` か `ui:full` なら)、実装前の説明、red → green、reviewer、push、PR 案を hub へ送る。そのあと CI が green になるまで待つ。
+- 動き方: dev-flow の手順どおりに進める。計画(UI の深さはラベルから読む)、spec、テストケースを報告先に頼む(`flow test-request`)、ui-check(ラベルが `ui:detail` か `ui:full` なら)、実装前の説明、red → green、reviewer、push、PR 案を記録する(`flow pr-draft`)。そのあと CI が green になるまで待つ。
 
 ## 手順
 
@@ -51,9 +59,10 @@ hub は名前で 1 つに決める。名前はラッパーの `PARALLEL_HUB`(決
 - その名前の hub が、今の設定フォルダ・`~/.claude`・`~/.claude-*` のどれかで動いていれば、新しくは起動しない(2 つあると配達の宛先が決まらない)。端末から叩いたときはその窓へ移り(tmux の中なら `switch-client`、外なら `attach-session`)、そうでなければ場所(別の設定フォルダならそれも)を言って止める(終了コード 3)。
 - `--new` が無く、今の設定フォルダに同じ名前の会話が無く、別の設定フォルダにだけあるときは、起動せずに付けるべき `CLAUDE_CONFIG_DIR=<フォルダ>` を示して止める(終了コード 5。複数なら会話が一番新しいもの)。今の設定フォルダは `CLAUDE_CONFIG_DIR`、無ければ `CLAUDE_HOME`、無ければ `~/.claude`。
 - 作業フォルダのセッション記録から、名前が同じで一番新しいものを `claude --resume` で開き直す。見つからないとき、または `--new` のときだけ、`claude --name <名前>` で新しく始める。
-- 起動は、プロジェクトの tmux セッションの窓 `hub` で行う。今いるのがその窓ならその場で起動する。そうでなければ、セッションが無ければ作り、窓が無ければ作り、シェルしか動いていない窓なら起動し直して、そこで起動する。シェル以外が動いている窓は壊さず止める(終了コード 4)。作業フォルダ(`-c`)と、`CLAUDE_CONFIG_DIR`・`CLAUDE_HOME`・`PARALLEL_*` のうち環境にあるもの(`-e`)を明示して渡す。
+- 起動は、プロジェクトの tmux セッションの窓 `hub` で行う。今いるのがその窓ならその場で起動する。そうでなければ、セッションが無ければ作り、窓が無ければ作り、シェルしか動いていない窓なら起動し直して、そこで起動する。シェル以外が動いている窓は壊さず止める(終了コード 4)。作業フォルダ(`-c`)と、`CLAUDE_CONFIG_DIR`・`CLAUDE_HOME`・`BOARD_PROJECT`・`PARALLEL_*` のうち環境にあるもの(`-e`)を明示して渡す。
 - 窓で起動したあと、端末から叩いていれば画面を窓 hub へ移す。端末でないとき、`--no-attach`、`HUB_SESSION_NO_ATTACH=1`(board の「hub を始める」が付ける)のときは、移さず場所を言って終わる(終了コード 0)。
 - tmux のセッション名は、環境変数 `PARALLEL_SESSION` → `~/bin/*-parallel.sh` のうち `PARALLEL_ROOT` が作業フォルダと同じものの `PARALLEL_SESSION` → 作業フォルダの名前、の順に決める。
+- `--window <窓の名前>` を付けると、窓 `hub` の代わりにその名前の窓を使う(判定と終了コードは同じ)。班のリーダーの起動が使う。
 - `--dry-run` を付けると、実行する tmux / claude のコマンドを 1 行ずつ出すだけで何もしない。
 - tmux が無い・答えない・窓を作れないときは終了コード 6、claude を起動できないときは 127 で、理由を言って止める。
 
@@ -93,6 +102,22 @@ gh label create team:test     --color FBCA04 --description "テスト班"   --fo
 gh label create team:docs     --color 5319E7 --description "文書班"     --force
 ```
 
+班員の指示は班の文面(`teams/<班>.md`)から出す。開発班で agent 定義(`issue-worker`)があるときだけ短い指示を使う。開発以外の班には `--agent` を付けない。指示の中の報告先と `PARALLEL_HUB` は、tmux のセッションに窓 `<班>-lead` があればリーダー、無ければ PM の名前になる(実際の届け先は board が送る時点で決める)。窓の名前が `<班>-lead` になる雑務の名前(例 `--team design lead`)は起動を断る。
+
+#### 班のリーダーを起動する
+
+```bash
+<repo>-parallel.sh --lead design              # デザイン班のリーダー(本体の tmux の窓 design-lead)
+<repo>-parallel.sh --dry-run --lead design    # 実行するコマンドを出すだけ
+<repo>-parallel.sh --lead design --new        # 会話を開き直さず新しく始める
+```
+
+- 本体で `hub-session.py <リーダーの名前> --window <班>-lead` を実行する。二重起動の扱い・会話の開き直し・`--no-attach`・終了コードは、上の「hub を開く」と同じ。
+- `PARALLEL_ROLE=lead`・`PARALLEL_TEAM=<班>`・`PARALLEL_HUB=<PM の名前>`・`BOARD_PROJECT` が渡る。文面(`teams/instructions.sh <班> lead`)は `--append-system-prompt` で渡し、最初の指示は打たない。仕事は board の配達で届く。
+- モデルは `PARALLEL_LEAD_MODEL`、無ければ `PARALLEL_MODEL`、無ければ `opus[1m]`。軽い起動の引数は子と同じ。
+- リーダーは班の枠にも、`--status` の動いている子の数にも数えない。
+- 知らない班・`PARALLEL_HUB` が空・起動する名前や `--team` と一緒のときは、何も起動せず終了コード 1。
+
 子に性格を付けるとき(任意。使うプロジェクトだけ。今は pixel-agents が字幕の口調に使う):
 
 ```bash
@@ -114,21 +139,22 @@ PARALLEL_PERSONA="cheerful:明るく前に進む。困ったら素直に頼る" 
 
 ### 3. 子の進み具合を見る
 
-子は区切りごとに `flow` コマンドで記録する。hub へは送らない。進み具合と質問票の URL は、board の画面(表)でユーザーが見る。
+子は区切りごとに `flow` コマンドで記録する。hub やリーダーへは送らない。進み具合と質問票の URL は、board の画面(表)でユーザーが見る。
 
 - 記録するもの: 段階が変わった(`flow step <段階>`)、質問票を出した・回答を受け取った・仕様が確定した・実装が green になった(`flow report "<1 行>"`。URL は `--link 名前=URL` で添える)。
-- 子は hub へ SendMessage で直接送らない。「テストケースの依頼」「詰まった」「PR 案」は記録するだけで(`flow test-request <spec>`、`flow stuck`、`flow pr-draft <ファイル>`)、board の配達係が hub へ「#N の仕様ができた。ルールと例を書いて」「#N の PR 案が出た。確かめて」「#N が詰まった: …」と知らせる。PR 案は board のその題材の行に出て、ユーザーが全文を読んで承認する。
+- 子は SendMessage で直接送らない。「テストケースの依頼」「詰まった」「PR 案」は記録するだけで(`flow test-request <spec>`、`flow stuck "<理由>" --kind user|team|cross`、`flow pr-draft <ファイル>`)、board の配達係が班のリーダー(いなければ hub)へ「#N の仕様ができた。ルールと例を書いて」「#N の PR 案が出た。確かめて」「#N が詰まった: …」と知らせる。詰まりの種類は、`user`=ユーザーにしか決められない、`team`=班の中で解ける、`cross`=班をまたぐ(省くとリーダーが仕分ける)。PR 案は board のその題材の行にすぐ出て、ユーザーが全文を読んで承認する。
+- PM が班へ頼むときは `flow tell <班> "<文>"`。そのリーダーだけに届き、いなければ起きるまで待つ。
 - 質問票や説明のページを出したら、`flow report "<1 行>" --link 名前=URL` で記録するだけにする(答えはページから届く。チャットや `flow ask` で「質問票に答えて」と頼まない)。
 - ページを作らずにユーザーへ短く確認するときだけ、子も hub も `flow ask "<質問>" [--option "<選択肢>" ...] [--recommend <番号>]` で記録する。hub が子の題材について聞くときは `--topic <番号>`、全体の話なら本体のフォルダで `--topic` なし(hub の行に出る)。答えは board から質問した本人へ届く。届かなかったら `flow answers` で読む。
 - 質問票・実装前の説明の回答が届いたのに子が動かないときは、board の見張りが子へ「回答が届いている」と届け直す。子がいなければ hub へ「子を立ち上げ直して回答を渡して」と届く。hub はそのとき子を起動し直し、回答ファイルの場所を渡す。
 - hub は、子の進み具合をユーザーのチャットに書き写さない。返事が要るときだけ子に返す。
-- 子を始めるのは hub だけである(board の画面からは始めない)。空きができると board の配達係が hub へ知らせる。
+- 子を始めるのは PM と班のリーダーだけである(board の画面からは始めない)。空きができると、board の配達係が班のリーダーへ知らせる。リーダーがいないとき、開発班は hub へ知らせ、ほかの班は hub へ `parallel.sh --lead <班>` でリーダーを起こすよう促す。
 
 `flow` は `~/bin/flow`(このリポジトリの `board/flow.py` を呼ぶ 1 行のラッパー)として置く。board の起動と画面は [../../board/README.md](../../board/README.md) にある。
 
 #### テストケースを書く(hub)
 
-「#N の仕様ができた。ルールと例を書いて」が届いたら、hub が test-review スキルの手順で書く。人の承認は取らない。
+「#N の仕様ができた。ルールと例を書いて」が届いたら、hub(班のリーダーがいれば、届くのも書くのもリーダー)が test-review スキルの手順で書く。人の承認は取らない。
 
 1. 届いた作業ツリーの spec と issue を読む。ほかの issue の spec と凍結済みの `docs/test-cases/` にも目を通し、食い違いを探す。spec に食い違いや決まっていないことがあれば、凍結せずに子へ SendMessage で返す(子がユーザーに聞く)。
 2. 子の作業ツリーに `docs/test-cases/<slug>.md` を書き、凍結する。
@@ -161,9 +187,11 @@ tmux new-window -t <repo> -n watch "~/.claude/skills/dev-flow/parallel/watch.sh 
 
 issue 案が出たら、承認の前に要件と照らして結果を行に書く。hub が自分で issue を立てるときも、先に照らす([requirements.md](requirements.md))。
 
-issue 案(`flow issue-draft`)は、ユーザーが board で進め方を選んで承認する。hub には「「<進め方>」で承認された」と、することが届く。「issue なし + 全自動」はその場で直して PR・マージまで、「issue + 全自動」は `ui:none` の issue を子に任せて PR 案の承認を待たずにマージまで(PR 案は `flow withdraw <draft_id> --reason 全自動` で閉じる)、「issue + UI 確認」は `ui:detail` の issue で ui-check を通す、「issue + 質問票」は計画の grill から。全自動の 2 つは、その選択がユーザー本人のマージの許可である(board の承認の記録は本人の操作)。
+issue 案(`flow issue-draft`)は、ユーザーが board で進め方を選んで承認する。hub には「「<進め方>」で承認された」と、することが届く。「issue なし + 全自動」はその場で直して PR・マージまで、「issue + 全自動」は `ui:none` の issue を子に任せて PR 案の承認を待たずにマージまで(PR 案は `flow withdraw <draft_id> --reason 全自動` で閉じる)、「issue + UI 確認」は `ui:detail` の issue で ui-check を通す、「issue + 質問票」は計画の grill から。全自動の 2 つは、その選択がユーザー本人のマージの許可である(board の承認の記録は本人の操作)。班のリーダーがいるときは、PM が `flow tell <班> "#N は全自動"` で伝える(PR 案の知らせはリーダーに届くため)。
 
 ### 5. PR 案を検証して PR を作る
+
+班のリーダーがいれば、この節の点検と PR の作成はリーダーがする(点検の結果は `flow report --check "…" --topic <番号>`)。承認はリーダーに届き、リーダーは PR を作って CI が通るのを待ち、マージまで頼まれたときだけ `flow merge-request <PR の URL> --topic <番号>` で PM に頼む。マージするのは PM だけである。以下はリーダーがいないときの hub の手順で、点検の中身はリーダーも同じ。
 
 子から PR 案が来たら、hub はまず要件と照らし、結果を `flow report --check "要件と照らした: …" --topic <番号>` で行に書く([requirements.md](requirements.md) の「PR 案・issue 案が出たとき」。ユーザーが承認の前に読む)。次に、機械的に検証する。
 
@@ -203,8 +231,8 @@ git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 
 片付けると枠が 1 つ空く。hub は `parallel.sh --status` で空き枠と Todo の候補(Milestone、番号の順)を見て、次の issue を自分で選んで起動する。選んだ理由を `flow report "#N を始めた: <理由>"` で 1 行残す。ボードを In Progress へ移し、ユーザーに「#N を始めた」と伝える。
 
-- 枠の数は board から変わる。変わると hub へ「同時に動かす子の数が N になった」と届く。空きがあれば次の issue を選んで始め、減った分は今の子が終わるのを待つ。
-- hub が手を止めているのに空きと着手できる issue があると、board の見張りから「空きが k ある」と届く(同じ空きにつき 1 回)。そのときも同じ手順で選んで始める。
+- 枠の数は board から変わる。変わると、班のリーダー(いなければ hub)へ「同時に動かす子の数が N になった」と届く。空きがあれば次の issue を選んで始め、減った分は今の子が終わるのを待つ。
+- 班のリーダー(開発班でリーダーがいなければ hub)が手を止めているのに空きと着手できる issue があると、board の見張りから「空きが k ある」と届く(同じ空きにつき 1 回)。そのときも同じ手順で選んで始める。
 
 - `parallel.sh` は枠を超える起動を拒む。
 - 順番を変えたいときは、ボードの Todo と Inbox を動かす。Inbox は候補に出ない。
@@ -234,4 +262,4 @@ git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 
 ## 班ごとの指示文
 
-`teams/<班>.md`(dev・design・research・test・docs)に、班員とリーダーの指示文のもとがある。`teams/instructions.sh <班> member <名前> <作業ツリー> <ブランチ>` / `teams/instructions.sh <班> lead` が、差し込み口(`{{名前}}`、行頭の `{{?名前}}` `{{!名前}}`)を埋めて標準出力に出す。dev の班員の文面は `parallel.sh --dry-run` の「渡す指示」と同じ。`parallel.sh` からはまだ使っていない(#37)。
+`teams/<班>.md`(dev・design・research・test・docs)に、班員とリーダーの指示文のもとがある。`teams/instructions.sh <班> member <名前> <作業ツリー> <ブランチ>` / `teams/instructions.sh <班> lead` が、差し込み口(`{{名前}}`、行頭の `{{?名前}}` `{{!名前}}`)を埋めて標準出力に出す。`parallel.sh` は、班員の指示(開発班で agent 定義があるときを除く)とリーダーの `--append-system-prompt` にこれを使う。リーダーの文面は tmux の引数で渡るので、8KB 未満に保つ。

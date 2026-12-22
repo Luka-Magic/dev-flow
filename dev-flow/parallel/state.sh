@@ -6,7 +6,8 @@
 #   state_of <文字>                              … 実行中 / 確認待ち★ / 入力待ち
 #   idle_minutes <セッション> <窓> <状態>        … 入力待ちが続いている分数（それ以外は 0）
 #   stall_mark <分>                              … しきい値を超えていたら " 停滞★"
-#   child_windows <セッション> <ルート>          … 「番号:名前」。watch と、兄弟作業ツリー以外の窓は除く
+#   child_windows <セッション> <ルート>          … 「番号:名前」。watch と班のリーダーの窓と、兄弟作業ツリー以外の窓は除く
+#   is_lead_window <窓の名前>                    … 班のリーダーの窓（<班>-lead）なら 0
 #
 # 状態の見分け方:
 #   実行中     … 画面に "esc to interrupt" がある（Claude が動いている）
@@ -53,12 +54,20 @@ stall_mark() {     # stall_mark <分> [しきい値]
   return 0
 }
 
+is_lead_window() {  # 班のリーダーの窓の名前（完全一致）。班の一覧は parallel.sh の TEAMS_ALL と同じ
+  case "$1" in
+    dev-lead|design-lead|research-lead|test-lead|docs-lead) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 child_windows() {  # child_windows <セッション> <リポジトリ本体のパス>
   local session="$1" root="$2" parent base
   parent="$(dirname "$root")"; base="$(basename "$root")"
   tmux list-windows -t "$session" -F '#{window_index}:#{window_name}:#{pane_current_path}' 2>/dev/null \
   | while IFS=: read -r idx name path; do
       [[ "$name" == watch ]] && continue
+      is_lead_window "$name" && continue
       case "$path" in
         "$parent/$base-"*) echo "$idx:$name" ;;
         "${PARALLEL_WORKTREE_DIR:-/nonexistent}/"*) echo "$idx:$name" ;;
