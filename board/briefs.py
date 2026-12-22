@@ -73,6 +73,14 @@ def _parse(path: Path, default_topic: str) -> tuple[str, int, str, bool]:
     return _PARSED[key]
 
 
+def _modified_at(path: Path) -> float | None:
+    """ページのファイルの更新時刻(返事待ちの起点)。読めなければ None。"""
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
 def scan(folder: Path) -> list[dict]:
     """置き場所の実装前の説明のページ。ファイル名の順。"""
     if not folder.is_dir():
@@ -96,6 +104,7 @@ def scan(folder: Path) -> list[dict]:
             "answered": rounds.get(topic, (0, 0.0))[0] >= round_,
             "answered_at": rounds[topic][1] if rounds.get(topic, (0, 0.0))[0] >= round_ else None,
             "title": title,
+            "modified_at": _modified_at(path),
             "date": m.group(1),
             "form": form,  # 回答欄(data-topic)があるか。無いページは読むだけで、答えを待たない
         })

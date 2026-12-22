@@ -34,7 +34,7 @@ def test_switching_automatic_sends_off_still_delivers_what_the_user_did(app, boa
     assert app.courier.sent == []
     app.auto_send = True
     deliver_now(app)
-    assert app.courier.sent[0] == ("demo_hub", "board: demo #5 の PR 案が出た。確かめて")
+    assert app.courier.sent[0] == ("demo_hub", "board: demo #5 の PR 案が出た。確かめて。要件と照らした結果も flow report で行に書いて(手順: ~/.claude/skills/dev-flow/parallel/requirements.md)")
 
 
 def test_the_watcher_runs_right_away_when_woken():

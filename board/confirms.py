@@ -6,6 +6,7 @@
   id      … 種類ごとに決まる名前(ask の ask_id、案の draft_id、詰まったの stuck_id など)
   who     … 確認を出した相手: 確認はセッション ID(無ければ "child")、案と詰まったは "child"、ページは "child"
   answer  … 答え {"text", "at"}。まだなら None
+  since   … 返事待ちの起点(エポック秒。読めなければ None)。記録のものは at と同じ。ページは at を持たず、別に持つ
   closed  … 答えは無いが、もう待たない(新しい案に置き換わった・詰まったのあとに子が進んだ・案のあとに完了した)
 """
 from __future__ import annotations
@@ -25,6 +26,11 @@ SHEET_WHAT = {"plan": "計画の質問票", "spec": "仕様の質問票", "revie
 STUCK_WHAT = "詰まった"
 PAGE_WORDS = ("質問票", "実装前の説明")
 MOVED_ON = ("step", "report", "pr_draft", "issue_draft")  # 詰まったのあとにこれがあれば、子は先へ進んだ
+
+
+def is_check(line: dict) -> bool:
+    """PM が要件と照らした報告(flow report --check)か。子が書いたものではないので、子が進んだ印にしない。"""
+    return line.get("kind") == "report" and line.get("check") is True
 
 
 def sheet_url(sheet: dict, grill_base: str) -> str:
@@ -62,7 +68,7 @@ def stuck_id(line: dict) -> str:
 def _item(kind: str, id_: str, topic: str, what: str, text: str, at: float | None, url: str | None = None,
           who: str = "child", answer: dict | None = None, closed: bool = False, **extra: object) -> dict:
     return {"id": id_, "kind": kind, "who": who, "topic": topic, "what": what, "text": text, "at": at, "url": url,
-            "answer": answer, "closed": closed, **extra}
+            "answer": answer, "closed": closed, "since": at, **extra}
 
 
 def _count(value: object) -> int | None:
@@ -83,12 +89,13 @@ def _pages(t: Topic, grill_base: str, answer_files: dict) -> list[dict]:
                          str(s.get("title") or ""), None,
                          sheet_url(s, grill_base), answer=answer,
                          round=rnd if isinstance(rnd, int) and not isinstance(rnd, bool) else 1,
-                         questions=_count(s.get("question_count"))))
+                         questions=_count(s.get("question_count")),
+                         since=record_epoch({"ts": s.get("updated_at")})))  # 待ち始め(at は配達と回答の判定に使うので別の欄)
     for b in t.briefs:
         answer = {"text": None, "at": b.get("answered_at")} if b.get("answered") else None
         out.append(_item("brief", f"brief:{b['topic']}:{int(b.get('round') or 1)}", str(b["topic"]), "実装前の説明",
                          str(b.get("title") or ""), None, b.get("url"), answer=answer, round=int(b.get("round") or 1),
-                         closed=b.get("form") is False))
+                         closed=b.get("form") is False, since=b.get("modified_at")))
     link = briefing_link(t)
     if link and embed_url(link, grill_base) not in {x["url"] for x in out}:
         out.append(_item("brief", f"brief-link:{t.key}", t.key, "実装前の説明", "", None, embed_url(link, grill_base)))
@@ -119,7 +126,7 @@ def _from_records(t: Topic) -> list[dict]:
                              cwd=x.get("cwd"), ts=str(x.get("ts", ""))))
         elif kind == "stuck":
             sid = stuck_id(x)
-            moved = any(y.get("kind") in MOVED_ON for y in lines[i + 1:])
+            moved = any(y.get("kind") in MOVED_ON and not is_check(y) for y in lines[i + 1:])
             out.append(_item("stuck", sid, t.key, STUCK_WHAT, str(x.get("text", "")), record_epoch(x),
                              answer=answers.get(sid), closed=moved, options=[], recommend=None, ts=str(x.get("ts", ""))))
         elif kind in DRAFT_KINDS and isinstance(x.get("draft_id"), str):

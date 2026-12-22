@@ -14,6 +14,7 @@ from __future__ import annotations
 import time
 from pathlib import PurePosixPath
 
+import alerts
 import briefs
 import confirms
 import detail
@@ -126,7 +127,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
     stage, estimated = rows.stage_of(t)
     title = rows.title_of(t)
     found = confirms.items(t, grill_base, answer_files, done=stage == stages.DONE)  # 確認ごと: 返事待ち・今見るもの・確認の箱・配達の元
-    waiting = detail.waiting(t, grill_base, found)
+    waiting = detail.waiting(t, grill_base, found, now)
     session = t.sessions[0] if t.sessions else None
     utter = (said or {}).get(session["session_id"], []) if session else []
     if past_said:  # hub: 前のセッションの返事も、いまの返事と時刻の順に並べる(同じ発言は 1 つに)
@@ -137,8 +138,10 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
     test = (acts.get(session["session_id"]) or {}).get("test") if session else None  # 最後のテストの合図
     if session:  # いましていること(会話記録から)と許可待ち
         session = liveness.with_activity(session, acts.get(session["session_id"]), now)
-    if session and waiting:
+    status = status_of(stage, any(c["kind"] in REOPENING for c in confirms.pending(found)))
+    if session and waiting:  # 知らせを足す前に見る: Waiting は、ユーザーの答えを待っているときだけ
         session = sessions.with_waiting(session)
+    waiting = [*waiting, *alerts.alerts(session, t.prs, status, now)]
     return {
         "id": f"{t.project or '_other'}/{t.key}",
         "project": t.project or None,
@@ -150,7 +153,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "stage_label": stages.LABELS[stage],
         "stage_index": stages.ORDER[stage],
         "stage_estimated": estimated,  # 記録が無く、質問票・ページ・動いている子から推し量った段階
-        "status": status_of(stage, any(c["kind"] in REOPENING for c in confirms.pending(found))),
+        "status": status,
         "waiting": waiting,
         "session": session,
         "launch": t.launch if not session else None,
@@ -372,6 +375,12 @@ def _slot_counts(value: object) -> dict[str, int]:
     return {"dev": value} if isinstance(value, int) and not isinstance(value, bool) else {}
 
 
+def _mark_stranded(row: dict, tab_hub: dict | None, now: float, wait: float) -> dict:
+    """回答を渡せない行の返事待ちを足し、知らせより前に並べる。"""
+    marked = redeliver.mark_stranded(row, tab_hub, now, wait)
+    return {**marked, "waiting": alerts.alerts_last(marked["waiting"])}
+
+
 def with_group_slots(groups: list[dict], view: dict | None) -> list[dict]:
     """各班の見出しに、hub の slots.teams.<班> に limit を足した枠を入れる。hub の slots が無ければ None のまま。"""
     if view is None:
@@ -439,7 +448,7 @@ def compose(data: dict) -> dict:
             # hub が自分で進めている題材(issue でなく、子もいない行)は、hub へ送れる
             tab["rows"] = [{**r, "can_send": True, "send_to": "hub"} if hub_runs(r) else r for r in tab["rows"]]
     wait = float(data.get("redeliver_wait") or redeliver.WAIT)
-    tabs = [{**tab, "rows": [redeliver.mark_stranded(r, tab["hub"], now, wait) for r in tab["rows"]]} for tab in tabs]
+    tabs = [{**tab, "rows": [_mark_stranded(r, tab["hub"], now, wait) for r in tab["rows"]]} for tab in tabs]
     live = [sessions.session_view(s, now) for s in alive]
     tabs = [_resolve_outbox(tab, live, now) for tab in tabs]
     if by_project.get(OTHER):

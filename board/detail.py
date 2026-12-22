@@ -8,10 +8,12 @@ import confirms
 import persona
 import routes
 import stages
-from confirms import embed_url, record_epoch, sheet_url
+from confirms import embed_url, is_check, record_epoch, sheet_url
 from rows import DRAFT_KINDS, Topic, record_links, waiting_sheets
+from sessions import duration_text
 
 HISTORY_MAX = 200
+LONG_WAIT_SECONDS = 3 * 3600  # これ以上待たせている返事待ちに、時間を添える
 PREVIEW_WORDS = ("プレビュー", "preview")
 
 
@@ -117,12 +119,17 @@ CI_FAILED = frozenset({"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQ
 CI_DONE_OK = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})
 
 
+def check_result(check: dict) -> str:
+    """検査 1 件の結果(CheckRun は conclusion、StatusContext は state)。"""
+    return str(check.get("conclusion") or check.get("state") or "").upper()
+
+
 def ci_state(pr: dict) -> str | None:
     """PR の CI: passed / failed / running。検査が 1 つも無ければ None。"""
     checks = [c for c in pr.get("statusCheckRollup") or [] if isinstance(c, dict)]
     if not checks:
         return None
-    results = [str(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
+    results = [check_result(c) for c in checks]
     if any(r in CI_FAILED for r in results):
         return "failed"
     if all(r in CI_DONE_OK and str(c.get("status") or "COMPLETED").upper() == "COMPLETED"
@@ -177,17 +184,26 @@ def _wait(what: str, url: str | None, title: str = "") -> dict:
     return {"what": what, "label": f"返事待ち: {what}", "url": url, "title": title}
 
 
-def waiting(t: Topic, grill_base: str, found: list[dict] | None = None) -> list[dict]:
+def _aged(what: str, since: float | None, now: float | None) -> str:
+    """長居した返事待ちには、待っている時間を添える。"""
+    if since is None or now is None or now - since < LONG_WAIT_SECONDS:
+        return what
+    return f"{what}・{duration_text(int((now - since) // 60))} 待ち"
+
+
+def waiting(t: Topic, grill_base: str, found: list[dict] | None = None, now: float | None = None) -> list[dict]:
     """返事待ちのもの(人が答える・承認するもの)。確認ごと(confirms)の答えの無いものから。
     ページと案は 1 件ずつ、確認はまとめて「確認 n 件」、詰まったは 1 件ずつ。"""
     open_ = confirms.pending(found if found is not None else confirms.items(t, grill_base))
-    out = [_wait(c["what"] + (f"({c['questions']} 問)" if c.get("questions") else ""), c["url"], c["text"])
+    out = [_wait(_aged(c["what"] + (f"({c['questions']} 問)" if c.get("questions") else ""), c["since"], now),
+                 c["url"], c["text"])
            for c in open_ if c["kind"] in ("sheet", "brief")]
-    out += [_wait(c["what"], None, c["text"]) for c in confirms.open_drafts(open_)]
+    out += [_wait(_aged(c["what"], c["since"], now), None, c["text"]) for c in confirms.open_drafts(open_)]
     asks = [c for c in open_ if c["kind"] == "ask"]
     if asks:
-        out.append(_wait(f"確認 {len(asks)} 件", None, asks[0]["text"]))
-    out += [_wait(c["what"], None, c["text"]) for c in open_ if c["kind"] == "stuck"]
+        oldest = min((c["since"] for c in asks if c["since"] is not None), default=None)
+        out.append(_wait(_aged(f"確認 {len(asks)} 件", oldest, now), None, asks[0]["text"]))
+    out += [_wait(_aged(c["what"], c["since"], now), None, c["text"]) for c in open_ if c["kind"] == "stuck"]
     return out
 
 
@@ -204,7 +220,7 @@ def answers(t: Topic, diagrams_dir: str, since: float, answer_files: dict | None
         return []
     sent = [x for x in t.records if x.get("kind") == "sent" and x.get("redeliver")]
     own = [e for e in (record_epoch(x) for x in t.records if not (x.get("kind") == "sent" and x.get("redeliver"))
-                       and x.get("kind") not in NOT_PROGRESS) if e is not None]
+                       and x.get("kind") not in NOT_PROGRESS and not is_check(x)) if e is not None]
     out = []
     pages = found if found is not None else confirms.items(t, answer_files=answer_files)
     for c in pages:

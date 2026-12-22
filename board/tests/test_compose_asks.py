@@ -1,13 +1,15 @@
 """確認ごと(flow ask): 行の返事待ちに「確認 n 件」、枠で 1 件ずつ答える。答えたものは履歴へ。"""
 from __future__ import annotations
 
-from samples import find_row, grill_topic, inputs, issue, session, step
+from samples import NOW, find_row, grill_topic, inputs, issue, session, step, ts
 
 import compose
 
+ASKED = ts(NOW - 60)  # 古いと返事待ちに「待ち」が付く
+
 
 def ask(ask_id: str, text: str, options=(), recommend=None, sid="sid-demo-7") -> dict:
-    return {"ts": "2026-09-01T11:00:00", "kind": "ask", "ask_id": ask_id, "text": text, "options": list(options),
+    return {"ts": ASKED, "kind": "ask", "ask_id": ask_id, "text": text, "options": list(options),
             "recommend": recommend, "session_id": sid, "cwd": "/work/demo/.claude/worktrees/7-export"}
 
 
@@ -20,8 +22,8 @@ def test_open_questions_are_waiting_on_their_row_and_listed_for_answering():
 
     assert [w["label"] for w in row["waiting"]] == ["返事待ち: 確認 2 件"]
     assert row["asks"] == [
-        {"ask_id": "a1", "kind": "ask", "text": "列の名前は", "options": ["件数", "数"], "recommend": 1, "ts": "2026-09-01T11:00:00"},
-        {"ask_id": "a2", "kind": "ask", "text": "色は", "options": [], "recommend": None, "ts": "2026-09-01T11:00:00"}]
+        {"ask_id": "a1", "kind": "ask", "text": "列の名前は", "options": ["件数", "数"], "recommend": 1, "ts": ASKED},
+        {"ask_id": "a2", "kind": "ask", "text": "色は", "options": [], "recommend": None, "ts": ASKED}]
 
 
 def test_answered_question_leaves_waiting_and_stays_in_history():

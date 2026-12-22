@@ -39,7 +39,7 @@ def with_activity(view: dict, act: dict | None, now: float) -> dict:
     doing = act.get("doing") or "考えている"
     detail = doing if quiet is None or quiet < 1 else f"{doing} · 最後の出力 {duration_text(quiet)} 前"
     return {**view, "label": f"Working {duration_text(busy)}" if busy is not None else view["label"],
-            "detail": detail, "quiet": bool(quiet is not None and quiet >= QUIET_MINUTES)}
+            "detail": detail, "quiet": bool(quiet is not None and quiet >= QUIET_MINUTES), "quiet_minutes": quiet}
 
 
 def _find(text: str, sent_at: float, acts: dict[str, dict]) -> tuple[str, dict] | None:

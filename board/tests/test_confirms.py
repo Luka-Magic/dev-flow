@@ -1,7 +1,7 @@
 """確認ごと(だれが・どの題材で・何を・いつ)とその答え: 質問票・実装前の説明・確認・PR 案・issue 案・詰まった を 1 つの形で。"""
 from __future__ import annotations
 
-from samples import find_row, inputs, issue, report, session, step
+from samples import NOW, find_row, inputs, issue, report, session, step, ts as local_ts
 
 import compose
 import confirms
@@ -43,7 +43,7 @@ def test_every_kind_has_the_same_shape():
 
 
 def test_stuck_shows_as_waiting_and_can_be_answered_on_the_row():
-    data = inputs(records={("demo", "7"): [step("implement", issue=7), stuck("テストの DB に入れない")]},
+    data = inputs(records={("demo", "7"): [step("implement", issue=7), stuck("テストの DB に入れない", local_ts(NOW - 60))]},
                   gh={"demo": {"issues": [issue(7)], "prs": []}},
                   sessions=[session("demo-7", "/work/demo/.claude/worktrees/7-export", minutes_ago=3)])
 

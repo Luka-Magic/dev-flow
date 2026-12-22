@@ -1,7 +1,7 @@
 """R2 返事待ち(「自分の番」は廃止。何を待っているかは行と枠だけで分かる)。"""
 from __future__ import annotations
 
-from samples import find_row, grill_topic, inputs, issue, session, step
+from samples import NOW, find_row, grill_topic, inputs, issue, session, step, ts
 
 import compose
 
@@ -19,7 +19,7 @@ def test_r2_waiting_question_sheet_is_waiting_with_its_url():
 
 
 def _draft(kind: str, draft_id: str, title: str = "feat: 書き出し") -> dict:
-    return {"ts": "2026-09-01T11:00:00", "kind": kind, "draft_id": draft_id, "title": title, "body": "本文", "issue": 5}
+    return {"ts": ts(NOW - 60), "kind": kind, "draft_id": draft_id, "title": title, "body": "本文", "issue": 5}
 
 
 def test_r2_pr_draft_waiting_for_approval_is_waiting_until_approved():
