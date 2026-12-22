@@ -103,6 +103,7 @@ def records(root: Path) -> None:
         step("plan", 500, issue=8, title="タグで絞り込む"), step("spec", 300, issue=8),
         step("briefing", 50, issue=8),
         report("実装前の説明を出した", 45, issue=8, links={"実装前の説明": "http://127.0.0.1:8787/demo-brief-tags.html"})])
+    write_records(root, "sample_app", "_lead-design", [report("班員を 1 人起動した(#52)", 6)])
     write_records(root, "notes_site", "12", [step("plan", 20, issue=12, title="検索を速くする")])
     write_records(root, "old_tool", "3", [step("spec", 60, issue=3, title="設定の読み込みを直す")])
     # hub が聞いている全体の確認 2 件と、子の題材への確認 1 件(flow ask の記録)
@@ -274,6 +275,7 @@ def session_docs() -> list[dict]:
         sess("sample-56", f"{wt}/56-sticky-header", "idle", 960),  # 記録が無く、実装前の説明の回答待ち
         sess("sample-fix-readme", f"{wt}/fix-readme", "idle", 8),
         sess("sample_app_hub", f"{WORK}/sample_app", "idle", 2),
+        sess("sample_app_hub-design-lead", f"{WORK}/sample_app", "idle", 6),  # デザイン班のリーダー(班の見出しのすぐ下に出る)
         sess("notes-8", f"{WORK}/notes_site/.claude/worktrees/8-tags", "idle", 44),
         sess("scratch", f"{WORK}/scratch", "busy", 0),
         sess("note-taking-ideas", f"{WORK}/ideas", "idle", 30),
