@@ -20,6 +20,7 @@ import confirms
 import detail
 import feeling
 import hub
+import inbox
 import leads
 import liveness
 import outbox
@@ -495,6 +496,10 @@ def compose(data: dict) -> dict:
                 tab["hub"] = {**tab["hub"], "slot_state": state, "wrapper": conf.get("wrapper")}
             tab["hub"] = {**tab["hub"], "slots": view}
             tab["groups"] = with_group_slots(tab["groups"], view)
+        entry = data.get("inbox", {}).get(tab["project"])
+        if tab["hub"] is not None and entry is not None:  # 見張りの「Inbox の知らせ」に使う
+            lines = data.get("records", {}).get((tab["project"], hub.HUB_KEY), [])
+            tab["hub"] = {**tab["hub"], "inbox": inbox.state(entry, lines)}
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])
             # hub が自分で進めている題材(issue でなく、子もいない行)は、hub へ送れる
