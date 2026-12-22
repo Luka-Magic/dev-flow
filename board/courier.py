@@ -24,7 +24,7 @@ from board_app import app_inputs
 from deliver import deliver
 
 KIND_LABELS = {**outbox.KIND_LABELS, "page": "回答の届け直し", "vacancy": "空きの知らせ"}
-AUTO_KINDS = ("draft_notice", "stuck_notice", "page", "vacancy")
+AUTO_KINDS = ("draft_notice", "stuck_notice", "report_notice", "tell", "merge_request", "page", "vacancy")
 
 
 def _loading(data: dict) -> bool:

@@ -4,7 +4,11 @@
   flow step <段階>             段階が変わった(計画 / 仕様 / … / レビュー / 完了)
   flow report "<1 行>"         報告(--link 名前=URL で成果物やプレビューを添えられる)
                                --check は PM が要件と照らした結果(子が先へ進んだ印にしない)
-  flow stuck "<理由>"          詰まった
+  flow stuck "<理由>" [--kind user|team|cross]
+                               詰まった。種類: user=ユーザーの判断が要る / team=班の中で解ける / cross=班をまたぐ
+  flow merge-request <PR の URL か番号>
+                               リーダーが PM にマージを頼む(班員からは使えない)
+  flow tell <班> "<文>"        PM が班のリーダーに伝える(班員からは使えない)
   flow test-request <spec>     仕様ができたので、hub にテストケース(ルールと例)を頼む
   flow pr-draft <ファイル>     PR 案(1 行目がタイトル、残りが本文)
   flow issue-draft <ファイル>  issue 案(同じ形)
@@ -24,7 +28,8 @@
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
   プロジェクト … BOARD_PROJECT → git の共通ディレクトリ(worktree でも本体)の親フォルダ名
   題材         … BOARD_TOPIC → ブランチ名の #N → worktree のフォルダ名の先頭の番号 → ブランチ名
-                 (本体のフォルダ(hub)で --topic が無ければ hub の行 _hub。ブランチ名の main を題材にしない)
+                 (本体のフォルダ(hub)で --topic が無ければ hub の行 _hub。ブランチ名の main を題材にしない。
+                  ただし班のリーダー(PARALLEL_ROLE=lead と PARALLEL_TEAM)は自分の行 _lead-<班>)
 置き場所は BOARD_ROOT(既定 ~/.agent/devflow)。
 """
 from __future__ import annotations
@@ -41,6 +46,7 @@ from pathlib import Path
 import bug_cli
 import confirms
 import feeling
+import leads
 import persona
 import records
 import rows
@@ -56,6 +62,9 @@ SESSION_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
 HUB_TOPIC = "_hub"  # hub.HUB_KEY と同じ(hub の記録)
 MAX_OPTIONS = 8
 MAX_PERSONA_NOTE = persona.MAX_NOTE
+STUCK_SCOPES = confirms.STUCK_SCOPES
+PR_RE = re.compile(r"[1-9][0-9]{0,8}|https://[A-Za-z0-9._~-]+(?::[0-9]+)?(?:/[A-Za-z0-9._~-]+)+/pull/[1-9][0-9]{0,8}")
+LEAD_ONLY = ("merge-request", "tell")  # 班員(PARALLEL_ROLE=child)からは断る
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -108,6 +117,31 @@ def in_main_folder(cwd: Path) -> bool:
     git_dir = _git(cwd, "rev-parse", "--path-format=absolute", "--git-dir")
     common = _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
     return bool(git_dir) and git_dir == common
+
+
+def default_topic(cwd: Path, env: dict[str, str]) -> str | None:
+    """本体のフォルダで --topic が無いときの題材: 班のリーダーは自分の行、ほかは hub の行。"""
+    if env.get("BOARD_TOPIC") or not in_main_folder(cwd):
+        return None
+    team = env.get("PARALLEL_TEAM")
+    if env.get("PARALLEL_ROLE") == "lead" and team in teams.TEAMS:
+        return leads.topic_of(team)
+    return HUB_TOPIC
+
+
+def stuck_entry(args: argparse.Namespace, env: dict[str, str]) -> dict:
+    """詰まった 1 件。board で返事ができるように、名前と出したセッションを残す。種類は指定したときだけ。"""
+    if args.kind is not None and args.kind not in STUCK_SCOPES:
+        raise ValueError(f"--kind は {' / '.join(STUCK_SCOPES)} のどれか: {args.kind!r}")
+    entry = {"kind": "stuck", "stuck_id": f"stuck-{secrets.token_hex(5)}", "text": one_line(args.text),
+             "session_id": env.get("CLAUDE_CODE_SESSION_ID", "")}
+    return {**entry, "scope": args.kind} if args.kind else entry
+
+
+def merge_entry(pr: str) -> dict:
+    if not PR_RE.fullmatch(pr):
+        raise ValueError(f"PR は https の …/pull/<番号> か、正の番号: {pr!r}")
+    return {"kind": "merge_request", "request_id": f"mr-{secrets.token_hex(5)}", "pr": pr}
 
 
 def build_ask(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dict:
@@ -195,7 +229,15 @@ def build_parser() -> argparse.ArgumentParser:
     common(sp)
     sp = sub.add_parser("stuck", help="詰まった")
     sp.add_argument("text")
+    sp.add_argument("--kind", help=f"詰まりの種類({' / '.join(STUCK_SCOPES)})")
     common(sp)
+    sp = sub.add_parser("merge-request", help="PM にマージを頼む")
+    sp.add_argument("pr", help="PR の URL か番号")
+    common(sp)
+    sp = sub.add_parser("tell", help="PM から班のリーダーへの連絡")
+    sp.add_argument("team", help=f"班({' / '.join(teams.TEAMS)})")
+    sp.add_argument("text")
+    sp.add_argument("--project", help="プロジェクト名(既定: 作業フォルダから)")
     sp = sub.add_parser("test-request", help="仕様ができた。hub にテストケース(ルールと例)を頼む")
     sp.add_argument("spec", help="spec のパス(作業ツリーからの相対)")
     common(sp)
@@ -254,9 +296,12 @@ def build_entry(args: argparse.Namespace, cwd: Path, env: dict[str, str]) -> dic
         entry = {"kind": "report", "text": one_line(args.text), **({"check": True} if args.check else {})}
         links = parse_links(args.link)
         return {**entry, "links": links} if links else entry
-    if args.cmd == "stuck":  # board で返事ができるように、名前と出したセッションを残す
-        return {"kind": "stuck", "stuck_id": f"stuck-{secrets.token_hex(5)}", "text": one_line(args.text),
-                "session_id": env.get("CLAUDE_CODE_SESSION_ID", "")}
+    if args.cmd == "stuck":
+        return stuck_entry(args, env)
+    if args.cmd == "merge-request":
+        return merge_entry(args.pr)
+    if args.cmd == "tell":
+        return {"kind": "tell", "tell_id": f"tell-{secrets.token_hex(5)}", "text": one_line(args.text)}
     if args.cmd == "test-request":  # hub が書く先(作業ツリー)と読む spec を残す
         return {"kind": "test_request", "request_id": f"tr-{secrets.token_hex(5)}", "spec": one_line(args.spec),
                 "worktree": str(work_tree(cwd))}
@@ -294,14 +339,19 @@ def main(argv: list[str] | None = None, cwd: Path | None = None, env: dict[str, 
         project = args.project or detect_project(cwd, env)
         if args.cmd == "answers":
             return print_answers(root, records.check_key(project, "プロジェクト名"), env)
-        given = args.topic
-        if args.cmd != "answers" and not given and not env.get("BOARD_TOPIC") and in_main_folder(cwd):
-            given = HUB_TOPIC
+        if args.cmd in LEAD_ONLY and env.get("PARALLEL_ROLE") == "child":
+            raise ValueError(f"flow {args.cmd} は班員からは使えない(リーダーか PM が使う)")
+        if args.cmd == "tell":
+            given = leads.topic_of(teams.check_team(args.team))
+        else:
+            given = args.topic or default_topic(cwd, env)
         topic, issue = (given, None) if given else detect_topic(cwd, env)
         if given and given.isdigit():
             issue = int(given)
-        if args.issue is not None:
+        if args.cmd != "tell" and args.issue is not None:
             issue = args.issue
+        if leads.team_of_key(topic):  # リーダーの行は番号を持たない
+            issue = None
         if not project or not topic:
             raise ValueError("プロジェクトか題材が決まらない。--project と --topic で渡してください")
         entry = build_entry(args, cwd, env)

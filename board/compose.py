@@ -20,6 +20,7 @@ import confirms
 import detail
 import feeling
 import hub
+import leads
 import liveness
 import outbox
 import persona
@@ -48,7 +49,7 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
     for (project, key), lines in sorted(data.get("records", {}).items()):
         if key == hub.HUB_KEY:  # hub の記録は行にしない(hub の 1 行に出す)
             continue
-        issue = rows.record_issue(key, lines)
+        issue = None if leads.team_of_key(key) else rows.record_issue(key, lines)
         t = get(project, str(issue) if issue else key, issue)
         t.records.extend(lines)
     for project, doc in sorted(data.get("gh", {}).items()):
@@ -74,11 +75,15 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         elif (project, sheet.get("topic")) in topics or not sheet.get("archived"):
             get(project, str(sheet.get("topic")), None).sheets.append(sheet)
     now = data["now"]
+    lead_names = set().union(*(leads.names(c.get("hub")) for c in data.get("projects", {}).values()), set())
     for s in alive_sessions(data):
         where = sessions.locate(s.get("cwd", ""), data.get("projects", {}))
-        if where and where[1]:
+        if where and where[1] and s.get("name") not in lead_names:
             project, key, n = where
             get(project, key, n).sessions.append(sessions.session_view(s, now))
+    for project, found_leads in _lead_sessions(data).items():  # リーダーは作業フォルダではなく名前で見分ける
+        for team, view in found_leads.items():
+            get(project, leads.topic_of(team), None).sessions.append(view)
     for c in data.get("child_panes", []):  # 子の窓があるのにセッションがまだ無い = 起動の途中か、確認で止まっている
         where = sessions.locate(str(c.get("cwd", "")), data.get("projects", {}))
         if where and where[1] and where[0] == c.get("project"):
@@ -93,6 +98,20 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         if found and (found[0], str(found[1])) in topics:  # ページだけでは行を作らない(古い説明で行を戻さない)
             get(found[0], str(found[1]), found[1]).briefs.append({**b, "url": f"{grill_base}{b['file']}"})
     return topics
+
+
+def _lead_sessions(data: dict) -> dict[str, dict[str, dict]]:
+    """{プロジェクト: {班: 動いているリーダーのセッション(session_view)}}。"""
+    alive = alive_sessions(data)
+    return {project: {team: sessions.session_view(s, data["now"])
+                      for team, s in leads.sessions_of(conf.get("hub"), alive).items()}
+            for project, conf in data.get("projects", {}).items()}
+
+
+def _lead_row_shown(row: dict, t: Topic, now: float) -> bool:
+    """リーダーの行は、いるか、答えを待つもの・届いていないもの(古くないもの)があるときだけ。"""
+    return (bool(t.sessions) or bool(confirms.pending(confirms.items(t)))
+            or any(not outbox.is_expired(x, now) for x in row["outbox"]))
 
 
 def branch_topic(project: str, pr: dict, topics: dict[tuple[str, str], Topic]) -> str | None:
@@ -120,12 +139,20 @@ def status_of(stage: str, open_confirms: bool = False) -> str:
     return "todo" if stage == stages.TODO else "active"
 
 
+def _lead_route(t: Topic, team: str | None) -> str | None:
+    """この行のものを回すリーダーの班。issue の行か、班の記録のある行だけ(ほかは PM 自身の題材なので回さない)。"""
+    explicit = t.issue is not None or any(x.get("kind") == "team" for x in t.records)
+    return team if explicit else None
+
+
 def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/",
               diagrams_dir: str = "~/.agent/diagrams", horizon: float = redeliver.HORIZON,
               answer_files: dict | None = None, said: dict | None = None, chat_logs: dict | None = None,
               acts: dict | None = None, states: dict | None = None, past_said: list[dict] | None = None) -> dict:
     stage, estimated = rows.stage_of(t)
-    title = rows.title_of(t)
+    lead_team = leads.team_of_key(t.key)
+    title = leads.title_of(lead_team) if lead_team else rows.title_of(t)
+    team = None if t.key == hub.HUB_KEY else lead_team or teams.team_of(t.records, t.gh_issue)  # PM の行は null
     found = confirms.items(t, grill_base, answer_files, done=stage == stages.DONE)  # 確認ごと: 返事待ち・今見るもの・確認の箱・配達の元
     waiting = detail.waiting(t, grill_base, found, now)
     session = t.sessions[0] if t.sessions else None
@@ -166,7 +193,9 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "started": rows.started_at(t),
         "latest": latest,
         "said": None if latest else detail.first_line(utter),  # 報告が無い行は、最新の発言の 1 行目を淡く出す
-        "team": None if t.key == hub.HUB_KEY else teams.team_of(t.records, t.gh_issue),  # 班(PM の行は null)
+        "team": team,  # 班(PM の行は null)
+        "lead_route": _lead_route(t, team),  # 配達を回すリーダーの班(None なら PM のまま)
+        "is_lead": bool(lead_team),  # 班のリーダーの行(pixel-agents が読む)
         "persona": persona.persona_of(t.records),  # 子の性格 {tone, note}(flow persona)
         "line": persona.line_of(t.records),  # 性格に寄せたひとこと {text, stage}(flow say)
         "feeling": feeling.feeling_of(t.records),  # いまの調子 {state, mood, note, ts}(flow status)
@@ -175,11 +204,11 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "history": detail.history(t.records, utter),
         "artifacts": detail.artifacts(t, grill_base),
         "focus": detail.focus(t, grill_base, found),
-        "asks": [confirms.ask_view(c) for c in confirms.pending(found) if c["kind"] in ("ask", "stuck")],
+        "asks": [confirms.ask_view(c) for c in confirms.answerable(found) if c["kind"] in ("ask", "stuck")],
         "answers": detail.answers(t, diagrams_dir, now - horizon, answer_files, found),
         "outbox": outbox.items(t.records, found, t.project, t.key, t.issue, is_hub=t.key == hub.HUB_KEY,
                                chat_logs={s.get("topic"): (chat_logs or {}).get(s.get("topic"), []) for s in t.sheets
-                                          if isinstance(s.get("topic"), str)}, now=now),
+                                          if isinstance(s.get("topic"), str)}, now=now, team=_lead_route(t, team)),
         "drafts": [{"draft_id": c["id"], "kind": c["kind"], "label": c["what"], "title": c["title"]}
                    for c in confirms.open_drafts(found)],
     }
@@ -226,7 +255,8 @@ def nest(ordered: list[dict]) -> list[dict]:
 
 def hub_runs(r: dict) -> bool:
     """hub が自分で進めている題材: issue でなく、子がおらず、終わっていない行(計画の質問票など)。"""
-    return r.get("issue") is None and not r.get("session") and r.get("status") != "done" and not r.get("can_send")
+    return (r.get("issue") is None and not r.get("is_lead") and not r.get("session")
+            and r.get("status") != "done" and not r.get("can_send"))
 
 
 def loose_pr(p: dict) -> dict:
@@ -343,7 +373,8 @@ def _resolve_outbox(tab: dict, live: list[dict], now: float) -> dict:
     hub_session = (hub_row or {}).get("session")
 
     def one(row: dict) -> dict:
-        return {**row, "outbox": outbox.resolve(row.get("outbox", []), row.get("session"), hub_session, live, now)}
+        return {**row, "outbox": outbox.resolve(row.get("outbox", []), row.get("session"), hub_session, live, now,
+                                                tab.get("leads"))}
 
     rows_ = [one(r) for r in tab["rows"]]
     hub_view = {**tab["hub"], "row": one(hub_row)} if hub_row else tab.get("hub")
@@ -356,6 +387,20 @@ def _told_team(key: str) -> str:
     return head if head in teams.TEAMS else "dev"
 
 
+def _members(rows_: list[dict], team: str) -> list[dict]:
+    """その班の、動いている班員の行(リーダーの行は数えない)。"""
+    return [r for r in rows_ if r["session"] and r["team"] == team and not r["is_lead"]]
+
+
+def _slot_state(project: str, rows_: list[dict], data: dict) -> dict:
+    """班ごとの、空きの知らせに使う状態。"""
+    recs = data.get("records", {})
+    hub_lines = recs.get((project, hub.HUB_KEY), [])
+    return {t: {**_notice_state(t, rows_, hub_lines),
+                **leads.told_state(t, hub_lines, recs.get((project, leads.topic_of(t)), []))}
+            for t in teams.TEAMS}
+
+
 def _notice_state(team: str, rows_: list[dict], hub_lines: list[dict]) -> dict:
     """その班の空きの知らせの状態: 動いている子の題材、最後に知らせた状態、数を変えた最後の時刻。"""
     told = [str(x["redeliver"]) for x in hub_lines
@@ -363,7 +408,7 @@ def _notice_state(team: str, rows_: list[dict], hub_lines: list[dict]) -> dict:
             and _told_team(str(x["redeliver"])) == team]
     changed = [confirms.record_epoch(x) for x in hub_lines
                if x.get("kind") == "slots" and (x.get("team") if x.get("team") in teams.TEAMS else "dev") == team]
-    return {"busy_topics": sorted(r["topic"] for r in rows_ if r["session"] and r["team"] == team),
+    return {"busy_topics": sorted(r["topic"] for r in _members(rows_, team)),
             "last_told": told[-1] if told else None,
             "changed_at": next((e for e in reversed(changed) if e is not None), None)}
 
@@ -375,9 +420,10 @@ def _slot_counts(value: object) -> dict[str, int]:
     return {"dev": value} if isinstance(value, int) and not isinstance(value, bool) else {}
 
 
-def _mark_stranded(row: dict, tab_hub: dict | None, now: float, wait: float) -> dict:
+def _mark_stranded(row: dict, tab: dict, now: float, wait: float) -> dict:
     """回答を渡せない行の返事待ちを足し、知らせより前に並べる。"""
-    marked = redeliver.mark_stranded(row, tab_hub, now, wait)
+    lead = (tab.get("leads") or {}).get(row.get("lead_route"))
+    marked = redeliver.mark_stranded(row, tab["hub"], now, wait, lead)
     return {**marked, "waiting": alerts.alerts_last(marked["waiting"])}
 
 
@@ -407,6 +453,8 @@ def compose(data: dict) -> dict:
         row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"), diagrams_of(data),
                         answer_files=data.get("answer_files"), said=data.get("transcripts"),
                         chat_logs=data.get("chats"), acts=acts, states=states)
+        if leads.team_of_key(key) and not _lead_row_shown(row, t, now):
+            continue
         row["approve"] = approve_state(configured.get(project), alive_names)
         by_project.setdefault(project, []).append(row)
         shown.update(s["session_id"] for s in t.sessions[:1])
@@ -420,9 +468,12 @@ def compose(data: dict) -> dict:
              "visibility": data.get("tab_visibility", {}).get(p, "show")} for p in names]
     alive = alive_sessions(data)
     grill_base = data.get("grill_base", "/grill/")
+    lead_sessions = _lead_sessions(data)
     for tab in tabs:
         conf = configured.get(tab["project"])
-        tab["hub"] = hub.hub_view(tab["project"], conf, data, alive,
+        tab["leads"] = lead_sessions.get(tab["project"], {})
+        lead_names = leads.names((conf or {}).get("hub"))
+        tab["hub"] = hub.hub_view(tab["project"], conf, data, [s for s in alive if s.get("name") not in lead_names],
                                   lambda t: build_row(t, usage_by_sid, now, grill_base, diagrams_of(data),
                                                       answer_files=data.get("answer_files"),
                                                       said=data.get("transcripts"), chat_logs=data.get("chats"),
@@ -432,15 +483,16 @@ def compose(data: dict) -> dict:
         if tab["hub"] is not None:  # hub の行の案(hub が出した issue 案など)も、同じ枠で承認できる
             tab["hub"] = {**tab["hub"], "row": {**tab["hub"]["row"], "approve": approve_state(conf, alive_names)}}
             counts = _slot_counts(data.get("slots", {}).get(tab["project"]))
-            by_team = {t: sum(1 for r in tab["rows"] if r["session"] and r["team"] == t) for t in teams.TEAMS}
+            by_team = {t: len(_members(tab["rows"], t)) for t in teams.TEAMS}
             wrapper_default = data.get("slots_default", {}).get(tab["project"])
             view = hub.slots_view(conf, counts.get("dev"), by_team["dev"], wrapper_default)
             if view is not None:  # 見張りの「空きの知らせ」に使う: 動いている子の題材と、知らせ済みの空きの状態
-                hub_lines = data.get("records", {}).get((tab["project"], hub.HUB_KEY), [])
-                state = {t: _notice_state(t, tab["rows"], hub_lines) for t in teams.TEAMS}
+                state = _slot_state(tab["project"], tab["rows"], data)
                 by_team_view = hub.teams_view(conf, counts, by_team, wrapper_default)
-                view = {**view, **state["dev"], "teams": by_team_view, "total": hub.total_view(by_team_view)}
-                tab["hub"] = {**tab["hub"], "slot_state": state}  # 班ごとの busy_topics / last_told / changed_at
+                dev = {k: v for k, v in state["dev"].items() if not k.startswith("lead_")}  # 画面の枠は今の欄だけ
+                view = {**view, **dev, "teams": by_team_view, "total": hub.total_view(by_team_view)}
+                # 班ごとの busy_topics / last_told / changed_at / lead_told / lead_last_told
+                tab["hub"] = {**tab["hub"], "slot_state": state, "wrapper": conf.get("wrapper")}
             tab["hub"] = {**tab["hub"], "slots": view}
             tab["groups"] = with_group_slots(tab["groups"], view)
         if tab["hub"] and tab["hub"]["row"]["session"]:
@@ -448,7 +500,7 @@ def compose(data: dict) -> dict:
             # hub が自分で進めている題材(issue でなく、子もいない行)は、hub へ送れる
             tab["rows"] = [{**r, "can_send": True, "send_to": "hub"} if hub_runs(r) else r for r in tab["rows"]]
     wait = float(data.get("redeliver_wait") or redeliver.WAIT)
-    tabs = [{**tab, "rows": [_mark_stranded(r, tab["hub"], now, wait) for r in tab["rows"]]} for tab in tabs]
+    tabs = [{**tab, "rows": [_mark_stranded(r, tab, now, wait) for r in tab["rows"]]} for tab in tabs]
     live = [sessions.session_view(s, now) for s in alive]
     tabs = [_resolve_outbox(tab, live, now) for tab in tabs]
     if by_project.get(OTHER):
