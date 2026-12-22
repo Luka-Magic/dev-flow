@@ -24,7 +24,8 @@ def test_hub_line_shows_running_children_and_the_count():
                      "busy_topics": ["5", "6"], "last_told": None, "changed_at": None,
                      "teams": {"dev": {"max": 3, "effective": 3, "running": 2, "free": 1},
                                **{t: {"max": None, "effective": 2, "running": 0, "free": 2}
-                                  for t in ("design", "research", "test", "docs")}}}
+                                  for t in ("design", "research", "test", "docs")}},
+                     "total": {"running": 2, "effective": 11, "label": "子 2 / 11"}}  # #39: 5 班の合計
 
 
 def test_without_a_board_setting_the_count_that_works_is_shown_as_a_number():

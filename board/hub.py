@@ -164,3 +164,10 @@ def teams_view(conf: dict, counts: dict[str, int], running: dict[str, int], wrap
         n = running.get(team, 0)
         out[team] = {"max": count, "effective": effective, "running": n, "free": max(0, effective - n)}
     return out
+
+
+def total_view(by_team: dict[str, dict]) -> dict:
+    """5 班の合計: {running, effective, label}。by_team は teams_view の結果。"""
+    running = sum(v["running"] for v in by_team.values())
+    effective = sum(v["effective"] for v in by_team.values())
+    return {"running": running, "effective": effective, "label": f"子 {running} / {effective}"}

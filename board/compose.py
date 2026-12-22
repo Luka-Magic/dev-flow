@@ -241,14 +241,41 @@ def pages_url(conf: dict | None, grill_base: str) -> str | None:
     return f"{grill_base}p/{name}/" if briefs.PROJECT_RE.fullmatch(name) else None
 
 
+def with_groups(nested: list[dict]) -> list[dict]:
+    """行に group を付ける(新しい行を返す)。番号のある行は自分の team、番号の無い行は None。
+    親の直後の sub-issue(depth 1)は、親の group に入る。"""
+    out: list[dict] = []
+    for r in nested:
+        group = r["team"] if r["issue"] is not None else None
+        if r.get("depth") == 1 and out:
+            group = out[-1]["group"]
+        out.append({**r, "group": group})
+    return out
+
+
+def by_group(grouped: list[dict]) -> list[dict]:
+    """番号のある行を班の固定の順(teams.TEAMS)にまとめる。同じ班の中は今の並びのまま(安定ソート)。
+    番号の無い行は今の位置に残し、番号のある行は空いた位置へ順に入る。"""
+    rank = {team: i for i, team in enumerate(teams.TEAMS)}
+    numbered = iter(sorted((r for r in grouped if r["group"] is not None), key=lambda r: rank[r["group"]]))
+    return [r if r["group"] is None else next(numbered) for r in grouped]
+
+
+def groups_of(ordered: list[dict]) -> list[dict]:
+    """班の見出し: group が null でない行を持つ班だけを、固定の順に。slots は compose が hub の枠から入れる。"""
+    present = {r["group"] for r in ordered if r["group"] is not None}
+    return [{"team": t, "name": teams.NAMES[t], "slots": None} for t in teams.TEAMS if t in present]
+
+
 def build_tab(project: str, rs: list[dict], notes: list[str] | None = None) -> dict:
-    ordered = nest(sorted(rs, key=sort_key))
+    ordered = by_group(with_groups(nest(sorted(rs, key=sort_key))))
     first_active = next((i for i, r in enumerate(ordered) if r["status"] != "done"), None)
     counts = {k: sum(1 for r in ordered if r["status"] == k) for k in ("active", "todo", "done")}
     return {
         "project": project or None,
         "label": project or OTHER_LABEL,
         "rows": ordered,
+        "groups": groups_of(ordered),
         "first_active": first_active,
         "counts": counts,
         "notes": notes or [],
@@ -354,6 +381,13 @@ def _mark_stranded(row: dict, tab_hub: dict | None, now: float, wait: float) -> 
     return {**marked, "waiting": alerts.alerts_last(marked["waiting"])}
 
 
+def with_group_slots(groups: list[dict], view: dict | None) -> list[dict]:
+    """各班の見出しに、hub の slots.teams.<班> に limit を足した枠を入れる。hub の slots が無ければ None のまま。"""
+    if view is None:
+        return groups
+    return [{**g, "slots": {**view["teams"][g["team"]], "limit": view["limit"]}} for g in groups]
+
+
 def compose(data: dict) -> dict:
     topics = _gather(data)
     now = data["now"]
@@ -404,9 +438,11 @@ def compose(data: dict) -> dict:
             if view is not None:  # 見張りの「空きの知らせ」に使う: 動いている子の題材と、知らせ済みの空きの状態
                 hub_lines = data.get("records", {}).get((tab["project"], hub.HUB_KEY), [])
                 state = {t: _notice_state(t, tab["rows"], hub_lines) for t in teams.TEAMS}
-                view = {**view, **state["dev"], "teams": hub.teams_view(conf, counts, by_team, wrapper_default)}
+                by_team_view = hub.teams_view(conf, counts, by_team, wrapper_default)
+                view = {**view, **state["dev"], "teams": by_team_view, "total": hub.total_view(by_team_view)}
                 tab["hub"] = {**tab["hub"], "slot_state": state}  # 班ごとの busy_topics / last_told / changed_at
             tab["hub"] = {**tab["hub"], "slots": view}
+            tab["groups"] = with_group_slots(tab["groups"], view)
         if tab["hub"] and tab["hub"]["row"]["session"]:
             shown.add(tab["hub"]["row"]["session"]["session_id"])
             # hub が自分で進めている題材(issue でなく、子もいない行)は、hub へ送れる

@@ -11,6 +11,7 @@
 - **worktree**: `<repo>/.claude/worktrees/<番号>-<slug>` に作る作業ツリー。`.gitignore` と `.dockerignore` で除外してある。置き場所は `PARALLEL_WORKTREE_DIR` で変えられる。
 - **PR 案**: 子が hub に送る、PR のタイトル・本文の全文・変更ファイル・テスト結果・UI の深さ。UI の深さが `ui:detail` か `ui:full` なら、ui-check の質問票の URL も含める。
 - **枠**: 同時に動かせる子の数。ユーザーが board の hub の枠で決めた数(`~/.agent/devflow/settings/<プロジェクト名>.json` の `max_children_dev`。プロジェクト名は `PARALLEL_PROJECT`、無ければ repo のフォルダ名。古い `max_children` も開発班の数として読む)があればそれ、無ければ `PARALLEL_MAX`(既定 5)。班ごとの枠は `max_children_<班>`(決めていない班は 2)。`parallel.sh --max [--team <班>]` で今の数と出所を確かめられる。
+- **班**: 子の種類(`dev` 開発班 / `design` デザイン班 / `research` 調査班 / `test` テスト班 / `docs` 文書班)。起動のたびに `parallel.sh` が決め、作業ツリーで `flow team <班>` を実行して記録する。子の起動行には `PARALLEL_TEAM="<班>"` が載る。窓の名前は、開発班は `<番号>`、ほかの班は `<班>-<番号>`(雑務は `<班>-<名前の最初の - まで>`)。動いている子の班は窓の名前で見分け、枠は班ごとに見る(1 つの班でも超えれば何も起動しない)。
 - **停滞★**: 入力待ちが一定時間(既定 10 分)続いた窓に付く印。
 
 ## 役割の分担
@@ -72,7 +73,24 @@ exec ~/.claude/skills/dev-flow/parallel/parallel.sh "$@"
 
 ```bash
 <repo>-parallel.sh --dry-run 11-create-trip     # 子に渡す指示を確認する
-<repo>-parallel.sh 11-create-trip 6-hide@fix    # 起動する(窓名は issue 番号。衝突したら <番号>-<slug>)
+<repo>-parallel.sh 11-create-trip 6-hide@fix    # 起動する(窓名は開発班なら issue 番号、ほかの班は <班>-<番号>。衝突したら名前全体)
+<repo>-parallel.sh --team design 12-logo      # 班を指定して起動する(ラベルより優先)
+```
+
+### 班とラベル
+
+班は次の順で決まる: 起動の `--team <班>` → issue の `team:<班>` ラベル(5 班のどれか。複数あれば並びで最初のもの。知らない班のラベルは無視) → `dev`。番号の無い雑務は gh を呼ばず `dev`。
+開発班の雑務の名前は `design-` / `research-` / `test-` / `docs-` で始めない(窓が名前全体になったとき、その班の子として数えられるため)。
+ラベルが読めない(gh が失敗した)ときは、`--team` が無ければ何も起動せず、終了コード 1 で止まる(`--dry-run` だけは「読めない」と出して `dev` で続ける)。
+
+`team:*` ラベルは次の 5 行で作る(このリポジトリへの実行は hub が行う):
+
+```bash
+gh label create team:dev      --color 0E8A16 --description "開発班"     --force
+gh label create team:design   --color D93F0B --description "デザイン班" --force
+gh label create team:research --color 1D76DB --description "調査班"     --force
+gh label create team:test     --color FBCA04 --description "テスト班"   --force
+gh label create team:docs     --color 5319E7 --description "文書班"     --force
 ```
 
 子に性格を付けるとき(任意。使うプロジェクトだけ。今は pixel-agents が字幕の口調に使う):

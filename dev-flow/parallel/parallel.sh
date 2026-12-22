@@ -5,7 +5,8 @@
 #   parallel.sh 5-empty-trip@fix                    # 不具合は @fix（ブランチ fix/#5-...）
 #   parallel.sh --dry-run 11-create-trip            # 何をするか出すだけ
 #   parallel.sh --status                            # 動いている子・状態・停滞・空き枠・Todo の候補を出す
-#   parallel.sh --max [--team <班>]                 # 同時に動かす子の数と、その出所を出す（班は dev / design / research / test / docs。既定 dev。--team は --max の前でもよい。--team は今は --max でだけ効き、起動・--status では使わない）
+#   parallel.sh --team <班> 12-logo                 # 班を決めて起動する（dev / design / research / test / docs。1 回の起動の全部の名前に効く）
+#   parallel.sh --max [--team <班>]                 # 同時に動かす子の数と、その出所を出す（既定 dev。--team は --max の前でもよい）
 #   parallel.sh --force 5-empty-trip@fix            # 上限を超えて起動する（普段は使わない）
 #
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
@@ -33,7 +34,17 @@
 #   PARALLEL_CHILD_DISALLOW 子から外すツール（カンマ区切り。既定 Artifact 系と Workflow。
 #                       MCP を切ると claude-artifacts の代わりに組み込みの Artifact（定義が大きい）が出るため）
 #
-# 子には PARALLEL_ROLE=child と PARALLEL_HUB が環境変数で渡る（.claude/hooks が役割判定と報告先に使う）。
+# 子には PARALLEL_ROLE=child・PARALLEL_TEAM（班）・PARALLEL_HUB が環境変数で渡る（.claude/hooks が役割判定と報告先に使う）。
+#
+# 班の決め方: --team <班> → issue の team:<班> ラベル（5 班のどれか。最初のもの） → dev。番号の無い雑務は gh を呼ばず dev。
+#   ラベルが読めない（gh が失敗）とき、--team が無ければ何も起動せず終了 1（--dry-run だけは「読めない」と出して dev で続ける）。
+#   起動の直前に、作業ツリーで flow team <班> を実行して記録する（失敗しても警告して続ける）。
+# 窓の名前: 開発班は <番号>（雑務は名前の最初の - まで）、ほかの班は <班>-<番号>（例 design-12。雑務は docs-chore）。
+#   同じ名前の窓がもうあれば名前全体（13-api / design-12-logo）にする。
+# 班ごとの枠: 動いている子は窓の名前（design- / research- / test- / docs- で始まればその班、ほかは dev）で数え、
+#   班ごとに「動いている数 + この起動で足す数 ≤ 枠」を見る。1 つの班でも超えれば何も起動しない（--force で無視、--dry-run は止めない）。
+#   --status は班ごとに「動いている子: n / 上限 m」と「空き枠: k」を出す（dev は必ず、ほかの班は子がいるときだけ）。
+#   開発以外の班の子の指示には、1 行目のすぐ後に「班: <班>」の行が入る（開発班の指示は変わらない）。
 #
 # 作業ツリーは ROOT/scripts/worktree.sh があればそれで、無ければ git worktree add で作る。
 set -euo pipefail
@@ -99,36 +110,96 @@ if [[ -n "$PERSONA" ]]; then
     echo "PARALLEL_PERSONA の性格の説明は ${PERSONA_MAX_NOTE} 字まで（${_len} 字ある）" >&2; exit 1
   fi
 fi
-DRY=false; FORCE=false; SHOW_MAX=false; TEAM=dev
+DRY=false; FORCE=false; SHOW_MAX=false; TEAM_OPT=""
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --dry-run) DRY=true ;;
     --force) FORCE=true ;;
     --status) STATUS=true ;;
     --max) SHOW_MAX=true ;;
-    --team) [[ $# -ge 2 ]] || { echo "--team には班が要る（dev / design / research / test / docs）" >&2; exit 1; }; TEAM="$2"; shift ;;
+    --team) [[ $# -ge 2 ]] || { echo "--team には班が要る（dev / design / research / test / docs）" >&2; exit 1; }; TEAM_OPT="$2"; shift ;;
     *) echo "知らないオプション: $1" >&2; exit 1 ;;
   esac
   shift
 done
-case "$TEAM" in
-  dev|design|research|test|docs) ;;
-  *) echo "知らない班: '$TEAM'（使えるもの: dev / design / research / test / docs）" >&2; exit 1 ;;
-esac
-if $SHOW_MAX; then   # 班の枠と出所。開発班は上の MAX、ほかの班は board の数 → 既定 2（PARALLEL_MAX は効かない）
-  if [[ "$TEAM" == dev ]]; then echo "${MAX}（${MAX_FROM}）"; exit 0; fi
-  team_max="$(board_count "max_children_$TEAM")"
-  if [[ -n "$team_max" ]]; then echo "$((10#$team_max))（board の設定）"; else echo "2（既定）"; fi
-  exit 0
+TEAMS_ALL=(dev design research test docs)
+is_team() { local t; for t in "${TEAMS_ALL[@]}"; do [[ "$t" == "$1" ]] && return 0; done; return 1; }
+if [[ -n "$TEAM_OPT" ]] && ! is_team "$TEAM_OPT"; then
+  echo "知らない班: '$TEAM_OPT'（使えるもの: dev / design / research / test / docs）" >&2; exit 1
 fi
+TEAM="${TEAM_OPT:-dev}"
+# 班の枠と出所。開発班は上の MAX、ほかの班は board の数 → 既定 2（PARALLEL_MAX は効かない）
+team_slot() {
+  local v
+  [[ "$1" == dev ]] && { echo "${MAX}（${MAX_FROM}）"; return 0; }
+  v="$(board_count "max_children_$1")"
+  if [[ -n "$v" ]]; then echo "$((10#$v))（board の設定）"; else echo "2（既定）"; fi
+}
+team_limit() { local s; s="$(team_slot "$1")"; echo "${s%%（*}"; }
+$SHOW_MAX && { team_slot "$TEAM"; exit 0; }
+
+# 窓の名前から班を見分ける（design- / research- / test- / docs- で始まればその班、それ以外は dev）
+window_team() {
+  case "$1" in
+    design-*|research-*|test-*|docs-*) echo "${1%%-*}" ;;
+    *) echo dev ;;
+  esac
+}
+
+# issue のラベルから班を読む。班が決まれば班を出して 0、ラベルに班が無ければ何も出さず 0、gh が失敗したら 1
+label_team() {
+  local num="$1" names label
+  names="$(cd "$ROOT" && gh issue view "$num" --json labels --jq '.labels[].name' 2>/dev/null)" || return 1
+  while IFS= read -r label; do
+    [[ "$label" == team:* ]] && is_team "${label#team:}" && { echo "${label#team:}"; return 0; }
+  done <<<"$names"
+  return 0
+}
+
+# 名前の班を決める: --team → ラベル → dev。ラベルが読めなければ "?"（呼び出し側が扱う）
+team_for() {
+  local name="$1" num="${1%%-*}" t
+  [[ -n "$TEAM_OPT" ]] && { echo "$TEAM_OPT"; return 0; }
+  [[ "$num" =~ ^[0-9]+$ ]] || { echo dev; return 0; }
+  t="$(label_team "$num")" || { echo "?"; return 0; }
+  echo "${t:-dev}"
+}
 
 # 子の窓（「番号:名前」）。watch と、作業ツリー（../<repo>-* か $PARALLEL_WORKTREE_DIR/*）にいない窓は数えない
-running() { child_windows "$SESSION" "$ROOT"; }
+running() { child_windows "$SESSION" "$ROOT" || true; }   # セッションが無いとき tmux が 1 で終わっても止まらない
+
+count_in_team() {   # count_in_team <班> … 動いている子（running の窓）のうち、その班の数
+  local t="$1" n=0 idx name
+  while IFS=: read -r idx name; do
+    [[ -n "$name" && "$(window_team "$name")" == "$t" ]] && n=$((n+1))
+  done < <(running)
+  echo "$n"
+}
+
+declare -A TEAM_NAMES=([dev]=開発班 [design]=デザイン班 [research]=調査班 [test]=テスト班 [docs]=文書班)   # board/teams.py の NAMES と同じ
+
+# 班ごとの「動いている子: n / 上限 m」。dev は必ず、ほかの班は子がいるときだけ
+status_counts() {
+  local t n
+  for t in "${TEAMS_ALL[@]}"; do
+    n="$(count_in_team "$t")"
+    [[ "$t" == dev ]] || (( n > 0 )) || continue
+    echo "動いている子: ${n} / 上限 $(team_limit "$t")（${TEAM_NAMES[$t]} $t）"
+  done
+}
+status_vacancies() {
+  local t n limit
+  for t in "${TEAMS_ALL[@]}"; do
+    n="$(count_in_team "$t")"
+    [[ "$t" == dev ]] || (( n > 0 )) || continue
+    limit="$(team_limit "$t")"
+    echo "空き枠: $(( limit > n ? limit - n : 0 ))（${TEAM_NAMES[$t]} $t）"
+  done
+}
 
 if [[ "${STATUS:-false}" == true ]]; then
   lines="$(running)"
-  n="$(grep -c . <<<"$lines" || true)"
-  echo "動いている子: ${n} / 上限 ${MAX}"
+  status_counts
   stalled=0
   while IFS=: read -r idx name; do
     [[ -n "$name" ]] || continue
@@ -140,7 +211,7 @@ if [[ "${STATUS:-false}" == true ]]; then
     [[ -n "$mark" ]] && stalled=$((stalled+1))
     printf '  %-3s %-24s %s%s\n' "$idx" "$name" "$label" "$mark"
   done <<<"$lines"
-  echo "空き枠: $(( MAX > n ? MAX - n : 0 ))"
+  status_vacancies
   (( stalled > 0 )) && echo "停滞★ が ${stalled} 件（入力待ちが ${PARALLEL_STALL} 分以上）。ユーザーに報告する"
   if [[ -n "$BOARD" ]]; then
     echo "Todo の候補（Milestone → 番号順。上から起動する）:"
@@ -152,9 +223,33 @@ if [[ "${STATUS:-false}" == true ]]; then
 fi
 [[ $# -gt 0 ]] || { sed -n '2,/^set -/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0; }
 
-n_running="$(running | grep -c . || true)"
-if ! $FORCE && ! $DRY && (( n_running + $# > MAX )); then
-  echo "子の上限 ${MAX} を超えます（動いている: ${n_running}、起動しようとした: $#）。" >&2
+# 起動する名前ごとの班を先に決める。ラベルが読めない名前（"?"）があれば、本番では何も起動しない
+LAUNCH_TEAMS=(); unreadable=()
+for arg in "$@"; do
+  t="$(team_for "${arg%@fix}")"
+  [[ "$t" == "?" ]] && unreadable+=("#${arg%%-*}")
+  LAUNCH_TEAMS+=("$t")
+done
+if (( ${#unreadable[@]} > 0 )) && ! $DRY; then
+  echo "issue ${unreadable[*]} のラベルが読めないので、班が決まりません。何も起動しません。" >&2
+  echo "--team <班> を付ければ起動できます（班: ${TEAMS_ALL[*]}）。" >&2
+  exit 1
+fi
+
+check_slots() {     # 1 つの班でも「動いている + 足す」が枠を超えれば、何も起動せず 1 で返る
+  local t x add used limit bad=0
+  for t in "${TEAMS_ALL[@]}"; do
+    add=0; for x in "${LAUNCH_TEAMS[@]}"; do [[ "$x" == "$t" ]] && add=$((add+1)); done
+    (( add > 0 )) || continue
+    used="$(count_in_team "$t")"; limit="$(team_limit "$t")"
+    if (( used + add > limit )); then
+      echo "${t} 班の子の上限 ${limit} を超えます（動いている: ${used}、起動しようとした: ${add}）。" >&2
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+if ! $FORCE && ! $DRY && ! check_slots; then
   echo "PR が出て CI が green になった子を片付けてから起動するか、--force を付けてください。" >&2
   exit 1
 fi
@@ -176,13 +271,27 @@ make_worktree() {
   fi
 }
 
-# 窓名は issue 番号。すでに同じ名前の窓があれば <番号>-<slug> 全体を使って衝突を避ける
+# 窓名: 開発班は issue 番号（雑務は名前の最初の - まで）、ほかの班は <班>-<番号>。
+# すでに同じ名前の窓があれば、名前全体（<番号>-<slug> / <班>-<番号>-<slug>）を使って衝突を避ける
+window_base() { local name="$1" team="$2"; [[ "$team" == dev ]] && echo "${name%%-*}" || echo "$team-${name%%-*}"; }
 window_name_for() {
-  local name="$1" win="${1%%-*}"
+  local name="$1" team="$2" win
+  win="$(window_base "$name" "$team")"
   if tmux list-windows -t "$SESSION" -F '#{window_name}' 2>/dev/null | grep -qx -- "$win"; then
-    echo "$name"
+    [[ "$team" == dev ]] && echo "$name" || echo "$team-$name"
   else
     echo "$win"
+  fi
+}
+
+# 起動の直前に、作業ツリーで flow team を実行して班を記録する。失敗しても起動は続ける
+FLOW_PY="$(cd "$HERE" && pwd -P)/../../board/flow.py"
+record_team() {
+  local dir="$1" team="$2"
+  if $DRY; then
+    echo "  + flow team $team（作業ツリー $dir で BOARD_PROJECT=$PROJECT）"
+  elif ! (cd "$dir" && BOARD_PROJECT="$PROJECT" python3 "$FLOW_PY" team "$team") >/dev/null; then
+    echo "警告: flow team $team の記録に失敗しました（$dir）。起動は続けます" >&2
   fi
 }
 
@@ -264,6 +373,11 @@ HUB
 PROMPT
 }
 
+# 指示の 1 行目（作業ツリー・ブランチの行）のすぐ後に「班: <班>」を足す。開発班には足さない（指示を 1 字も変えない）
+with_team_line() {
+  awk -v team="$1" 'NR == 1 { print; if (team != "dev") print "班: " team; next } { print }'
+}
+
 # 子の性格とひとことの決まり。PARALLEL_PERSONA があるときだけ、指示の末尾に足す（無ければ何も出さない）
 persona_for() {
   [[ -n "$PERSONA" ]] || return 0
@@ -283,9 +397,12 @@ PERSONA
 
 tmux has-session -t "$SESSION" 2>/dev/null && EXISTS=true || EXISTS=false
 
+i=0
 for arg in "$@"; do
   name="${arg%@fix}"; fix=false
   [[ "$arg" == *@fix ]] && fix=true
+  team="${LAUNCH_TEAMS[$i]}"; i=$((i+1))
+  note=""; [[ "$team" == "?" ]] && { team=dev; note="（ラベルが読めない。本番では止まる（--team を付ければ起動できる））"; }
   if [[ -x "$ROOT/scripts/worktree.sh" && -z "${PARALLEL_WORKTREE_DIR:-}" ]]; then
     dir="$(dirname "$ROOT")/$NAME_BASE-$name"      # 旧来: worktree.sh がリポジトリの隣に作る（birdlog）
   else dir="$WORKTREE_DIR/$name"; fi               # 既定: リポジトリ内 .claude/worktrees（~/projects を汚さない）
@@ -293,19 +410,21 @@ for arg in "$@"; do
   if [[ -d "$dir" ]]; then echo "そのまま使います: $dir"
   else echo "作ります: $dir"; make_worktree "$name" "$fix" "$dir"; fi
   branch="$($DRY && echo "(dry-run)" || git -C "$dir" branch --show-current)"
-  win="$($DRY && echo "${name%%-*}" || window_name_for "$name")"
+  win="$(window_name_for "$name" "$team")"
+  $DRY && echo "班: $team$note"
+  record_team "$dir" "$team"
 
   agent_flag=""; gen=prompt_for
   [[ -f "$ROOT/.claude/agents/$AGENT.md" ]] && { agent_flag="--agent $AGENT"; gen=kickoff_for; }
-  launch="PARALLEL_ROLE=child BOARD_PROJECT=\"$PROJECT\" PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag $lean_flags --model \"$MODEL\""
+  launch="PARALLEL_ROLE=child PARALLEL_TEAM=\"$team\" BOARD_PROJECT=\"$PROJECT\" PARALLEL_HUB=\"$HUB\" PARALLEL_GRILL_URL=\"$GRILL_URL\" claude $agent_flag $lean_flags --model \"$MODEL\""
 
   if $DRY; then
     echo "  + tmux セッション '$SESSION' の窓 '$win' で $launch を起動"
-    echo "---- 渡す指示 ----"; { $gen "$name" "$dir" "$branch"; persona_for; } | sed '/^$/N;/^\n$/D'; echo "------------------"
+    echo "---- 渡す指示 ----"; { $gen "$name" "$dir" "$branch" | with_team_line "$team"; persona_for; } | sed '/^$/N;/^\n$/D'; echo "------------------"
     continue
   fi
 
-  msg="$(mktemp)"; { $gen "$name" "$dir" "$branch"; persona_for; } | sed '/^$/N;/^\n$/D' > "$msg"
+  msg="$(mktemp)"; { $gen "$name" "$dir" "$branch" | with_team_line "$team"; persona_for; } | sed '/^$/N;/^\n$/D' > "$msg"
   if $EXISTS; then tmux new-window -t "$SESSION" -n "$win" -c "$dir"
   else tmux new-session -d -s "$SESSION" -n "$win" -c "$dir"; EXISTS=true; fi
   # 指示ファイルは読み終わったその場で消す（$( ) の中で cat → rm の順に走る）

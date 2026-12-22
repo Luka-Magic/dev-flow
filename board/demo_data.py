@@ -173,13 +173,15 @@ def transcripts(root: Path) -> None:
 
 
 def github(root: Path) -> None:
-    def issue(n: int, title: str, state: str = "OPEN") -> dict:
-        return {"number": n, "title": title, "state": state, "url": f"https://github.com/example/sample_app/issues/{n}"}
+    def issue(n: int, title: str, state: str = "OPEN", team: str | None = None) -> dict:
+        labels = [{"name": f"team:{team}"}] if team else []  # 班は issue のラベル team:<班> でも決まる(#35)
+        return {"number": n, "title": title, "state": state, "labels": labels,
+                "url": f"https://github.com/example/sample_app/issues/{n}"}
 
     write_json(root / "gh.json", {"sample_app": {
         "issues": [issue(30, "用語の一覧を見る", "CLOSED"), issue(31, "差分の表示", "CLOSED"), issue(35, "セルの編集"),
-                   issue(49, "1 冊のブックにまとめる"), issue(52, "印刷の余白"), issue(53, "列幅をそろえる"),
-                   issue(54, "書き出しの形式を増やす"), issue(56, "表の見出しを固定する")],
+                   issue(49, "1 冊のブックにまとめる"), issue(52, "印刷の余白", team="design"), issue(53, "列幅をそろえる"),
+                   issue(54, "書き出しの形式を増やす", team="research"), issue(56, "表の見出しを固定する")],
         "prs": [{"number": 60, "title": "feat: 差分の表示", "state": "MERGED", "headRefName": "feat/#31-diff", "body": "",
                  "url": "https://github.com/example/sample_app/pull/60",
                  "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}]},
