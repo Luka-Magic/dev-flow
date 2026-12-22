@@ -150,12 +150,6 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #hub-open .ctx, #hub-open .slots { color: var(--sub); }
 #hub-open .wt { font-weight: 600; color: var(--accent); }
 .ses.absent { color: var(--mute); } .ses.starting { color: var(--s-review); }
-#slots-box[hidden] { display: none; }
-#slots-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#slots-n { min-width: 2em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* 同時に動かす子の数: 概要の帯の右端 */
-#slots-box { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
-#slots-box[hidden] { display: none; }
 .vis-lab { font-size: var(--fs-s); color: var(--mute); }
 .why { font-size: var(--fs-s); color: var(--sub); }
 
@@ -180,6 +174,14 @@ button:disabled { cursor: not-allowed; color: var(--mute); }
 #rows tr.kid .c-title { padding-left: 24px; box-shadow: inset 2px 0 0 var(--line); }
 #rows tr.parent .t { font-weight: 600; }
 .tag.kids { margin-left: 8px; }
+/* 班の見出し: 班の名前と、その班の同時に動かす子の数(子 n / m − 数 +) */
+#rows tr.grp { cursor: default; background: var(--panel); border-bottom: 1px solid var(--line); }
+#rows tr.grp:hover, #rows tr.grp:active { background: var(--panel); }
+#rows tr.grp th { text-align: left; padding: 6px 8px; font-weight: 600; }
+.grp-name { margin-right: 16px; }
+.grp-slots { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; font-size: var(--fs-s); color: var(--sub); flex-wrap: wrap; }
+.grp-n { min-width: 1.6em; text-align: center; font-weight: 600; color: var(--text); }
+.tag.team-tag { margin-left: 8px; background: none; border: 1px solid var(--line); color: var(--sub); }
 td.c-num { width: 48px; color: var(--mute); }
 td.c-title { min-width: 240px; max-width: 440px; }
 td.c-title .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -235,7 +237,7 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.primary:active:not(:disabled) { background: var(--accent-press); border-color: var(--accent-press); }
 .btn.big { min-height: 40px; padding: 8px 16px; font-size: var(--fs); }
-.btn:disabled, .btn.primary:disabled { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; }
+.btn:disabled, .btn.primary:disabled, .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover:not(:disabled), .btn[aria-disabled="true"]:active:not(:disabled) { background: var(--line); border-color: var(--line); color: var(--mute); cursor: not-allowed; }
 #sh-sid { font-family: var(--mono); font-size: 11px; color: var(--mute); user-select: all; }
 #sh-sid:empty { display: none; }
 #compact { margin-left: auto; }
@@ -280,7 +282,7 @@ a.wait::after, .links a::after { content: ""; position: absolute; inset: -8px -4
 .start-box[hidden], #attach[hidden], .cmd[hidden], #send-row[hidden], #send-lab[hidden] { display: none; }
 .start-box .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #attach code { font-family: var(--mono); font-size: var(--fs-s); background: var(--input); border-radius: 4px; padding: 2px 8px; user-select: all; }
-#result.err, #slots-why.err { color: var(--err); }
+#result.err, .grp-why.err { color: var(--err); }
 #asks-box { border-top: 1px solid var(--line); padding: 12px 16px 4px; display: flex; flex-direction: column; }
 #asks-box[hidden] { display: none; }
 #asks-box .lab { margin-bottom: 0; }
@@ -399,7 +401,6 @@ td.c-latest span.said { color: var(--mute); }
   #about { padding: 10px 16px; }
   #about-view { gap: 4px 12px; }
   #about-text { font-size: var(--fs-s); }
-  #slots-box { margin-left: 0; }
   #bar2 { gap: 8px; }
   .stage .est { display: none; }  /* 推定の札は場所を取るので、スマホでは出さない */
   .sh-head { position: sticky; top: 0; z-index: 3; background: var(--panel); padding: 8px 12px; gap: 4px 8px; }
@@ -437,14 +438,7 @@ td.c-latest span.said { color: var(--mute); }
 <nav id="tabs" role="tablist" aria-label="プロジェクト"></nav>
 <div id="tab-menu" role="menu" hidden></div>
 <section id="about" aria-label="プロジェクトの概要" hidden>
-  <div id="about-view"><button type="button" id="about-edit" title="押すと概要を書き直せる">概要</button><p id="about-text"></p><span id="about-links"></span>
-    <span id="slots-box" role="group" aria-labelledby="slots-lab" hidden>
-      <span class="vis-lab" id="slots-lab">同時に動かす子の数</span>
-      <button type="button" class="btn small" id="slots-dec" aria-label="1 減らす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg></button>
-      <output id="slots-n" aria-live="polite"></output>
-      <button type="button" class="btn small" id="slots-inc" aria-label="1 増やす"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></button>
-      <span class="why" id="slots-why" aria-live="polite"></span>
-    </span></div>
+  <div id="about-view"><button type="button" id="about-edit" title="押すと概要を書き直せる">概要</button><p id="about-text"></p><span id="about-links"></span></div>
   <form id="about-form" hidden>
     <label class="sr-only" for="about-in">プロジェクトの概要</label>
     <textarea id="about-in" rows="3" maxlength="1000" placeholder="例: 動画を AI と編集するツール。開発中 http://localhost:5390/"></textarea>
@@ -464,6 +458,7 @@ td.c-latest span.said { color: var(--mute); }
   <span id="loose-prs" hidden></span>
   <span class="note" id="notes"></span>
 </div>
+<span class="sr" id="slots-live" aria-live="polite"></span>
 <main id="scroller">
   <table>
     <thead><tr>
@@ -526,6 +521,8 @@ td.c-latest span.said { color: var(--mute); }
   "use strict";
   var POLL_MS = 3000;
   var SVG = {
+    minus: '<path d="M5 12h14" />',
+    plus: '<path d="M5 12h14" /><path d="M12 5v14" />',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />',
     bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />',
     check: '<path d="M20 6 9 17l-5-5" />',
@@ -887,8 +884,37 @@ td.c-latest span.said { color: var(--mute); }
       box.appendChild(more);
     }
   }
+  function rowEl(r) {
+    var tr = el("tr", r.status + (r.depth ? " kid" : "") + (r.kids ? " parent" : "") + (r.session ? " live" : ""));
+    tr.tabIndex = 0;
+    tr.dataset.id = r.id;
+    if (r.id === openId) tr.setAttribute("aria-current", "true");
+    var cells = [
+      ["c-num num", r.issue == null ? "" : String(r.issue)], ["c-title", null], ["c-stage", null],
+      ["c-ses", null], ["c-ctx num", null], ["c-latest", null], ["c-links", null]
+    ].map(function (c) { var td = el("td", c[0], c[1]); tr.appendChild(td); return td; });
+    cells[1].appendChild(el("span", "t", r.title));
+    if (r.group && r.team && r.team !== r.group) { var tt = el("span", "tag team-tag", TEAM_NAMES[r.team] || r.team); tt.title = "この sub-issue の班(親の班の中に並べている)"; cells[1].appendChild(tt); }
+    if (r.kids) { var k = el("span", "tag kids", "子 " + r.kids.done + " / " + r.kids.total + " 完了"); k.title = "GitHub の sub-issue のうち、完了した数"; cells[1].appendChild(k); }
+    var waits = waitCell(r);
+    if (waits) cells[1].appendChild(waits);
+    cells[2].appendChild(stageCell(r));
+    cells[3].appendChild(sessionCell(r.session, r.launch));
+    if (r.context) { cells[4].textContent = r.context.pct + "%"; cells[4].title = ago(r.context.age_min); }
+    // 報告が無い行は、セッションの最新の発言の 1 行目を淡く出す
+    var latest = el("span", r.latest ? "" : "said", r.latest || r.said || ""); if (r.latest || r.said) latest.title = r.latest || r.said;
+    cells[5].appendChild(latest);
+    var links = el("span", "links");
+    (r.links || []).forEach(function (l) { links.appendChild(link(l)); });
+    cells[6].appendChild(links);
+    tr.addEventListener("click", function () { openSheet(r.id); });
+    // 行の中のリンクで押した Enter はリンクのもの(行の枠を開かない)
+    tr.addEventListener("keydown", function (e) { if (e.target === tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSheet(r.id); } });
+    return tr;
+  }
   function renderRows(tab) {
     var body = $("rows");
+    var held = body.contains(document.activeElement) ? document.activeElement.dataset.slots : null;  // 押していた − + のボタン
     body.textContent = "";
     renderPlans(tab);
     tab = Object.assign({}, tab, { rows: issueRows(tab) });
@@ -897,33 +923,19 @@ td.c-latest span.said { color: var(--mute); }
     var kidShown = {};
     tab.rows.forEach(function (r) { if (r.depth && r.parent != null && shown(r)) kidShown[r.parent] = true; });
     var visible = tab.rows.filter(function (r) { return shown(r) || (r.kids && kidShown[r.issue]); });
-    visible.forEach(function (r) {
-      var tr = el("tr", r.status + (r.depth ? " kid" : "") + (r.kids ? " parent" : "") + (r.session ? " live" : ""));
-      tr.tabIndex = 0;
-      tr.dataset.id = r.id;
-      if (r.id === openId) tr.setAttribute("aria-current", "true");
-      var cells = [
-        ["c-num num", r.issue == null ? "" : String(r.issue)], ["c-title", null], ["c-stage", null],
-        ["c-ses", null], ["c-ctx num", null], ["c-latest", null], ["c-links", null]
-      ].map(function (c) { var td = el("td", c[0], c[1]); tr.appendChild(td); return td; });
-      cells[1].appendChild(el("span", "t", r.title));
-      if (r.kids) { var k = el("span", "tag kids", "子 " + r.kids.done + " / " + r.kids.total + " 完了"); k.title = "GitHub の sub-issue のうち、完了した数"; cells[1].appendChild(k); }
-      var waits = waitCell(r);
-      if (waits) cells[1].appendChild(waits);
-      cells[2].appendChild(stageCell(r));
-      cells[3].appendChild(sessionCell(r.session, r.launch));
-      if (r.context) { cells[4].textContent = r.context.pct + "%"; cells[4].title = ago(r.context.age_min); }
-      // 報告が無い行は、セッションの最新の発言の 1 行目を淡く出す
-      var latest = el("span", r.latest ? "" : "said", r.latest || r.said || ""); if (r.latest || r.said) latest.title = r.latest || r.said;
-      cells[5].appendChild(latest);
-      var links = el("span", "links");
-      (r.links || []).forEach(function (l) { links.appendChild(link(l)); });
-      cells[6].appendChild(links);
-      tr.addEventListener("click", function () { openSheet(r.id); });
-      // 行の中のリンクで押した Enter はリンクのもの(行の枠を開かない)
-      tr.addEventListener("keydown", function (e) { if (e.target === tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSheet(r.id); } });
-      body.appendChild(tr);
+    // 班の見出しで区切る(並びは /api/board が班ごとにまとめてある)。絞り込みで行が全部隠れた班も、見出しは残す
+    var groups = tab.groups || [];
+    var order = groups.length ? groups.map(function (g) { return { g: g, rows: visible.filter(function (r) { return r.group === g.team; }) }; })
+      : [{ g: null, rows: visible }];
+    var known = {}; groups.forEach(function (g) { known[g.team] = true; });
+    var stray = groups.length ? visible.filter(function (r) { return !known[r.group]; }) : [];  // 見出しの無い班の行も落とさない
+    if (stray.length) order.push({ g: null, rows: stray });
+    order.forEach(function (o) {
+      if (o.g) body.appendChild(groupRow(tab.project, o.g));
+      o.rows.forEach(function (r) { body.appendChild(rowEl(r)); });
     });
+    var again = held ? body.querySelector('[data-slots="' + held + '"]') : null;
+    if (again) again.focus({ preventScroll: true });
     // 空の表: 行が無いのか、絞り込みで隠れているのかを分けて言う
     var filtered = tab.rows.length > 0;
     $("empty").hidden = visible.length > 0;
@@ -1184,59 +1196,90 @@ td.c-latest span.said { color: var(--mute); }
     items.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
     done.forEach(function (o) { ul.appendChild(el("li", o.state, o.label)); });
   }
-  // 同時に動かす子の数: −と+で変えると、少し待ってから 1 回だけ保存する(続けて押しても hub へ届く文は 1 通)
+  // 班ごとの同時に動かす子の数(班の見出しの − +): 変えると少し待ってから 1 回だけ保存する(続けて押しても hub へ届く文は 1 通)
+  // 見出しは取り直しのたびに描き直すので、押している途中の数と結果の文は、プロジェクトと班ごとにここで持つ
   var SLOTS_SETTLE_MS = 1500;
-  var slotsPending = null, slotsTimer = null, slotsBusy = false;
-  function showSlots(v, limit) {
-    $("slots-n").textContent = String(v);
-    $("slots-dec").disabled = v <= 0;
-    $("slots-inc").disabled = v >= limit;  // 上限は押せなくなることで示す
+  var TEAM_NAMES = { dev: "開発班", design: "デザイン班", research: "調査班", test: "テスト班", docs: "文書班" };
+  var slotsState = {};
+  function slotsKey(project, team) { return project + "|" + team; }
+  function slotsOf(project, team) {
+    var k = slotsKey(project, team);
+    if (!slotsState[k]) slotsState[k] = { project: project, team: team, pending: null, start: null, timer: null, busy: false, why: "", err: false };
+    return slotsState[k];
   }
-  function renderSlots(tab) {
-    var s = tab && tab.hub ? tab.hub.slots : null;
-    var box = $("slots-box");
-    box.hidden = !s;
-    if (!s) return;
-    if (box.dataset.key !== tab.project) { box.dataset.key = tab.project; $("slots-why").textContent = ""; }
-    if (!slotsPending && !slotsBusy) showSlots(s.effective, s.limit);  // 変えている途中は、取り直しで数を戻さない
+  function groupSlots(project, team) {
+    var tab = (board && board.tabs || []).filter(function (t) { return t.project === project; })[0];
+    var g = tab && (tab.groups || []).filter(function (x) { return x.team === team; })[0];
+    return g ? g.slots : null;
   }
-  function stepSlots(d) {
-    var tab = tabOf(currentTab), s = tab && tab.hub && tab.hub.slots;
-    if (!s || slotsBusy) return;
-    var cur = slotsPending ? slotsPending.value : s.effective;
+  function slotsBox(project, g) {
+    var s = g.slots, st = slotsOf(project, g.team);
+    var v = st.pending != null ? st.pending : s.effective;  // 変えている途中は、取り直しで数を戻さない
+    var box = el("span", "grp-slots");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", g.name + "の同時に動かす子の数");
+    box.appendChild(el("span", "num", "子 " + s.running + " / "));
+    var dec = el("button", "btn small"), inc = el("button", "btn small");
+    dec.type = inc.type = "button";
+    dec.dataset.slots = g.team + "|dec"; inc.dataset.slots = g.team + "|inc";  // 描き直しのあとでフォーカスを戻す目印
+    dec.setAttribute("aria-label", "1 減らす"); inc.setAttribute("aria-label", "1 増やす");
+    dec.appendChild(icon("minus")); inc.appendChild(icon("plus"));
+    // 押せないことは aria-disabled で示す(disabled だとフォーカスが外れる)。押しても stepSlots が何もしない
+    dec.setAttribute("aria-disabled", String(st.busy || v <= 0));
+    inc.setAttribute("aria-disabled", String(st.busy || v >= s.limit));
+    dec.addEventListener("click", function (e) { e.stopPropagation(); stepSlots(project, g.team, -1); });
+    inc.addEventListener("click", function (e) { e.stopPropagation(); stepSlots(project, g.team, 1); });
+    var n = el("span", "grp-n num", String(v));
+    box.appendChild(dec); box.appendChild(n); box.appendChild(inc);
+    box.appendChild(el("span", "why grp-why" + (st.err ? " err" : ""), st.why));
+    return box;
+  }
+  // 狭い画面では列を隠すので、見えている列の数だけまたぐ(多くまたぐと、空の列ができて表が縮む)
+  function shownColumns() {
+    return Array.prototype.filter.call(document.querySelectorAll("#scroller thead th"), function (th) { return getComputedStyle(th).display !== "none"; }).length;
+  }
+  function groupRow(project, g) {
+    var tr = el("tr", "grp"), th = el("th", "");
+    th.colSpan = shownColumns();
+    th.appendChild(el("span", "grp-name", g.name));
+    if (g.slots) th.appendChild(slotsBox(project, g));  // 並列運用のラッパーが無いプロジェクトは名前だけ
+    tr.appendChild(th);
+    return tr;
+  }
+  // 見出しは描き直しで作り替わるので、読み上げは表の外の決まった欄で行う
+  function saySlots(st, text) { $("slots-live").textContent = (TEAM_NAMES[st.team] || st.team) + ": " + text; }
+  function stepSlots(project, team, d) {
+    var s = groupSlots(project, team), st = slotsOf(project, team);
+    if (!s || st.busy) return;
+    var cur = st.pending != null ? st.pending : s.effective;
     var v = Math.max(0, Math.min(s.limit, cur + d));
     if (v === cur) return;
-    slotsPending = { project: tab.project, value: v, start: slotsPending ? slotsPending.start : s.effective, limit: s.limit };
-    showSlots(v, s.limit);
-    $("slots-why").textContent = "";
-    $("slots-why").classList.remove("err");
-    clearTimeout(slotsTimer);
-    slotsTimer = setTimeout(flushSlots, SLOTS_SETTLE_MS);
+    if (st.pending == null) st.start = s.effective;
+    st.pending = v; st.why = ""; st.err = false;
+    saySlots(st, String(v));
+    clearTimeout(st.timer);
+    st.timer = setTimeout(function () { flushSlots(st); }, SLOTS_SETTLE_MS);
+    rerenderRows();
   }
-  function slotsSaid(text, isErr) { var w = $("slots-why"); w.textContent = text; w.classList.toggle("err", !!isErr); }
-  function currentSlots() { var tab = tabOf(currentTab); return tab && tab.hub && tab.hub.slots; }
-  function flushSlots(leaving) {
-    clearTimeout(slotsTimer); slotsTimer = null;
-    var p = slotsPending;
-    slotsPending = null;
-    if (!p || p.value === p.start) return;  // 押して戻しただけなら、何も保存しない
-    slotsBusy = true;
-    $("slots-dec").disabled = true; $("slots-inc").disabled = true;  // 保存が終わるまで押せない
-    post("/api/slots", { project: p.project, max: p.value }, leaving).then(function (x) {
+  function flushSlots(st, leaving) {
+    clearTimeout(st.timer); st.timer = null;
+    var v = st.pending;
+    st.pending = null;
+    if (v == null || v === st.start) { rerenderRows(); return; }  // 押して戻しただけなら、何も保存しない
+    st.busy = true;  // 保存が終わるまで押せない
+    rerenderRows();
+    post("/api/slots", { project: st.project, max: v, team: st.team }, leaving).then(function (x) {
       var d = x.doc;
-      if (x.status !== 200) { slotsSaid("変えられなかった: " + (d.error || x.status), true); return; }
-      slotsSaid("保存した。hub に伝えます", false);
-    }).catch(function () { slotsSaid("変えられなかった(サーバーにつながらない)", true); })
-      .then(function () {
-        slotsBusy = false;
-        var s = currentSlots();
-        if (s) showSlots(s.effective, s.limit);  // 失敗したときも、保存されている数に戻す
-        fetchBoard();
-      });
+      if (x.status !== 200) { st.why = "変えられなかった: " + (d.error || x.status); st.err = true; return; }
+      st.why = "保存した。hub に伝えます"; st.err = false;
+    }).catch(function () { st.why = "変えられなかった(サーバーにつながらない)"; st.err = true; })
+      .then(function () { st.busy = false; saySlots(st, st.why); rerenderRows(); fetchBoard(); });  // 失敗したときも、保存されている数に戻す
   }
-  window.addEventListener("pagehide", function () { flushSlots(true); });  // 待つあいだにタブを閉じても保存する
-  $("slots-dec").addEventListener("click", function () { stepSlots(-1); });
-  $("slots-inc").addEventListener("click", function () { stepSlots(1); });
+  function rerenderRows() { var tab = currentTab === null ? null : tabOf(currentTab); if (tab) renderRows(tab); }
+  window.matchMedia("(max-width: 760px)").addEventListener("change", rerenderRows);  // 列の数が変わる幅をまたいだら描き直す
+  window.addEventListener("pagehide", function () {  // 待つあいだにタブを閉じても保存する
+    Object.keys(slotsState).forEach(function (k) { if (slotsState[k].pending != null) flushSlots(slotsState[k], true); });
+  });
   $("hub-open").addEventListener("click", function () { if (this.dataset.id) openSheet(this.dataset.id); });
   $("hub-start").addEventListener("click", startHub);
 
@@ -1468,7 +1511,6 @@ td.c-latest span.said { color: var(--mute); }
     box.hidden = !tab.project;
     if (aboutEditing && aboutTab !== tabKey(tab)) { aboutEditing = false; $("about-view").hidden = false; $("about-form").hidden = true; }  // 別のタブへ移ったら書きかけをやめる
     aboutTab = tabKey(tab);
-    renderSlots(tab);
     if (!tab.project || aboutEditing) return;
     var a = tab.about || { text: "", links: [] };
     var tx = $("about-text"); tx.textContent = "";
@@ -1510,7 +1552,7 @@ td.c-latest span.said { color: var(--mute); }
     ses.textContent = h.label + (hd ? " · " + (hd.length > 40 ? hd.slice(0, 40) + "…" : hd) : "");
     ses.title = hd;
     open.querySelector(".ctx").textContent = h.context ? "コンテキスト " + h.context.pct + "%" : "";
-    open.querySelector(".slots").textContent = h.slots ? h.slots.label : "";
+    open.querySelector(".slots").textContent = h.slots ? (h.slots.total || h.slots).label : "";  // PM は全班の合計
     var hw = h.row.waiting || [];  // hub の確認(flow ask)などの返事待ち。押すと枠で答えられる
     open.querySelector(".wt").textContent = hw.length ? hw.map(function (w) { return w.label; }).join("、") : "";
     var b = $("hub-start");
