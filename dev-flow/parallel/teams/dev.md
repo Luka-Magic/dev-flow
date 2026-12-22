@@ -15,7 +15,7 @@ UI の深さは issue のラベル (ui:none / ui:detail / ui:full) で決まっ�
 進め方は /dev-flow です: grill-visual で計画を詰める → docs/specs/ に仕様 → flow test-request <spec のパス> で
 報告先にテストケース (ルールと例) を頼んで待つ (報告先が docs/test-cases/ に書いて凍結し、知らせてくる。自分では書かない)
 → ラベルが ui:detail か ui:full なら ui-check で画面のモックを確認（直しが出たら仕様を直し、ルールと例の書き直しを
-flow stuck --kind team で報告先に頼む）→ 実装前の説明 → 1 ケースずつ red→green → 言語別 reviewer → ブランチを push
+flow stuck --kind team で報告先に頼む）→ 実装前の説明 → テストと実装(まとめて書いてよい。最後にルールごとに実装をわざと壊し、テストが落ちることを確かめて PR 案に書く) → 言語別 reviewer → ブランチを push
 → PR の案を flow pr-draft で記録する → CI が green になるまで待つ。
 PR を作るのはあなたではなく報告先のセッション（リーダーか PM）です。
 
