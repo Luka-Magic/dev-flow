@@ -282,12 +282,15 @@ def test_r4_3_root_defaults_to_git_toplevel(tmp_path: Path):
 
 
 @pytest.mark.parametrize("team", TEAMS)
-def test_r4_4_pr_draft_goes_to_pm_and_only_pm_merges(tmp_path: Path, team: str):
+def test_r4_4_pr_draft_is_checked_and_only_pm_merges(tmp_path: Path, team: str):
+    """#37 で書き直し: 確かめて、承認で PR を作り、CI が通ったら PM にマージを頼む。"""
     out = _lead(tmp_path, team)
     assert "flow pr-draft" in out
-    assert "確かめてから" in out
+    assert "check-pr.sh" in out and "flow report --check" in out
     assert "承認が届いたら PR を作ります" in out
-    assert "マージはしません（マージは PM だけ）" in out
+    assert "CI が通" in out and "flow merge-request" in out
+    assert "自分ではマージしません（マージは PM だけ）" in out
+    assert "確かめてから PM へ出します" not in out
 
 
 @pytest.mark.parametrize("team", TEAMS)
@@ -306,10 +309,11 @@ def test_r4_6_report_via_flow_and_pm_is_not_the_user(tmp_path: Path, team: str):
 
 
 @pytest.mark.parametrize("team", TEAMS)
-def test_r4_7_what_to_answer_and_what_to_escalate(tmp_path: Path, team: str):
+def test_r4_7_what_to_answer_and_what_to_ask_the_user(tmp_path: Path, team: str):
+    """#37 で書き直し: ユーザーの判断が要るものは PM へ上げず、直接聞く。"""
     out = _lead(tmp_path, team)
     assert "班の中で済むものは自分で返事をします" in out
-    assert "ユーザーの判断が要るものは PM へ上げます" in out
+    assert 'ユーザーの判断が要るものは、PM へ上げず、flow ask "<質問>" --topic <番号> でユーザーに直接聞きます' in out
 
 
 # ---- R5 リーダーの文面には班ごとの確かめ方が入る ----

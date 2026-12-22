@@ -35,7 +35,7 @@ if [[ "$ROLE" == member ]]; then
   [[ "${NAME%%-*}" =~ ^[0-9]+$ ]] && ISSUE="${NAME%%-*}"
 fi
 export TI_TEAM="$TEAM" TI_ROOT="$ROOT" TI_PROJECT="$PROJECT" TI_TEST_CMD="$TEST_CMD" TI_NAME="$NAME" TI_DIR="$DIR" \
-  TI_BRANCH="$BRANCH" TI_ISSUE="$ISSUE" TI_HUB="${PARALLEL_HUB:-}" \
+  TI_BRANCH="$BRANCH" TI_ISSUE="$ISSUE" TI_HUB="${PARALLEL_HUB:-}" TI_PARALLEL_DIR="$(dirname "$HERE")" \
   TI_GRILL_URL="${PARALLEL_GRILL_URL:-http://localhost:8787/}" TI_EXTRA="${PARALLEL_EXTRA:-}"
 
 # 1. md から指定の節を取り出す(前後の空行は落とす)
