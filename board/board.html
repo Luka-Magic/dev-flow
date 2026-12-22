@@ -856,7 +856,7 @@ td.c-latest span.said { color: var(--mute); }
   try { showSettledPlans = localStorage.getItem("board.settledPlans") === "1"; } catch (e) { showSettledPlans = false; }
   function settledPlan(r) { return !(r.waiting || []).length && !r.session; }
   function renderPlans(tab) {
-    var box = $("plans"), all = tab.rows.filter(function (r) { return r.issue == null && r.status !== "done"; });
+    var box = $("plans"), all = tab.rows.filter(function (r) { return r.issue == null && !r.is_lead && r.status !== "done"; });
     var settled = all.filter(settledPlan), open = all.filter(function (r) { return !settledPlan(r); });
     var plans = showSettledPlans ? open.concat(settled) : open;
     box.textContent = ""; box.hidden = !all.length;
@@ -898,7 +898,7 @@ td.c-latest span.said { color: var(--mute); }
     if (r.kids) { var k = el("span", "tag kids", "子 " + r.kids.done + " / " + r.kids.total + " 完了"); k.title = "GitHub の sub-issue のうち、完了した数"; cells[1].appendChild(k); }
     var waits = waitCell(r);
     if (waits) cells[1].appendChild(waits);
-    cells[2].appendChild(stageCell(r));
+    if (!r.is_lead) cells[2].appendChild(stageCell(r));  // リーダーの行には段階が無い
     cells[3].appendChild(sessionCell(r.session, r.launch));
     if (r.context) { cells[4].textContent = r.context.pct + "%"; cells[4].title = ago(r.context.age_min); }
     // 報告が無い行は、セッションの最新の発言の 1 行目を淡く出す
@@ -917,6 +917,7 @@ td.c-latest span.said { color: var(--mute); }
     var held = body.contains(document.activeElement) ? document.activeElement.dataset.slots : null;  // 押していた − + のボタン
     body.textContent = "";
     renderPlans(tab);
+    var leads = tab.rows.filter(function (r) { return r.is_lead; });  // リーダーの行は、絞り込みにかかわらず班の先頭に置く
     tab = Object.assign({}, tab, { rows: issueRows(tab) });
     // 親(sub-issue を持つ issue)は、自分か子のどれかが見えていれば出す
     var shown = function (r) { return show[r.status] !== false; };
@@ -924,8 +925,11 @@ td.c-latest span.said { color: var(--mute); }
     tab.rows.forEach(function (r) { if (r.depth && r.parent != null && shown(r)) kidShown[r.parent] = true; });
     var visible = tab.rows.filter(function (r) { return shown(r) || (r.kids && kidShown[r.issue]); });
     // 班の見出しで区切る(並びは /api/board が班ごとにまとめてある)。絞り込みで行が全部隠れた班も、見出しは残す
-    var groups = tab.groups || [];
-    var order = groups.length ? groups.map(function (g) { return { g: g, rows: visible.filter(function (r) { return r.group === g.team; }) }; })
+    var groups = withLeadGroups(tab, leads);
+    var order = groups.length ? groups.map(function (g) {
+      var mine = leads.filter(function (r) { return r.team === g.team; });
+      return { g: g, rows: mine.concat(visible.filter(function (r) { return r.group === g.team; })) };
+    })
       : [{ g: null, rows: visible }];
     var known = {}; groups.forEach(function (g) { known[g.team] = true; });
     var stray = groups.length ? visible.filter(function (r) { return !known[r.group]; }) : [];  // 見出しの無い班の行も落とさない
@@ -938,7 +942,7 @@ td.c-latest span.said { color: var(--mute); }
     if (again) again.focus({ preventScroll: true });
     // 空の表: 行が無いのか、絞り込みで隠れているのかを分けて言う
     var filtered = tab.rows.length > 0;
-    $("empty").hidden = visible.length > 0;
+    $("empty").hidden = visible.length + leads.length > 0;
     $("empty-text").textContent = filtered ? "絞り込みで全部隠れています" : "このタブには行がありません";
     $("empty-reset").hidden = !filtered;
     Object.keys(show).forEach(function (k) {  // 数えるのも表に出す issue だけ
@@ -1210,7 +1214,23 @@ td.c-latest span.said { color: var(--mute); }
   function groupSlots(project, team) {
     var tab = (board && board.tabs || []).filter(function (t) { return t.project === project; })[0];
     var g = tab && (tab.groups || []).filter(function (x) { return x.team === team; })[0];
-    return g ? g.slots : null;
+    return g ? g.slots : hubTeamSlots(tab, team);
+  }
+  // hub の枠の班の値に limit を足したもの(班の見出しの slots と同じ形)。ラッパーが無ければ null
+  function hubTeamSlots(tab, team) {
+    var s = tab && tab.hub && tab.hub.slots;
+    var t = s && s.teams && s.teams[team];
+    return t ? Object.assign({}, t, { limit: s.limit }) : null;
+  }
+  // 班の見出しに、リーダーの行しか無い班の見出しを足す(並びは TEAM_NAMES の順)
+  function withLeadGroups(tab, leads) {
+    var groups = tab.groups || [], have = {};
+    groups.forEach(function (g) { have[g.team] = true; });
+    var extra = leads.filter(function (r) { return r.team && !have[r.team] && (have[r.team] = true); })
+      .map(function (r) { return { team: r.team, name: TEAM_NAMES[r.team] || r.team, slots: hubTeamSlots(tab, r.team) }; });
+    if (!extra.length) return groups;
+    var rank = Object.keys(TEAM_NAMES);
+    return groups.concat(extra).sort(function (a, b) { return rank.indexOf(a.team) - rank.indexOf(b.team); });
   }
   function slotsBox(project, g) {
     var s = g.slots, st = slotsOf(project, g.team);
