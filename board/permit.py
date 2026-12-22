@@ -23,7 +23,11 @@ MAX_OPTIONS = 9  # 1 けたの番号だけ(打つのは 1 文字)
 SENT_KEEP = 500
 SENT_TTL = 3600.0
 OPTION_RE = re.compile(r"^\s*([❯>]\s*)?(\d)\.\s+(\S.*?)\s*$")
-RULE_RE = re.compile(r"^\s*[─━═╭╰┌└-]{10,}.*$")
+# 枠の上の境目になり得る行: 横線(と箱の角)だけでできた行。本文の中の線と見分けるため、窓でいちばん長いこの形の行と
+# ほぼ同じ長さ(EDGE_SLACK 字まで短い)のものだけを境目とする。Claude Code の枠と入力欄の線は窓の幅いっぱいに引かれる
+BORDER_RE = re.compile(r"^\s*[╭╰┌└]?[─━═]+[╮╯┐┘]?\s*$")
+MIN_EDGE = 10
+EDGE_SLACK = 1
 BOX_EDGE_RE = re.compile(r"^\s*[│┃]\s?|\s?[│┃]\s*$")
 FOOTER_RE = re.compile(r"\besc to cancel\b", re.IGNORECASE)  # 確認の枠の最後の行(選択肢の下)
 ENTER_RE = re.compile(r"\benter to confirm\b", re.IGNORECASE)
@@ -53,14 +57,23 @@ def _footer(lines: list[str]) -> int | None:
     return None
 
 
-def _options(lines: list[str], footer: int) -> tuple[int, list[str]] | None:
+def _edges(lines: list[str]) -> frozenset[int]:
+    """窓の幅いっぱいの横線の行の番号(枠の境目)。"""
+    borders = [i for i, line in enumerate(lines) if BORDER_RE.match(line) and len(line.rstrip()) >= MIN_EDGE]
+    if not borders:
+        return frozenset()
+    width = max(len(lines[i].rstrip()) for i in borders)
+    return frozenset(i for i in borders if len(lines[i].rstrip()) >= width - EDGE_SLACK)
+
+
+def _options(lines: list[str], footer: int, edges: frozenset[int]) -> tuple[int, list[str]] | None:
     """フッターのすぐ上(空行だけをはさむ)の選択肢の並び。(最初の行の番号, 選択肢の文)。
     番号が 1 から続き、カーソル(❯)がちょうど 1 つあるときだけ。折り返した続きの行は前の選択肢に足す。"""
     end = footer - 1
     while end >= 0 and not lines[end].strip():
         end -= 1
     top = end
-    while top > 0 and lines[top - 1].strip() and not RULE_RE.match(lines[top - 1]):
+    while top > 0 and lines[top - 1].strip() and top - 1 not in edges:
         top -= 1
     for first in range(end, top - 1, -1):
         m = OPTION_RE.match(lines[first])
@@ -89,13 +102,15 @@ def read(pane: str | None) -> dict | None:
         return None
     lines = [_clean(x) for x in pane.splitlines()]
     footer = _footer(lines)
-    found = _options(lines, footer) if footer is not None else None
+    edges = _edges(lines)
+    found = _options(lines, footer, edges) if footer is not None else None
     if found is None:
         return None
     first, options = found
     top = first
-    while top > 0 and first - top < MAX_BLOCK_LINES and not RULE_RE.match(lines[top - 1]):
+    while top > 0 and first - top < MAX_BLOCK_LINES and top - 1 not in edges:
         top -= 1
+    cut_top = top > 0 and top - 1 not in edges  # 境目に当たらずに行の数の上限で止まった: 上が欠けているかもしれない
     block = lines[top:footer + 1]
     while block and not block[0].strip():
         block.pop(0)
@@ -107,6 +122,7 @@ def read(pane: str | None) -> dict | None:
         "persist": [n for n, label in enumerate(options, 1) if not _safe(label)],
         "enter": bool(ENTER_RE.search(lines[footer])),  # フッターの行だけを見る(本文はコマンドの中身で、誰でも書ける)
         "block": text,  # 枠が変わったかを比べる元(外には出さない)
+        "cut_top": cut_top,
     }
 
 
@@ -119,7 +135,7 @@ def public(found: dict | None, permit_id: str | None) -> dict | None:
     if not found or not permit_id:
         return None
     return {"permit_id": permit_id, "kind": found["kind"], "text": found["text"],
-            "truncated": len(found["block"]) > MAX_TEXT, "options": found["options"], "persist": found["persist"]}
+            "truncated": len(found["block"]) > MAX_TEXT or bool(found.get("cut_top")), "options": found["options"], "persist": found["persist"]}
 
 
 class Tracker:
