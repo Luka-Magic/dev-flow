@@ -10,17 +10,21 @@
 #                      （~/.agent/test-cases/<repo>/<slug>.sha256 と突き合わせる。記録の無い古いものは、
 #                       従来どおり answers/tr-*.json の再承認がその変更より新しいかを見る）
 #   4 attribution    … コミット本文に Co-Authored-By / Claude-Session / Generated with [Claude Code] が無いか
-#   5 UI 確認        … UI の深さが detail / full なら answers/ui-*<番号>* があるか。深さは issue のラベル
-#                      （ui:none / ui:detail / ui:full）と計画の grill の depth-ui の回答の深いほう
-#                      （どちらも無い古い issue は frontend ラベルで判定）
+#   5 UI 確認        … UI の深さが detail / full なら、このプロジェクトのこの issue の answers/ui-* があるか。
+#                      深さは issue のラベル（ui:none / ui:detail / ui:full）と計画の grill の depth-ui の回答の
+#                      深いほう（どちらも無い古い issue は frontend ラベルで判定）。回答の持ち主は、質問票の
+#                      データ（grill-data/<題材名>.json の project と issue）で決め、無い欄は題材名
+#                      （<プロジェクトの名前>-<番号>-…）で補う。名前は本体のフォルダ名・PARALLEL_PROJECT・
+#                      board が付けている名前のどれでもよい。持ち主の分からない回答は数えず、NG の文に出す
 #
 # 環境変数: CHECK_PR_BASE（既定 origin/main）、ANSWERS_DIR（既定 ~/.agent/diagrams/answers）、
+#           GRILL_DATA_DIR（既定 ANSWERS_DIR の隣の grill-data）、PARALLEL_PROJECT、BOARD_CONFIG、
 #           TEST_CASES_RECORD_DIR（既定 ~/.agent/test-cases）
 set -uo pipefail
 
 ROOT="${1:-}"; BRANCH="${2:-}"; ISSUE="${3:-}"
 if [[ -z "$ROOT" || -z "$BRANCH" ]]; then
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 BASE="${CHECK_PR_BASE:-origin/main}"
@@ -144,48 +148,37 @@ else
 fi
 
 # --- 5 UI 確認: UI の深さ（issue のラベル ui:* と、計画の grill の depth-ui の回答の深いほう）で要否を決める
-# 計画の grill の回答のうち、topic に issue 番号を含み（<project>-<番号>-… / <番号>-…）、
-# depth-ui を答えた最新のものを読む。tr-* / ui-* の回答は対象外。値は none / detail / full。
-depth_ui() {
-  python3 - "$ANSWERS" "$1" <<'PY'
-import glob, json, os, re, sys
-answers_dir, issue = sys.argv[1], sys.argv[2]
-pat = re.compile(r'(^|-)' + re.escape(issue) + r'-')
-best = None
-for path in glob.glob(os.path.join(answers_dir, '*-round-*.json')):
-    name = os.path.basename(path)
-    if name.startswith(('tr-', 'ui-')):
-        continue
-    try:
-        with open(path, encoding='utf-8') as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        continue
-    topic = data.get('topic') or name.rsplit('-round-', 1)[0]
-    value = (data.get('answers') or {}).get('depth-ui')
-    if not pat.search(topic) or not isinstance(value, list) or not value:
-        continue
-    mtime = os.path.getmtime(path)
-    if best is None or mtime > best[0]:
-        best = (mtime, str(value[0]), name)
-if best:
-    print(best[1] + ' ' + best[2])
-PY
-}
+# 回答の持ち主（プロジェクトと番号）の見分けは ui_answers.py。このスクリプトはシンボリックリンク経由で
+# 呼ばれるので、隣のファイルは実体の場所（pwd -P）から探す。
+GRILL_DATA="${GRILL_DATA_DIR:-$(dirname "$ANSWERS")/grill-data}"
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
 
-ui_answer_for() {
-  local a
-  for a in "$ANSWERS"/ui-*"$1"*; do [[ -e "$a" ]] && { basename "$a"; return; }; done
+# 結果は found に、失敗の理由は reason に入れる。失敗を「回答なし」と取り違えないように終了コードを返す
+find_ui_answers() {
+  local err status
+  err="$(mktemp)"
+  found="$(python3 "$HERE/ui_answers.py" "$ANSWERS" "$GRILL_DATA" "$ROOT" "$ISSUE" 2>"$err")"
+  status=$?
+  cat "$err" >&2
+  reason="$(tail -1 "$err")"
+  rm -f "$err"
+  return "$status"
 }
 
 depth_rank() { case "$1" in none) echo 0 ;; detail) echo 1 ;; full) echo 2 ;; *) echo -1 ;; esac; }
 
 if [[ -z "$ISSUE" ]]; then
   okay "5 UI 確認" "issue 番号の指定なし（省略）"
+elif ! find_ui_answers; then
+  bad "5 UI 確認" "回答の持ち主を調べられなかった（ui_answers.py の失敗: $reason）。手で確かめる"
 else
   labels="$( (cd "$ROOT" && gh issue view "$ISSUE" --json labels --jq '.labels[].name') 2>/dev/null || true)"
   label_depth="$(sed -n 's/^ui://p' <<<"$labels" | head -1)"
-  read -r answer_depth depth_file <<<"$(depth_ui "$ISSUE")"
+  IFS=$'\t' read -r depth_file answer_depth <<<"$(sed -n 's/^depth\t//p' <<<"$found")"
+  hit="$(sed -n 's/^ui\t//p' <<<"$found" | head -1)"
+  unknown="$(sed -n 's/^unknown\t//p' <<<"$found" | paste -sd ' ' -)"
+  missing="このプロジェクトの issue #$ISSUE の ui-* の回答が $ANSWERS に無い"
+  [[ -n "$unknown" ]] && missing+="（持ち主が分からず数えなかった回答: $unknown。手で確かめる）"
   depth=""; source=""
   if [[ -n "$label_depth" ]]; then depth="$label_depth"; source="ラベル ui:$label_depth"; fi
   if [[ -n "${answer_depth:-}" ]] && (( $(depth_rank "$answer_depth") > $(depth_rank "${depth:-none}") || ${#depth} == 0 )); then
@@ -196,11 +189,10 @@ else
       none)
         okay "5 UI 確認" "UI の深さ「なし」（$source）。不要" ;;
       detail|full)
-        hit="$(ui_answer_for "$ISSUE")"
         if [[ -n "$hit" ]]; then
           okay "5 UI 確認" "UI の深さ「$depth」（$source）。$hit がある"
         else
-          bad "5 UI 確認" "UI の深さ「$depth」（$source）なのに $ANSWERS/ui-*$ISSUE* が無い。ui-check を飛ばしている。子へ差し戻す"
+          bad "5 UI 確認" "UI の深さ「$depth」（$source）なのに $missing。ui-check を飛ばしている。子へ差し戻す"
         fi ;;
       *)
         bad "5 UI 確認" "UI の深さの値「$depth」が想定外（none / detail / full）。$source を手で確かめる" ;;
@@ -211,13 +203,15 @@ else
     # 深さを決める前に作った issue: 従来どおり frontend ラベルで判定する
     okay "5 UI 確認" "深さのラベル・回答なし・frontend ラベルなし（不要）"
   else
-    hit="$(ui_answer_for "$ISSUE")"
     if [[ -n "$hit" ]]; then
       okay "5 UI 確認" "深さのラベル・回答なし・frontend ラベル。$hit がある"
     else
-      bad "5 UI 確認" "深さのラベル・回答が無く frontend ラベルなのに $ANSWERS/ui-*$ISSUE* が無い。ui-check を飛ばしている。子へ差し戻す"
+      bad "5 UI 確認" "深さのラベル・回答が無く frontend ラベルなのに $missing。ui-check を飛ばしている。子へ差し戻す"
     fi
   fi
+  # 名前が足りないと、深さの回答を見落として OK に倒れうる。標準エラーだけだと気づけないので、判定の下に出す
+  warning="$(sed -n 's/^warning\t//p' <<<"$found")"
+  [[ -n "$warning" ]] && say "  注意" "board の名前を調べられなかった（$warning）。board の名前で書いた回答を見落としているかもしれない"
 fi
 
 echo
