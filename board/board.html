@@ -1021,6 +1021,56 @@ td.c-latest span.said { color: var(--mute); }
     var frame = $("frame");
     frame.src = url; frameUrl = url; setPage(true);
   }
+  // ---------------------------------------------------------------- 枠の右: 報告の履歴
+  // 一覧の history が短い行(history_short)は、開いたときに /api/history で全部を取り、行の id ごとに覚える
+  var fullHistory = {};  // {行の id: {mark: 取ったときのいちばん新しい記録, items: 全部の履歴か null, failed}}
+  function fetchHistory(r, mark) {
+    var id = r.id, old = fullHistory[id];
+    var got = fullHistory[id] = { mark: mark, items: old ? old.items : null, failed: false };  // 取り直すあいだは前の全部を出しておく
+    var url = "/api/history?project=" + encodeURIComponent(r.project) + "&topic=" + encodeURIComponent(r.topic);
+    fetch(url, { cache: "no-store" }).then(function (res) {
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json();
+    }).then(function (doc) {
+      if (!Array.isArray(doc.history)) throw new Error("history");
+      got.items = doc.history;
+    }).catch(function () { got.items = null; got.failed = true; }).then(function () {
+      var row = openId === id && fullHistory[id] === got && board ? rowOf(id) : null;  // 別の行に移ったあとは描かない
+      if (row) renderHistory(row);
+    });
+    return got;
+  }
+  // 出す履歴(新しい順)と、全部を取れなかったか。失敗した行は、開き直すまで取り直さない
+  function historyOf(r) {
+    var short = r.history || [];
+    if (!r.history_short || !r.project) return { items: short, failed: false };
+    var mark = short.length ? JSON.stringify([short[0].ts, short[0].text]) : "";
+    var got = fullHistory[r.id];
+    if (!got || (got.mark !== mark && !got.failed)) got = fetchHistory(r, mark);
+    return { items: got.items || short, failed: got.failed };
+  }
+  function forgetFailedHistory(id) {
+    if (fullHistory[id] && fullHistory[id].failed) delete fullHistory[id];
+  }
+  function renderHistory(r) {
+    var hist = $("history"), scroller = $("history-scroll"), shown = historyOf(r);
+    // 描き直しても、下端を見ていたら下端へ、遡って読んでいたらその位置を保つ。別の行を開いたら下端から
+    var atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+    var keepTop = scroller.dataset.row === r.id && !atBottom ? scroller.scrollTop : null;
+    scroller.dataset.row = r.id;
+    hist.textContent = "";
+    if (shown.failed) hist.appendChild(el("li", "none", "前の履歴を取れなかった"));
+    shown.items.slice().reverse().forEach(function (h) {  // 届くのは新しい順。古い順に並べる
+      var li = el("li", h.kind === "sent" || h.kind === "reply" ? h.kind : "");
+      var t = el("time", "num", (h.ts || "").slice(11, 16)); t.dateTime = h.ts || ""; t.title = h.ts || "";
+      var tx = el("span"); mdInline(tx, h.text || "");
+      li.appendChild(t); li.appendChild(tx);
+      hist.appendChild(li);
+    });
+    if (!hist.children.length) hist.appendChild(el("li", "none", "まだ報告はありません"));
+    // 枠を開いた直後は大きさが決まっていないので、描き終わってから位置を合わせる
+    requestAnimationFrame(function () { scroller.scrollTop = keepTop != null ? keepTop : scroller.scrollHeight; });
+  }
   function renderSheet() {
     var r = openId && board ? rowOf(openId) : null;
     if (!r) return;
@@ -1105,22 +1155,7 @@ td.c-latest span.said { color: var(--mute); }
     renderAsks(r);
     renderTalk(r);
     renderOutbox(r);
-    var hist = $("history"), scroller = $("history-scroll");
-    // 描き直しても、下端を見ていたら下端へ、遡って読んでいたらその位置を保つ。別の行を開いたら下端から
-    var atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
-    var keepTop = scroller.dataset.row === r.id && !atBottom ? scroller.scrollTop : null;
-    scroller.dataset.row = r.id;
-    hist.textContent = "";
-    (r.history || []).slice().reverse().forEach(function (h) {  // 届くのは新しい順。古い順に並べる
-      var li = el("li", h.kind === "sent" || h.kind === "reply" ? h.kind : "");
-      var t = el("time", "num", (h.ts || "").slice(11, 16)); t.dateTime = h.ts || ""; t.title = h.ts || "";
-      var tx = el("span"); mdInline(tx, h.text || "");
-      li.appendChild(t); li.appendChild(tx);
-      hist.appendChild(li);
-    });
-    if (!hist.children.length) hist.appendChild(el("li", "none", "まだ報告はありません"));
-    // 枠を開いた直後は大きさが決まっていないので、描き終わってから位置を合わせる
-    requestAnimationFrame(function () { scroller.scrollTop = keepTop != null ? keepTop : scroller.scrollHeight; });
+    renderHistory(r);
     var art = $("artifacts");
     art.textContent = "";
     (r.artifacts || []).forEach(function (g) {
@@ -1281,6 +1316,10 @@ td.c-latest span.said { color: var(--mute); }
     st.timer = setTimeout(function () { flushSlots(st); }, SLOTS_SETTLE_MS);
     rerenderRows();
   }
+  // 別の行を開く・枠を閉じるとき: まだ保存していない数があれば、待たずに保存する
+  function flushPending() {
+    Object.keys(slotsState).forEach(function (k) { if (slotsState[k].pending != null) flushSlots(slotsState[k]); });
+  }
   function flushSlots(st, leaving) {
     clearTimeout(st.timer); st.timer = null;
     var v = st.pending;
@@ -1308,7 +1347,7 @@ td.c-latest span.said { color: var(--mute); }
     BEHIND.forEach(function (id) { if (on) $(id).setAttribute("inert", ""); else $(id).removeAttribute("inert"); });
   }
   function openSheet(id) {
-    if (openId !== id) { flushSlots(); focusKey = ""; }
+    if (openId !== id) { flushPending(); focusKey = ""; forgetFailedHistory(id); }
     if (openId !== id) { $("msg").value = ""; $("result").textContent = ""; $("frame").dataset.manual = ""; frameUrl = ""; $("draft-actions").dataset.key = "-"; }
     openId = id;
     closeOthers();
@@ -1319,7 +1358,7 @@ td.c-latest span.said { color: var(--mute); }
     render();
   }
   function closeSheet() {
-    flushSlots();
+    flushPending();
     focusKey = "";
     var was = openId;
     openId = null;
