@@ -28,6 +28,7 @@ import permit
 import briefs
 import chats
 import config
+import gh_memory
 import hub
 import hub_memory
 import inbox
@@ -160,34 +161,60 @@ def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] =
 class GhCache:
     """gh の結果を短時間持つ。古くなったら裏で取り直し、その間は古い値を返す(画面を待たせない)。"""
 
-    def __init__(self, ttl: float = GH_TTL, fetch: Callable[[dict], dict] = gh_lists):
-        self.ttl, self.fetch = ttl, fetch
-        self._data: dict[str, tuple[float, dict]] = {}
-        self._busy: set[str] = set()
+    def __init__(self, ttl: float = GH_TTL, fetch: Callable[[dict], dict] = gh_lists, root: Path | None = None):
+        self.ttl, self.fetch, self.root = ttl, fetch, root
+        # 鍵は (プロジェクト, 出どころ)。設定の repo を変えたら、前の repo の一覧は使わない
+        self._data: dict[tuple[str, str], tuple[float, dict]] = {}
+        self._good: dict[tuple[str, str], dict] = {}  # 最後に読めた(覚えていた)一覧。loading も error も付けない
+        self._busy: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
 
-    def _refresh(self, name: str, conf: dict) -> None:
+    def _refresh(self, key: tuple[str, str], conf: dict) -> None:
         try:
             doc = self.fetch(conf)
         except Exception as exc:  # 取り直しの失敗は表の注記にする(画面は止めない)
             doc = {"error": f"{type(exc).__name__}"}
         with self._lock:
-            self._data[name] = (time.time(), doc)
-            self._busy.discard(name)
+            if "error" in doc:
+                doc = {**self._good.get(key, {}), "error": doc["error"]}
+            else:
+                self._good[key] = doc
+            self._data[key] = (time.time(), doc)
+        try:
+            if self.root and "error" not in doc:
+                gh_memory.save(self.root, key[0], conf, doc)
+        finally:
+            with self._lock:
+                self._busy.discard(key)
+
+    def _recall(self, key: tuple[str, str], conf: dict) -> None:
+        """初めて聞かれたプロジェクトは、覚え書きを読んで「読み込み中」の一覧にする(ディスクはロックの外で読む)。"""
+        with self._lock:
+            if key in self._data:
+                return
+        saved = gh_memory.load(self.root, key[0], conf) if self.root else None
+        with self._lock:
+            if key in self._data:
+                return
+            if saved:
+                self._good[key] = saved
+            self._data[key] = (0.0, {**(saved or {"issues": [], "prs": []}), "loading": True})
 
     def get(self, projects: dict[str, dict]) -> dict[str, dict]:
         out: dict[str, dict] = {}
         now = time.time()
         for name, conf in projects.items():
-            if conf.get("github") is False or not (conf.get("repo") or conf.get("path")):
+            if not gh_memory.uses_github(conf):
                 continue
+            key = (name, str(gh_memory.source_of(conf)))
+            self._recall(key, conf)
             with self._lock:
-                stamp, doc = self._data.get(name, (0.0, {"issues": [], "prs": [], "loading": True}))
-                stale = now - stamp > self.ttl and name not in self._busy
+                stamp, doc = self._data[key]
+                stale = now - stamp > self.ttl and key not in self._busy
                 if stale:
-                    self._busy.add(name)
+                    self._busy.add(key)
             if stale:
-                threading.Thread(target=self._refresh, args=(name, conf), daemon=True).start()
+                threading.Thread(target=self._refresh, args=(key, conf), daemon=True).start()
             out[name] = doc
         return out
 
@@ -204,7 +231,7 @@ class Collector:
         self.sessions_dir = sessions_dir or Path(os.environ.get("BOARD_SESSIONS_DIR") or DEFAULT_SESSIONS_DIR)
         self.diagrams_dir = diagrams_dir or Path(os.environ.get("BOARD_DIAGRAMS_DIR") or DEFAULT_DIAGRAMS_DIR)
         self.pane_reader = pane_reader
-        self.gh = gh or GhCache()
+        self.gh = gh or GhCache(root=self.root)
         self.inbox_cache = inbox.Cache()
         base = transcripts_dir or Path(os.environ.get("BOARD_TRANSCRIPTS_DIR") or transcripts.DEFAULT_DIR)
         self.talk = transcripts.Cache(base)
