@@ -41,6 +41,18 @@ def permission_prompt(text: str | None) -> bool:
     return bool(text) and not RUNNING_RE.search(text) and bool(CHOICE_RE.search(text)) and not cli_notice(text)
 
 
+_WORK = r"\d+ (?:background )?(?:shell|monitor|task|agent)s?"
+# 「1 shell still running」か、行か「·」の区切りがその表示だけのもの(「2 agents finished」や文の中の「3 tasks」は違う)
+BACKGROUND_RE = re.compile(rf"\b{_WORK} still running\b|(?:^|·)[ \t]*{_WORK}[ \t]*(?:$|·)", re.MULTILINE)
+BACKGROUND_LINES = 8  # 窓の下端で裏の仕事を探す行数(空行は数えない)
+
+
+def background_work(text: str | None) -> bool:
+    """窓の下端に、動いている裏の仕事の表示がある。窓が読めなければ無いものとする。"""
+    lines = [x for x in (text or "").splitlines() if x.strip()]
+    return bool(BACKGROUND_RE.search("\n".join(lines[-BACKGROUND_LINES:])))
+
+
 def _minutes(now: float, ms: object) -> int | None:
     if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms > 0:
         return max(0, int((now - ms / 1000) // 60))
@@ -93,6 +105,7 @@ def session_view(s: dict, now: float) -> dict:
         "permission": (s.get("status") == "waiting" and "permission" in str(s.get("waitingFor") or ""))
                       or permission_prompt(s.get("pane")),
         "notice": cli_notice(s.get("pane")),  # Claude Code 自身の案内が窓に出ている(状態はそのまま。届ける文はその間待つ)
+        "background": background_work(s.get("pane")),  # 窓の下端に裏の仕事がある
         "permit": s.get("permit"),  # 窓の確認の枠と permit_id(permit.py。外から答えるのに使う)
     }
 

@@ -25,6 +25,11 @@ def child_without_records(**over) -> dict:
     return inputs(**{**base, **over})
 
 
+def just_stopped() -> dict:
+    """手を止めたばかりの子(長く止まると、行に「知らせ: 手を止めている」が付く)。"""
+    return session("demo-56", "/work/demo/.claude/worktrees/56-sticky-header", minutes_ago=5)
+
+
 def test_unanswered_brief_without_records_is_shown_as_waiting_with_its_page_url():
     row = find_row(compose.compose(child_without_records()), "demo", "56")
 
@@ -52,7 +57,7 @@ def test_stage_without_records_is_estimated_from_the_unanswered_brief():
 
 
 def test_row_with_a_running_child_is_not_shown_as_not_started():
-    data = child_without_records(grill={"topics": []}, briefs=[])
+    data = child_without_records(grill={"topics": []}, briefs=[], sessions=[just_stopped()])
 
     row = find_row(compose.compose(data), "demo", "56")
 
@@ -71,7 +76,7 @@ def test_recorded_stage_wins_unless_a_page_shows_the_child_is_further_on():
 
 
 def test_answered_brief_is_no_longer_waiting_and_moves_the_estimate_to_implement():
-    data = child_without_records(briefs=[brief(answered=True)])
+    data = child_without_records(briefs=[brief(answered=True)], sessions=[just_stopped()])
 
     row = find_row(compose.compose(data), "demo", "56")
 

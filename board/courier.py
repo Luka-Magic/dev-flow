@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 import compose
+import idle
 import outbox
 import records
 import redeliver
@@ -25,7 +26,8 @@ from deliver import deliver
 
 KIND_LABELS = {**outbox.KIND_LABELS, "page": "回答の届け直し", "vacancy": "空きの知らせ",
                "inbox": "Inbox の知らせ"}
-AUTO_KINDS = ("draft_notice", "stuck_notice", "report_notice", "tell", "merge_request", "page", "vacancy", "inbox")
+AUTO_KINDS = ("draft_notice", "stuck_notice", "report_notice", "tell", "merge_request", "idle_nudge", "idle_notice",
+              "page", "vacancy", "inbox")
 
 
 def _loading(data: dict) -> bool:
@@ -105,6 +107,11 @@ def settings(env: dict, conf: dict) -> tuple[bool, float, float]:
                                                    _number(conf.get("redeliver_interval"), redeliver.INTERVAL)))
     wait = _number(env.get("BOARD_REDELIVER_WAIT"), _number(conf.get("redeliver_wait"), redeliver.WAIT))
     return on, interval, wait
+
+
+def idle_wait(env: dict, conf: dict) -> float:
+    """手を止めた子へ促すまでの時間(秒): BOARD_IDLE_WAIT → 設定の idle_wait → 既定。数でない・0 以下は使わない。"""
+    return _number(env.get("BOARD_IDLE_WAIT"), _number(conf.get("idle_wait"), idle.WAIT))
 
 
 def _by_kind(planned: list[dict], kinds: tuple[str, ...] = tuple(KIND_LABELS)) -> list[str]:

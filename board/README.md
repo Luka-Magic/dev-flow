@@ -147,11 +147,13 @@ flow speech --reply-to i-1a2b3c4d5e6f "3 件とも通りました"  # 会話(boa
 - `path` はセッションの作業フォルダからプロジェクトと題材を見分けるのと、`gh` を動かす場所に使う。
 - `hub` は承認を知らせる hub のセッションの名前。`repo` があれば `gh -R <repo>` で読む。
 - `github: false` なら `gh` を動かさない。
+- `idle_wait` は手を止めた子へ促すまでの時間(秒)。既定は 1800。環境変数 `BOARD_IDLE_WAIT` があれば、そちらが優先する。数でない・0 以下の値は使わない。
+- 詰まったの知らせ・テストケースの依頼・手を止めた子の知らせは、5 分待っても相手が作業中なら、作業中のまま送る。
 - `courier_model` は配達係の `claude -p` に渡すモデル(`--model`)。既定は `sonnet`。
   環境変数 `BOARD_COURIER_MODEL` があれば、そちらが優先する。名前の規則に合わない値は無視して既定に戻る。
 
 環境変数: `BOARD_PORT` `BOARD_ROOT` `BOARD_CONFIG` `BOARD_GRILL_URL` `BOARD_SESSIONS_DIR`(既定 `~/.claude/sessions`)
-`BOARD_ALLOWED_HOSTS`(カンマ区切り)。
+`BOARD_ALLOWED_HOSTS`(カンマ区切り)`BOARD_IDLE_WAIT`。
 
 ## 使用量の組み込み
 
@@ -209,6 +211,8 @@ flow speech --reply-to i-1a2b3c4d5e6f "3 件とも通りました"  # 会話(boa
 | マージの依頼 | `merge_request` | PM(PR と、その行の最後の PR 案の承認の記録を添える。同じ PR は最後の 1 件) | 自動 |
 | PM からの連絡 | `tell` | その班のリーダーだけ(いなければ動くまで待つ。承認ではないと添える) | 自動 |
 | リーダーの報告 | `_lead-<班>` の `report`(`--check` を除く) | PM(班員の行の報告は届けない) | 自動 |
+| 手を止めた子への促し | 記録とセッションから導く(`idle.py`) | その行の子(答えを待つもの・テストケースや PR の待ち・裏の仕事が無く、促すまでの時間以上 `idle`。1 つの止まりに 1 回) | 自動 |
+| 手を止めた子の知らせ | 届いた促しの `sent` | リーダー → いなければ PM(促して 10 分たっても変わらない。行にも `知らせ: 手を止めている` を出す) | 自動 |
 
 リーダーの題材(`_lead-<班>`)の詰まり・issue 案・PR 案の知らせは PM へ、PR 案の承認と「直して」はリーダー本人へ届く。リーダーへ届けたあとリーダーが止まっても、PM へ送り直さない。
 
@@ -381,7 +385,8 @@ uvx pytest -q board/tests
 | `transcripts.py` `activity.py` | セッションの発言と、いましていること・届いた文の行方を読む(読むだけ) |
 | `launch.py` | 起動係(hub を始める) |
 | `ui_inject.py` | ui-comments の差し込み |
-| `alerts.py` | 異常の知らせ(止まり・CI の赤・返事待ちの長居。純粋関数) |
+| `alerts.py` | 異常の知らせ(止まり・CI の赤・返事待ちの長居・手を止めた子。純粋関数) |
+| `idle.py` | 手を止めた子を見分けて、促しと知らせを出すかを決める(純粋関数) |
 | `compose.py` `rows.py` `detail.py` `sessions.py` `liveness.py` `usage.py` | 表の合成(純粋関数) |
 | `collect.py` `config.py` | 集め役(記録・質問票・`gh`・セッション・使用量)と設定 |
 | `records.py` `stages.py` `flow.py` `persona.py` | 記録と `flow` コマンド(`persona.py` は性格とひとことの検めと、行に載せる形) |
