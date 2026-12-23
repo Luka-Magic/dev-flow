@@ -1,91 +1,15 @@
 """check-pr.sh の「5 UI 確認」: 回答をこのプロジェクトとこの issue のものだけに絞る(#54)。
 
 例の ID は docs/test-cases/54-checkpr-ui-project.md の R1〜R6。CLI だけを叩く。
-HOME・回答・質問票のデータ・board の設定・gh はすべて一時フォルダに閉じる。
+World は check_pr_world.py。ui- の回答には、既定でモックのある質問票のデータが付く(#41 のあとの前提)。
 """
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 from pathlib import Path
 
 import pytest
-
-CHECK_PR = Path(__file__).resolve().parents[2] / "dev-flow" / "parallel" / "check-pr.sh"
-SYSTEM_PATH = "/usr/bin:/bin"
-
-
-class World:
-    def __init__(self, tmp: Path, folder: str = "app") -> None:
-        self.tmp = tmp
-        self.home = tmp / "home"
-        self.answers = tmp / "d" / "answers"
-        self.data_dir = tmp / "d" / "grill-data"
-        self.fake_bin = tmp / "fake-bin"
-        self.repo = tmp / folder
-        self.config = tmp / "board-config.json"
-        for d in (self.home, self.answers, self.data_dir, self.fake_bin, self.repo):
-            d.mkdir(parents=True)
-        self.git_env = {"PATH": SYSTEM_PATH, "HOME": str(self.home), "GIT_CONFIG_GLOBAL": "/dev/null",
-                        "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
-                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
-        self.git("init", "-q", "-b", "main")
-        self.git("commit", "-q", "--allow-empty", "-m", "base")
-        self.git("branch", "feat")
-
-    def git(self, *args: str) -> None:
-        subprocess.run(["git", "-C", str(self.repo), *args], check=True, env=self.git_env, timeout=10)
-
-    def answer(self, topic: str, depth: str | None = None, mtime: int | None = None) -> None:
-        path = self.answers / f"{topic}-round-1.json"
-        answers = {"depth-ui": [depth]} if depth else {}
-        path.write_text(json.dumps({"answers": answers}), encoding="utf-8")
-        if mtime is not None:
-            os.utime(path, (mtime, mtime))
-
-    def data(self, topic: str, doc: dict | str, directory: Path | None = None) -> None:
-        directory = directory or self.data_dir
-        directory.mkdir(parents=True, exist_ok=True)
-        text = doc if isinstance(doc, str) else json.dumps(doc)
-        (directory / f"{topic}.json").write_text(text, encoding="utf-8")
-
-    def wrapper(self, filename: str, root: str, project: str) -> None:
-        (self.home / "bin").mkdir(exist_ok=True)
-        (self.home / "bin" / filename).write_text(
-            f'export PARALLEL_ROOT="{root}"\nexport PARALLEL_PROJECT="{project}"\n', encoding="utf-8")
-
-    def fake(self, name: str, body: str) -> None:
-        path = self.fake_bin / name
-        path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
-        path.chmod(0o755)
-
-    def run(self, issue: int = 37, labels: tuple[str, ...] = ("ui:detail",), root: Path | None = None,
-            env: dict[str, str] | None = None, data_env: str | None = "default") -> Result:
-        self.fake("gh", "".join(f"echo '{label}'\n" for label in labels) or ":")
-        # 呼び出し元の環境は引き継がない(PARALLEL_PROJECT などが混ざると結果が変わる)
-        full = {**self.git_env, "PATH": f"{self.fake_bin}:{SYSTEM_PATH}", "CHECK_PR_BASE": "main",
-                "ANSWERS_DIR": str(self.answers), "BOARD_CONFIG": str(self.config),
-                "TEST_CASES_RECORD_DIR": str(self.tmp / "records"), "LANG": "C.UTF-8", **(env or {})}
-        if data_env is not None:
-            full["GRILL_DATA_DIR"] = str(self.data_dir) if data_env == "default" else data_env
-        res = subprocess.run(["bash", str(CHECK_PR), str(root or self.repo), "feat", str(issue)],
-                             capture_output=True, text=True, env=full, cwd=self.tmp, timeout=30)
-        line = next((ln for ln in res.stdout.splitlines() if ln.startswith("5 UI 確認")), "")
-        return Result(line, res.returncode, res.stdout, res.stderr)
-
-
-class Result:
-    def __init__(self, line: str, code: int, stdout: str, stderr: str) -> None:
-        self.line, self.code, self.stdout, self.output = line, code, stdout, stdout + stderr
-
-    def ok(self) -> str:
-        assert "OK — " in self.line and self.code == 0, self.output
-        return self.line
-
-    def ng(self) -> str:
-        assert "NG — " in self.line and self.code != 0, self.output
-        return self.line
+from check_pr_world import World
 
 
 @pytest.fixture
@@ -154,9 +78,24 @@ def test_R1_11_an_empty_project_is_filled_by_the_topic(world: World):
     world.run().ok()
 
 
-def test_R1_12_broken_data_is_the_same_as_none(world: World):
+def test_R1_12_broken_data_is_counted_by_the_topic_but_the_mock_cannot_be_checked(world: World):
     world.answer("ui-app-37-mock")
     world.data("ui-app-37-mock", "{")
+    line = world.run().ng()
+    assert "ui-app-37-mock" in line and "モックのページを確かめられない" in line
+    assert "回答が" not in line
+
+
+def test_R1_14_data_less_answer_is_counted_but_the_mock_cannot_be_checked(world: World):
+    world.answer("ui-app-37-mock", mock=False)
+    line = world.run().ng()
+    assert "ui-app-37-mock" in line and "モックの有無を確かめられない" in line
+    assert "回答が" not in line
+
+
+def test_R1_15_data_of_an_uncounted_answer_is_not_checked(world: World):
+    world.answer("ui-ai-video-editor-37-chat", mock=False)
+    world.answer("ui-app-37-mock")
     world.run().ok()
 
 
@@ -288,12 +227,12 @@ def test_R4_7_the_deeper_of_label_and_answer_is_used(world: World):
 
 
 def test_R5_1_an_answer_of_unknown_owner_is_not_counted(world: World):
-    world.answer("ui-37-foo")
+    world.answer("ui-37-foo", mock=False)
     world.run().ng()
 
 
 def test_R5_2_the_unknown_answer_is_named_in_the_ng_line(world: World):
-    world.answer("ui-37-foo")
+    world.answer("ui-37-foo", mock=False)
     assert "ui-37-foo" in world.run().ng()
 
 
@@ -305,12 +244,12 @@ def test_R5_3_an_answer_known_to_be_another_project_is_not_named(world: World):
 
 def test_R5_4_unknown_answers_are_not_named_when_ok(world: World):
     world.answer("ui-app-37-mock")
-    world.answer("ui-37-foo")
+    world.answer("ui-37-foo", mock=False)
     assert "ui-37-foo" not in world.run().ok()
 
 
 def test_R5_5_unknown_answers_of_another_number_are_not_named(world: World):
-    world.answer("ui-38-foo")
+    world.answer("ui-38-foo", mock=False)
     assert "ui-38-foo" not in world.run().ng()
 
 
