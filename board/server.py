@@ -49,12 +49,11 @@ import launch
 import permit_api
 import records
 import routes
-import short_history
 import slots
 import teams
 import start
 import ui_inject
-from board_app import DEFAULT_GRILL_URL, App, app_inputs
+from board_app import DEFAULT_GRILL_URL, App, app_inputs, json_bytes
 
 BIND = "127.0.0.1"
 DEFAULT_PORT = 8792
@@ -68,6 +67,7 @@ MAX_BUG_BODY_BYTES = bugs.MAX_IMAGES * MAX_B64_IMAGE + bugs.MAX_TEXT * 4 + 64_00
 BUG_SLOTS = threading.BoundedSemaphore(2)  # 大きな本文を同時に抱えるのは 2 件まで(メモリを使い切らないように)
 LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 GRILL_PREFIX = "/grill/"
+JSON_TYPE = "application/json; charset=utf-8"
 GRILL_PASSTHROUGH = ("/submit", "/api/chat")  # 質問票の JS が絶対パスで叩くもの
 PROXY_TIMEOUT = 30
 
@@ -109,8 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, doc: dict, status: int = 200) -> None:
-        body = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8")
+        self._send(status, json_bytes(doc), JSON_TYPE)
 
     def _error(self, status: int, message: str) -> None:
         self._json({"ok": False, "error": message}, status)
@@ -252,14 +251,13 @@ class Handler(BaseHTTPRequestHandler):
         return app_inputs(self.app)
 
     def _board(self) -> None:
-        data = self._inputs()
-        self._json(short_history.shorten(compose.compose(data), data))
+        self._send(200, self.app.shared_board.get().body, JSON_TYPE)
 
     def _history(self) -> None:
         """1 行の短くする前の history(一覧で history_short の付いた行を開いたときに画面が読む)。"""
         query = parse_qs(urlsplit(self.path).query)
         project, topic = _keys({k: v[0] for k, v in query.items()})
-        row = _find_row(compose.compose(self._inputs()), project, topic)
+        row = _find_row(self.app.shared_board.get().full, project, topic)
         if row is None:
             raise HttpError(404, "その行は無い")
         self._json({"history": row["history"]})
