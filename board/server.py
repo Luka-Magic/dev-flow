@@ -48,6 +48,7 @@ import launch
 import permit_api
 import records
 import routes
+import short_history
 import slots
 import teams
 import start
@@ -249,7 +250,8 @@ class Handler(BaseHTTPRequestHandler):
         return app_inputs(self.app)
 
     def _board(self) -> None:
-        self._json(compose.compose(self._inputs()))
+        data = self._inputs()
+        self._json(short_history.shorten(compose.compose(data), data))
 
     # ---------------------------------------------------------------- 操作(記録に書いて、配達係を起こす)
 
