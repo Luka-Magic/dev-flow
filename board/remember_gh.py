@@ -41,5 +41,15 @@ def main(root: Path, projects: dict[str, dict], fetch: Callable[[dict], dict]) -
     return code
 
 
+def run() -> int:
+    """board と同じ設定で動かす。設定ファイルを読めなければ、見つかった分を書いたうえで 1。"""
+    conf = config.load_config()
+    code = main(records.resolve_root(), config.discover_projects(conf), collect.gh_lists)
+    if conf.get("error"):
+        print(f"board: {conf['error']}", file=sys.stderr)
+        return 1
+    return code
+
+
 if __name__ == "__main__":
-    sys.exit(main(records.resolve_root(), config.discover_projects(config.load_config()), collect.gh_lists))
+    sys.exit(run())

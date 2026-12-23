@@ -90,15 +90,25 @@ def test_r6_5_the_board_uses_the_memory_the_command_made(tmp_path, held):
     assert row7(got)["status"] == "done"
 
 
+def run_script(tmp_path, text):
+    """設定ファイルに text を置いて、スクリプトとして動かす。"""
+    settings = tmp_path / "config.json"
+    settings.write_text(text, encoding="utf-8")
+    env = {**os.environ, "HOME": str(tmp_path), "BOARD_ROOT": str(tmp_path / "root"), "BOARD_CONFIG": str(settings)}
+    return subprocess.run([sys.executable, remember_gh.__file__], env=env, capture_output=True, text=True,
+                          timeout=30, check=False)
+
+
 def test_r6_2_the_script_exits_with_the_code(tmp_path):
     """R6-2。スクリプトとして動かす(場所の無いプロジェクトだけなので gh は動かない)。"""
-    settings = tmp_path / "config.json"
-    nowhere = str(tmp_path / "none-*.sh")
-    settings.write_text(json.dumps({"wrapper_glob": nowhere, "hub_script_glob": nowhere,
-                                    "projects": {"z": {"path": str(tmp_path / "gone")}}}), encoding="utf-8")
-    env = {**os.environ, "BOARD_ROOT": str(tmp_path / "root"), "BOARD_CONFIG": str(settings)}
-
-    res = subprocess.run([sys.executable, remember_gh.__file__], env=env, capture_output=True, text=True,
-                         timeout=30, check=False)
+    res = run_script(tmp_path, json.dumps({"projects": {"z": {"path": str(tmp_path / "gone")}}}))
 
     assert (res.returncode, res.stdout) == (1, "z: 読めない: リポジトリの場所が分からない\n")
+
+
+def test_r6_2_a_broken_settings_file_is_not_a_success(tmp_path):
+    """R6-2。設定ファイルを読めないと抜けるプロジェクトがあるので、成功にしない。"""
+    res = run_script(tmp_path, "{")
+
+    assert res.returncode == 1
+    assert "設定ファイルを読めない" in res.stderr

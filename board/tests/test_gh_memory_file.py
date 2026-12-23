@@ -7,7 +7,7 @@ import stat
 
 import pytest
 
-from test_gh_memory import CONF, L, L2, PROJECTS, answers, broken, clock, collector, held, no_fixture, remembered, settle
+from test_gh_memory import CONF, L, L2, PROJECTS, answers, broken, clock, collector, held, no_fixture, settle
 
 __all__ = ["clock", "held", "no_fixture"]  # fixture を借りる
 
@@ -186,3 +186,13 @@ def test_r4_8_empty_lists_are_a_usable_memory(tmp_path):
 def test_r4_1_json_too_deep_to_read_is_ignored(tmp_path, held):
     """R4-1。読み手が ValueError 以外を投げる壊れ方でも止まらない。"""
     assert first_answer(tmp_path, held, "[" * 200_000) == {"p": NOTHING}
+
+
+def test_r3_4_a_memory_too_deep_to_read_is_written_again(tmp_path):
+    """R3-4。読めない覚え書きも、次に読めた一覧で書き直す。"""
+    (tmp_path / "gh").mkdir()
+    (tmp_path / "gh" / "p.json").write_text("[" * 200_000, encoding="utf-8")
+
+    settle(collector(tmp_path, lambda conf: L))
+
+    assert stored(tmp_path) == {"source": "o/p", **L}

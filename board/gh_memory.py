@@ -70,7 +70,7 @@ def save(root: Path, name: str, conf: dict, lists: dict) -> bool:
 def _same(path: Path, doc: dict) -> bool:
     try:
         return _read(path) == doc
-    except (OSError, ValueError):
+    except Exception:  # noqa: BLE001  深すぎる JSON なども
         return False  # 無い・壊れているときは書き直す
 
 
