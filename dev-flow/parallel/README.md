@@ -205,7 +205,7 @@ issue 案(`flow issue-draft`)は、ユーザーが board で進め方を選ん�
 | テストの diff に `.skip` / `.only` / `xfail` / `mark.skip` の追加が無いか | 子へ差し戻す |
 | `docs/test-cases/*.md` の中身が、hub が `freeze-cases.sh` で凍結したもの(`~/.agent/test-cases/<repo>/` のハッシュ)と同じか | 子へ差し戻す。hub の書き直しがスクリプトを通っていなければ、凍結し直す |
 | コミット本文に attribution 行が無いか | rebase で落としてもらう |
-| UI の深さが `detail` か `full` なら、このプロジェクトのこの issue の `answers/ui-*` があるか(持ち主は質問票のデータの `project`・`issue`、無ければ題材名 `<プロジェクト>-<番号>-…`)。深さは issue のラベル(`ui:*`)と計画の grill の `depth-ui` の回答の深いほう。どちらも無い古い issue は `frontend` ラベルで判定する | ui-check を飛ばしているので差し戻す |
+| UI の深さが `detail` か `full` なら、このプロジェクトのこの issue の `answers/ui-*` があるか(持ち主は質問票のデータの `project`・`issue`、無ければ題材名 `<プロジェクト>-<番号>-…`)。深さは issue のラベル(`ui:*`)と計画の grill の `depth-ui` の回答の深いほう。どちらも無い古い issue は `frontend` ラベルで判定する。回答があれば、題材ごとの質問票(`grill-data/<題材名>.json`)を `ui-check/scripts/check-mock.py` にかけ、各問にモックのリンクがあるかも見る(JSON が無い・壊れているときも NG) | ui-check を飛ばしているので差し戻す。モックの NG は「モックのページを確かめられない」と出るので、子へ差し戻す |
 
 UI の深さが `detail` か `full` の issue で、PR 案に ui-check の質問票の URL が無いときも、中身を見る前に差し戻す。深さの正は、チケット分割でユーザーが決めたラベル(と、そのあと grill で深くした回答)である。子の報告で軽くしない。
 
@@ -257,7 +257,7 @@ git branch -d feat/#<番号>-<slug>; rm -rf ../<repo>-<番号>-<slug>-library
 | `parallel.sh` | 子の起動、`--status`、`--dry-run` |
 | `watch.sh` | tmux の窓を 5 秒ごとに一覧する(停滞★付き) |
 | `state.sh` | 窓の状態と停滞の判定。`parallel.sh` と `watch.sh` が共有し、単体では動かない |
-| `check-pr.sh` | 子から来た PR 案の機械的な検証 |
+| `check-pr.sh` | 子から来た PR 案の機械的な検証(UI 確認では `ui-check/scripts/check-mock.py` も呼ぶ) |
 | `ui_answers.py` | `check-pr.sh` が呼ぶ。質問票の回答がどのプロジェクト・どの issue のものかを見分ける |
 | `requirements-version.sh` | 要件の文書を `versions/<版>/` に写す |
 

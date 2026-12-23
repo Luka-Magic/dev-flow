@@ -15,16 +15,19 @@
 #                      深いほう（どちらも無い古い issue は frontend ラベルで判定）。回答の持ち主は、質問票の
 #                      データ（grill-data/<題材名>.json の project と issue）で決め、無い欄は題材名
 #                      （<プロジェクトの名前>-<番号>-…）で補う。名前は本体のフォルダ名・PARALLEL_PROJECT・
-#                      board が付けている名前のどれでもよい。持ち主の分からない回答は数えず、NG の文に出す
+#                      board が付けている名前のどれでもよい。持ち主の分からない回答は数えず、NG の文に出す。
+#                      回答があれば、題材ごとの質問票（grill-data/<題材名>.json）を ui-check/scripts/check-mock.py に
+#                      かけ、各問にモックのリンクが無ければ NG（質問票の JSON が無い・壊れているときも NG）
 #
 # 環境変数: CHECK_PR_BASE（既定 origin/main）、ANSWERS_DIR（既定 ~/.agent/diagrams/answers）、
 #           GRILL_DATA_DIR（既定 ANSWERS_DIR の隣の grill-data）、PARALLEL_PROJECT、BOARD_CONFIG、
-#           TEST_CASES_RECORD_DIR（既定 ~/.agent/test-cases）
+#           TEST_CASES_RECORD_DIR（既定 ~/.agent/test-cases）、
+#           DIAGRAMS_DIR（check-mock.py が単体 HTML を探す場所。既定 ~/.agent/diagrams）
 set -uo pipefail
 
 ROOT="${1:-}"; BRANCH="${2:-}"; ISSUE="${3:-}"
 if [[ -z "$ROOT" || -z "$BRANCH" ]]; then
-  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 BASE="${CHECK_PR_BASE:-origin/main}"
@@ -151,7 +154,8 @@ fi
 # 回答の持ち主（プロジェクトと番号）の見分けは ui_answers.py。このスクリプトはシンボリックリンク経由で
 # 呼ばれるので、隣のファイルは実体の場所（pwd -P）から探す。
 GRILL_DATA="${GRILL_DATA_DIR:-$(dirname "$ANSWERS")/grill-data}"
-HERE="$(cd "$(dirname "$0")" && pwd -P)"
+HERE="$(cd "$(dirname "$(realpath "$0")")" && pwd -P)"
+MOCK_TOOL="$HERE/../../ui-check/scripts/check-mock.py"
 
 # 結果は found に、失敗の理由は reason に入れる。失敗を「回答なし」と取り違えないように終了コードを返す
 find_ui_answers() {
@@ -163,6 +167,39 @@ find_ui_answers() {
   reason="$(tail -1 "$err")"
   rm -f "$err"
   return "$status"
+}
+
+# 数えた回答（found の ui 行）の題材ごとに、質問票のモックのリンクを check-mock.py で確かめる。
+# 全部通れば 0。そうでなければ 1 で、理由（回答ファイルの名前入り）を mock_reason に入れる。
+check_mocks() {
+  local file topic seen=" " err out status first
+  mock_reason=""
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    topic="${file%-round-*}"; [[ "$topic" == "$file" ]] && topic="${file%.json}"
+    [[ "$seen" == *" $topic "* ]] && continue
+    seen+="$topic "
+    if [[ ! -f "$GRILL_DATA/$topic.json" ]]; then
+      mock_reason+="${mock_reason:+ / }$file の質問票（$GRILL_DATA/$topic.json）が無く、モックの有無を確かめられない"
+      continue
+    fi
+    err="$(mktemp)"
+    out="$(python3 "$MOCK_TOOL" "$GRILL_DATA/$topic.json" 2>"$err")"; status=$?
+    first="$(head -1 <<<"$out")"; [[ $status -ge 2 ]] && first="$(tail -1 "$err")"
+    rm -f "$err"
+    [[ $status -eq 0 ]] && continue
+    mock_reason+="${mock_reason:+ / }$file の質問票が NG（$first）。モックのページを確かめられない。子へ差し戻す"
+  done <<<"$(sed -n 's/^ui\t//p' <<<"$found")"
+  [[ -z "$mock_reason" ]]
+}
+
+# UI 確認の回答があるとき、モックの検査も通って初めて OK にする。$1 は文の頭（深さの説明）
+confirm_ui() {
+  if check_mocks; then
+    okay "5 UI 確認" "$1。$hit がある。モックのリンクあり"
+  else
+    bad "5 UI 確認" "$1。$mock_reason"
+  fi
 }
 
 depth_rank() { case "$1" in none) echo 0 ;; detail) echo 1 ;; full) echo 2 ;; *) echo -1 ;; esac; }
@@ -190,7 +227,7 @@ else
         okay "5 UI 確認" "UI の深さ「なし」（$source）。不要" ;;
       detail|full)
         if [[ -n "$hit" ]]; then
-          okay "5 UI 確認" "UI の深さ「$depth」（$source）。$hit がある"
+          confirm_ui "UI の深さ「$depth」（$source）"
         else
           bad "5 UI 確認" "UI の深さ「$depth」（$source）なのに $missing。ui-check を飛ばしている。子へ差し戻す"
         fi ;;
@@ -204,7 +241,7 @@ else
     okay "5 UI 確認" "深さのラベル・回答なし・frontend ラベルなし（不要）"
   else
     if [[ -n "$hit" ]]; then
-      okay "5 UI 確認" "深さのラベル・回答なし・frontend ラベル。$hit がある"
+      confirm_ui "深さのラベル・回答なし・frontend ラベル"
     else
       bad "5 UI 確認" "深さのラベル・回答が無く frontend ラベルなのに $missing。ui-check を飛ばしている。子へ差し戻す"
     fi
