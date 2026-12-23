@@ -127,8 +127,9 @@ class Cache:
 
 
 def _is_open(card: object) -> bool:
-    """数える付箋か: issue に結ばれておらず、id が使える形。"""
-    if not isinstance(card, dict) or card.get("issue") is not None:
+    """数える付箋か: issue に結ばれておらず、決着(settled)もしておらず、id が使える形。
+    Inbox に戻した付箋は settled が外れて was が付くので、数える。"""
+    if not isinstance(card, dict) or card.get("issue") is not None or card.get("settled") is not None:
         return False
     key = card.get("id")
     return isinstance(key, str) and records.KEY_RE.fullmatch(key) is not None
@@ -149,6 +150,6 @@ def state(entry: dict, hub_lines: list[dict]) -> dict:
 
 def text(project: str, state: dict) -> str:
     """hub へ送る文。"""
-    return (f"board: {project} の Inbox に、issue に結ばれていない付箋が {len(state['open'])} 枚ある。"
+    return (f"board: {project} の Inbox に、まだ決まっていない付箋が {len(state['open'])} 枚ある。"
             f"上から見て、issue にする候補があれば 4 択で聞いて(読み方: GET {state['url'].rstrip('/')}"
-            f"/api/taskboard?project={project} の cards。issue の無いものが対象)")
+            f"/api/taskboard?project={project} の cards。issue も settled も無いものが対象)")

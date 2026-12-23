@@ -56,6 +56,20 @@ def test_r5_3_a_null_issue_is_not_linked():
     assert len(plan(cards=[{"id": "C", "issue": None}])) == 1
 
 
+def test_r5_20_a_settled_card_is_not_counted():
+    """issue にしないと決めた付箋(pixel-agents #269 の settled)は数えない。"""
+    assert plan(cards=[{"id": "S", "settled": {"at": "2026-12-22T12:06:47", "note": "やらない"}}]) == []
+
+
+def test_r5_21_a_settled_and_linked_card_is_not_counted():
+    assert plan(cards=[{"id": "S", "issue": 9, "settled": {"at": "2026-12-22T12:06:47"}}]) == []
+
+
+def test_r5_22_a_reopened_card_is_counted():
+    """Inbox に戻した付箋は settled が外れ、前の issue が was に残る。まだ決まっていないので数える。"""
+    assert len(plan(cards=[{"id": "R", "was": 9}])) == 1
+
+
 def test_r5_4_seen_is_ignored():
     assert len(plan(cards=[{"id": "D", "seen": True}])) == 1
 
@@ -152,9 +166,9 @@ def test_r6_2_an_undelivered_notice_still_starts_the_interval():
 def test_r7_1_the_whole_text():
     [action] = plan()
 
-    assert action["text"] == ("board: pa の Inbox に、issue に結ばれていない付箋が 1 枚ある。上から見て、issue にする候補があれば "
+    assert action["text"] == ("board: pa の Inbox に、まだ決まっていない付箋が 1 枚ある。上から見て、issue にする候補があれば "
                               "4 択で聞いて(読み方: GET http://127.0.0.1:8796/api/taskboard?project=pa の cards。"
-                              "issue の無いものが対象)")
+                              "issue も settled も無いものが対象)")
 
 
 def test_r7_2_the_count_includes_told_cards():

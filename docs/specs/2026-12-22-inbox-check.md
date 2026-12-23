@@ -9,7 +9,7 @@
 ## 用語
 
 - **付箋**: タスクボードの API が返す `cards` の 1 件。`{id, body, issue?, seen?}`。
-- **結ばれていない付箋**: `issue` が無い(または null の)付箋。`seen` は見ない。`id` が英数字と `-` `_`(80 字まで)でないものは数えない。
+- **結ばれていない付箋**: `issue` も `settled`(issue にしないと決めた印。pixel-agents #269)も無い(または null の)付箋。Inbox に戻した付箋は `settled` が外れて `was` が付くので、数える。`seen` は見ない。`id` が英数字と `-` `_`(80 字まで)でないものは数えない。
 - **知らせ済みの付箋**: これまでに hub へ**届いた**この知らせに入っていた付箋の id(全部の知らせを合わせたもの)。
 
 ## 1. 設定(`<BOARD_ROOT>/settings/<プロジェクト>.json`)
@@ -45,7 +45,7 @@
 文(枚数は、いま結ばれていない付箋の全部。付箋の本文は入れない):
 
 ```
-board: <プロジェクト> の Inbox に、issue に結ばれていない付箋が <n> 枚ある。上から見て、issue にする候補があれば 4 択で聞いて(読み方: GET <taskboard_url>/api/taskboard?project=<プロジェクト> の cards。issue の無いものが対象)
+board: <プロジェクト> の Inbox に、まだ決まっていない付箋が <n> 枚ある。上から見て、issue にする候補があれば 4 択で聞いて(読み方: GET <taskboard_url>/api/taskboard?project=<プロジェクト> の cards。issue も settled も無いものが対象)
 ```
 
 - 送った結果は、hub の記録(`_hub`)に `sent` として残る。`redeliver` は `inbox:<結ばれていない付箋の id を Inbox の順に , でつないだもの>`。知らせ済みの付箋と前の知らせの時刻は、この記録から読む。
