@@ -1316,6 +1316,10 @@ td.c-latest span.said { color: var(--mute); }
     st.timer = setTimeout(function () { flushSlots(st); }, SLOTS_SETTLE_MS);
     rerenderRows();
   }
+  // 別の行を開く・枠を閉じるとき: まだ保存していない数があれば、待たずに保存する
+  function flushPending() {
+    Object.keys(slotsState).forEach(function (k) { if (slotsState[k].pending != null) flushSlots(slotsState[k]); });
+  }
   function flushSlots(st, leaving) {
     clearTimeout(st.timer); st.timer = null;
     var v = st.pending;
@@ -1343,7 +1347,7 @@ td.c-latest span.said { color: var(--mute); }
     BEHIND.forEach(function (id) { if (on) $(id).setAttribute("inert", ""); else $(id).removeAttribute("inert"); });
   }
   function openSheet(id) {
-    if (openId !== id) { flushSlots(); focusKey = ""; forgetFailedHistory(id); }
+    if (openId !== id) { flushPending(); focusKey = ""; forgetFailedHistory(id); }
     if (openId !== id) { $("msg").value = ""; $("result").textContent = ""; $("frame").dataset.manual = ""; frameUrl = ""; $("draft-actions").dataset.key = "-"; }
     openId = id;
     closeOthers();
@@ -1354,7 +1358,7 @@ td.c-latest span.said { color: var(--mute); }
     render();
   }
   function closeSheet() {
-    flushSlots();
+    flushPending();
     focusKey = "";
     var was = openId;
     openId = null;
