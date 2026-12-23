@@ -28,6 +28,8 @@ OPTION_RE = re.compile(r"^\s*([❯>]\s*)?(\d)\.\s+(\S.*?)\s*$")
 BORDER_RE = re.compile(r"^\s*[╭╰┌└]?[─━═]+[╮╯┐┘]?\s*$")
 MIN_EDGE = 10
 EDGE_SLACK = 1
+RULE_ONLY_RE = re.compile(r"^(\s*)[─━═┄┅┈┉╌╍][─━═┄┅┈┉╌╍\s]*$")  # 横線の文字と空白だけの行(表の角や交点・半角の - は含めない)
+SHORT_RULE = r"\1───"  # 字下げは残す
 BOX_EDGE_RE = re.compile(r"^\s*[│┃]\s?|\s?[│┃]\s*$")
 FOOTER_RE = re.compile(r"\besc to cancel\b", re.IGNORECASE)  # 確認の枠の最後の行(選択肢の下)
 ENTER_RE = re.compile(r"\benter to confirm\b", re.IGNORECASE)
@@ -39,6 +41,11 @@ ID_RE = re.compile(r"[0-9a-f]{12}")
 
 def _clean(line: str) -> str:
     return BOX_EDGE_RE.sub("", line).rstrip()
+
+
+def _shorten_rules(text: str) -> str:
+    """罫線だけの行を、1 行ごとに短い線にする(スマホの札で折り返して、選択肢を押し出さないように)。"""
+    return "\n".join(RULE_ONLY_RE.sub(SHORT_RULE, line) for line in text.split("\n"))
 
 
 def _safe(label: str) -> bool:
@@ -114,14 +121,16 @@ def read(pane: str | None) -> dict | None:
     block = lines[top:footer + 1]
     while block and not block[0].strip():
         block.pop(0)
-    text = textwrap.dedent("\n".join(block))
+    raw = textwrap.dedent("\n".join(block))
+    text = _shorten_rules(raw)
     return {
-        "kind": "notice" if NOTICE_RE.search(text) else "permission",
+        "kind": "notice" if NOTICE_RE.search(raw) else "permission",
         "text": text if len(text) <= MAX_TEXT else text[:MAX_TEXT - 1] + "…",
+        "truncated": len(text) > MAX_TEXT or cut_top,
         "options": options,
         "persist": [n for n, label in enumerate(options, 1) if not _safe(label)],
         "enter": bool(ENTER_RE.search(lines[footer])),  # フッターの行だけを見る(本文はコマンドの中身で、誰でも書ける)
-        "block": text,  # 枠が変わったかを比べる元(外には出さない)
+        "block": raw,  # 枠が変わったかを比べる元。罫線を短くする前の文(外には出さない)
         "cut_top": cut_top,
     }
 
@@ -135,7 +144,7 @@ def public(found: dict | None, permit_id: str | None) -> dict | None:
     if not found or not permit_id:
         return None
     return {"permit_id": permit_id, "kind": found["kind"], "text": found["text"],
-            "truncated": len(found["block"]) > MAX_TEXT or bool(found.get("cut_top")), "options": found["options"], "persist": found["persist"]}
+            "truncated": found["truncated"], "options": found["options"], "persist": found["persist"]}
 
 
 class Tracker:
