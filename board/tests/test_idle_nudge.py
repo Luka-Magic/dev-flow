@@ -277,3 +277,38 @@ def test_no_nudge_right_after_the_user_acted(row: list[dict]):
     d = data(row, idle_min=120)
 
     assert nudges(d) == [] and queued(d) == []
+
+
+# ---- 凍結の外: コードレビューで見つかったもの ----
+
+def test_a_child_stopped_for_more_than_a_day_is_still_nudged():
+    """1 日より長く止まった子ほど見つけたい。古い記録の期限(24 時間)で落とさない。"""
+    assert nudges(data(idle_min=26 * 60)) == [("p-12", NUDGE)]
+
+
+def test_an_approved_issue_draft_does_not_hide_the_child():
+    """issue 案の承認は PM へ届き、子へは何も届かないので、子を対象に戻す。"""
+    row = [rec("issue_draft", 2300, draft_id="d1", title="x", body="本文"),
+           rec("approve", 2000, draft_id="d1", draft_kind="issue_draft", deliver_id="p-1")]
+
+    assert nudges(data(row)) == [("p-12", NUDGE)]
+
+
+@pytest.mark.parametrize("shown", ["● 2 agents finished", "● Completed 3 tasks", "  残りは 3 tasks です"])
+def test_words_about_finished_work_are_not_background_work(shown: str):
+    assert nudges(data(pane=tail(shown))) == [("p-12", NUDGE)]
+
+
+def test_no_nudge_while_another_session_works_in_the_same_worktree():
+    d = data()
+    other = session("p-12b", CHILD, status="busy", minutes_ago=60, sid="sid-other")
+
+    assert nudges({**d, "sessions": [*d["sessions"], other]}) == []
+
+
+def test_a_session_without_an_issue_or_records_is_not_a_child():
+    """隣のフォルダで開いた、ユーザー自身のセッション。"""
+    d = data(records={}, gh={}, sessions=[session("p-hub", "/work/p", minutes_ago=10),
+                                         session("mine", "/work/p-docs", minutes_ago=40)])
+
+    assert nudges(d) == [] and queued(d) == []

@@ -42,6 +42,7 @@ RETRY_BASE = 30.0     # 届かなかったら、これだけ空けて送り直�
 RETRY_MAX = 600.0
 OVERDUE = 300.0       # 子が先へ進めなくなる知らせは、これだけ待ったら相手が作業中でも送る(秒)
 OVERDUE_KINDS = ("stuck_notice", "test_request_notice", "idle_notice")
+NEVER_EXPIRE = ("tell", "idle_nudge", "idle_notice")
 MAX_TRIES = 8         # これだけ送って届かなければ諦める(画面に出す)
 QUESTION_IN_MESSAGE = 200
 KIND_LABELS = {"instruction": "指示", "answer": "確認への回答", "stuck_reply": "詰まったへの返事", "approve": "承認",
@@ -387,8 +388,9 @@ def _routed(it: dict, session: dict | None, lead: dict | None) -> dict:
 
 
 def is_expired(it: dict, now: float) -> bool:
-    """古くなって送らないもの。PM からの連絡(tell)は、リーダーが動くまで待つので古くしない。"""
-    return it["at"] is None or (it["kind"] != "tell" and now - it["at"] > HORIZON)
+    """古くなって送らないもの。PM からの連絡(tell)はリーダーが動くまで待ち、
+    手を止めた子のものは今の状態から毎回導くので、古くしない。"""
+    return it["at"] is None or (it["kind"] not in NEVER_EXPIRE and now - it["at"] > HORIZON)
 
 
 def _overdue(it: dict, now: float) -> bool:

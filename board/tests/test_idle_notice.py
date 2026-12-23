@@ -1,7 +1,6 @@
 """#55 止まりの知らせ・行の知らせ・待ちすぎた知らせ。例の ID は docs/test-cases/55-idle-child.md の R3〜R5。"""
 from __future__ import annotations
 
-import pytest
 from samples import NOW, find_row
 from test_idle_nudge import NUDGE, data, delivered_nudge, nudges, planned, rec
 
@@ -196,9 +195,20 @@ def test_no_report_right_after_the_user_answered():
     assert reports(d) == [] and idle_alerts(d) == []
 
 
-@pytest.mark.parametrize("broken", [float("inf"), float("nan")])
-def test_a_broken_sent_time_does_not_stop_the_board(broken: float):
+def test_a_broken_sent_time_does_not_stop_the_board():
     """手で壊れた記録の 1 行で、表の全体を落とさない。"""
-    line = rec("sent", 600, **{"for": "idle:1"}, to="session", delivered=True, sent_at=broken)
+    line = {**rec("sent", **{"for": "idle:1"}, to="session", delivered=True, sent_at=float("inf")), "ts": "壊れた"}
 
     assert nudges(data([line])) == [("p-12", NUDGE)]
+
+
+def test_ten_minutes_are_counted_from_the_actual_delivery():
+    """sent_at は配達の回の始まり。回が長引いたら、記録を書いた時刻(届いた直後)から数える。"""
+    sent = {**delivered_nudge(720, 50), "ts": rec("sent", 60)["ts"]}
+
+    assert reports(data([sent], idle_min=50)) == []
+
+
+def test_a_report_older_than_a_day_is_still_sent():
+    """PM が 1 日いなくても、知らせは失効しない。"""
+    assert reports(nudged(ago=25 * 3600, idle_min=26 * 60)) == [("p-hub", report_text("1d"))]

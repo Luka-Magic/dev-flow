@@ -41,7 +41,9 @@ def permission_prompt(text: str | None) -> bool:
     return bool(text) and not RUNNING_RE.search(text) and bool(CHOICE_RE.search(text)) and not cli_notice(text)
 
 
-BACKGROUND_RE = re.compile(r"\b\d+ (?:background )?(?:shell|monitor|task|agent)s?\b(?! command| \()")  # 「5 tasks (2 done, 3 open)」はやることの一覧
+_WORK = r"\d+ (?:background )?(?:shell|monitor|task|agent)s?"
+# 「1 shell still running」か、行か「·」の区切りがその表示だけのもの(「2 agents finished」や文の中の「3 tasks」は違う)
+BACKGROUND_RE = re.compile(rf"\b{_WORK} still running\b|(?:^|·)[ \t]*{_WORK}[ \t]*(?:$|·)", re.MULTILINE)
 BACKGROUND_LINES = 8  # 窓の下端で裏の仕事を探す行数(空行は数えない)
 
 

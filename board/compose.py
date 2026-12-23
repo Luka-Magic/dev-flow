@@ -172,7 +172,7 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
     if session and waiting:  # 知らせを足す前に見る: Waiting は、ユーザーの答えを待っているときだけ
         session = sessions.with_waiting(session)
     answered = detail.answers(t, diagrams_dir, now - horizon, answer_files, found)
-    target = idle.is_target(t.key, stage, session, found, t.records, t.prs, answered)
+    target = idle.is_target(t, stage, session, found, answered)
     idle_stop = idle.look(session, t.records, now, idle_wait) if target else None
     waiting = [*waiting, *alerts.alerts(session, t.prs, status, now, idle_stop)]
     return {
