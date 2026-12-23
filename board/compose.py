@@ -20,6 +20,7 @@ import confirms
 import detail
 import feeling
 import hub
+import idle
 import inbox
 import leads
 import liveness
@@ -149,7 +150,8 @@ def _lead_route(t: Topic, team: str | None) -> str | None:
 def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: str = "/grill/",
               diagrams_dir: str = "~/.agent/diagrams", horizon: float = redeliver.HORIZON,
               answer_files: dict | None = None, said: dict | None = None, chat_logs: dict | None = None,
-              acts: dict | None = None, states: dict | None = None, past_said: list[dict] | None = None) -> dict:
+              acts: dict | None = None, states: dict | None = None, past_said: list[dict] | None = None,
+              idle_wait: float = idle.WAIT) -> dict:
     stage, estimated = rows.stage_of(t)
     lead_team = leads.team_of_key(t.key)
     title = leads.title_of(lead_team) if lead_team else rows.title_of(t)
@@ -169,7 +171,10 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
     status = status_of(stage, any(c["kind"] in REOPENING for c in confirms.pending(found)))
     if session and waiting:  # 知らせを足す前に見る: Waiting は、ユーザーの答えを待っているときだけ
         session = sessions.with_waiting(session)
-    waiting = [*waiting, *alerts.alerts(session, t.prs, status, now)]
+    answered = detail.answers(t, diagrams_dir, now - horizon, answer_files, found)
+    target = idle.is_target(t.key, stage, session, found, t.records, t.prs, answered)
+    idle_stop = idle.look(session, t.records, now, idle_wait) if target else None
+    waiting = [*waiting, *alerts.alerts(session, t.prs, status, now, idle_stop)]
     return {
         "id": f"{t.project or '_other'}/{t.key}",
         "project": t.project or None,
@@ -206,10 +211,11 @@ def build_row(t: Topic, usage_by_sid: dict[str, dict], now: float, grill_base: s
         "artifacts": detail.artifacts(t, grill_base),
         "focus": detail.focus(t, grill_base, found),
         "asks": [confirms.ask_view(c) for c in confirms.answerable(found) if c["kind"] in ("ask", "stuck")],
-        "answers": detail.answers(t, diagrams_dir, now - horizon, answer_files, found),
+        "answers": answered,
         "outbox": outbox.items(t.records, found, t.project, t.key, t.issue, is_hub=t.key == hub.HUB_KEY,
                                chat_logs={s.get("topic"): (chat_logs or {}).get(s.get("topic"), []) for s in t.sheets
-                                          if isinstance(s.get("topic"), str)}, now=now, team=_lead_route(t, team)),
+                                          if isinstance(s.get("topic"), str)}, now=now, team=_lead_route(t, team),
+                               idle_stop=idle_stop),
         "drafts": [{"draft_id": c["id"], "kind": c["kind"], "label": c["what"], "title": c["title"]}
                    for c in confirms.open_drafts(found)],
     }
@@ -438,6 +444,7 @@ def with_group_slots(groups: list[dict], view: dict | None) -> list[dict]:
 def compose(data: dict) -> dict:
     topics = _gather(data)
     now = data["now"]
+    idle_wait = float(data.get("idle_wait") or idle.WAIT)
     usage_docs = data.get("usage", [])
     usage_by_sid = usage.latest_by_session(usage_docs)
     by_project: dict[str, list[dict]] = {p: [] for p in data.get("projects", {})}
@@ -453,7 +460,7 @@ def compose(data: dict) -> dict:
             continue
         row = build_row(t, usage_by_sid, now, data.get("grill_base", "/grill/"), diagrams_of(data),
                         answer_files=data.get("answer_files"), said=data.get("transcripts"),
-                        chat_logs=data.get("chats"), acts=acts, states=states)
+                        chat_logs=data.get("chats"), acts=acts, states=states, idle_wait=idle_wait)
         if leads.team_of_key(key) and not _lead_row_shown(row, t, now):
             continue
         row["approve"] = approve_state(configured.get(project), alive_names)

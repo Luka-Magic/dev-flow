@@ -1,4 +1,4 @@
-"""異常の知らせ(純粋関数): 止まりと CI の赤。状態から毎回導き、記録は書かず、どこへも送らない。
+"""異常の知らせ(純粋関数): 止まり・CI の赤・手を止めた子。状態から毎回導き、記録は書かず、どこへも送らない。
 
 行の返事待ち(waiting)に足すだけで、答えるものではないので、セッションの状態は変えない。
 """
@@ -49,13 +49,20 @@ def _ci_alert(what: str, pr: dict) -> dict:
     return _alert(what, str(pr.get("url") or "") or None, str(pr.get("title") or ""))
 
 
+def idle(stop: dict | None) -> dict | None:
+    """手を止めた子: 促しても変わらない(促しが届かないまま長い)。"""
+    if not stop or not stop["alert"]:
+        return None
+    return _alert(f"手を止めている({stop['elapsed']})", None)
+
+
 def alerts_last(waiting: list[dict]) -> list[dict]:
     """答えるものを先に、知らせを後ろに(それぞれの中の順は変えない)。あとから足された返事待ちのための並べ直し。"""
     return sorted(waiting, key=lambda w: str(w.get("label", "")).startswith(ALERT_PREFIX))
 
 
-def alerts(session: dict | None, prs: list[dict], status: str, now: float) -> list[dict]:
+def alerts(session: dict | None, prs: list[dict], status: str, now: float, stop: dict | None = None) -> list[dict]:
     """行の返事待ちに足す知らせ。完了した行には出さない。"""
     if status == "done":
         return []
-    return [a for a in (stuck(session), ci_red(prs, now)) if a]
+    return [a for a in (stuck(session), ci_red(prs, now), idle(stop)) if a]

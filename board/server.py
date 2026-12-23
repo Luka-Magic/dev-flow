@@ -500,6 +500,7 @@ def main() -> None:
     else:
         app.launcher = start.TmuxLauncher()
     app.auto_send, interval, app.redeliver_wait = courier.settings(dict(os.environ), conf)
+    app.idle_wait = courier.idle_wait(dict(os.environ), conf)
     if "--redeliver-dry-run" in sys.argv[1:] or "--courier-dry-run" in sys.argv[1:]:  # 送らずに出して終わる
         courier.print_plan(app)
         return

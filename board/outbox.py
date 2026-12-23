@@ -11,6 +11,8 @@
     テストケースを頼んだ(flow test-request)       → hub
     マージの依頼(flow merge-request)             → hub
     PM からの連絡(flow tell)                     → その班のリーダーだけ
+    手を止めた子への促し(idle.py)                 → その行のセッション
+    促しても変わらない子の知らせ                    → hub
     リーダーの題材(_lead-<班>)の報告              → hub
 
 班のリーダー(leads.py)がいれば、次のものは送る時点で hub(子がいないときの行のセッション)の代わりにリーダーへ送る:
@@ -19,6 +21,7 @@
 
 届いたか・送った回数は、記録の sent(for がそのキー)から読む。届かなければ間を空けて送り直す。
 ユーザーの操作は、動いている最中のセッションにも送る(指示と答えは待たせない)。
+詰まったの知らせ・テストケースの依頼・止まりの知らせは、OVERDUE 待っても相手が作業中なら、作業中のまま送る。
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ import json
 
 import chats
 import confirms
+import idle
 import leads
 import routes
 import teams
@@ -36,12 +40,15 @@ from rows import DRAFT_KINDS
 HORIZON = 86400.0     # これより古い記録は送らない(片付いた題材へ送らない)
 RETRY_BASE = 30.0     # 届かなかったら、これだけ空けて送り直す(回ごとに倍、RETRY_MAX まで)
 RETRY_MAX = 600.0
+OVERDUE = 300.0       # 子が先へ進めなくなる知らせは、これだけ待ったら相手が作業中でも送る(秒)
+OVERDUE_KINDS = ("stuck_notice", "test_request_notice", "idle_notice")
 MAX_TRIES = 8         # これだけ送って届かなければ諦める(画面に出す)
 QUESTION_IN_MESSAGE = 200
 KIND_LABELS = {"instruction": "指示", "answer": "確認への回答", "stuck_reply": "詰まったへの返事", "approve": "承認",
                "revise": "直して", "slots": "子の数", "draft_notice": "案が出た知らせ", "stuck_notice": "詰まったの知らせ", "test_request_notice": "テストケースの依頼",
                "chat_notice": "質問票のチャットの知らせ",
-               "report_notice": "リーダーの報告", "tell": "PM からの連絡", "merge_request": "マージの依頼", "compact": "会話を縮める", "stop": "セッションを終える"}
+               "report_notice": "リーダーの報告", "idle_nudge": "手を止めた子への促し", "idle_notice": "手を止めた子の知らせ",
+               "tell": "PM からの連絡", "merge_request": "マージの依頼", "compact": "会話を縮める", "stop": "セッションを終える"}
 REQUIREMENTS_CHECK = ("要件と照らした結果も flow report で行に書いて"
                       "(手順: ~/.claude/skills/dev-flow/parallel/requirements.md)")
 STOP_TEXT = "/exit"  # セッションを終える命令(会話は残るので、あとで続きから始められる)
@@ -222,6 +229,19 @@ def _notices(found: list[dict], project: str, topic: str, issue: object, team: s
     return out
 
 
+def _idle_items(stop: dict | None, project: str, topic: str, issue: object, team: str | None) -> list[dict]:
+    """手を止めた子への促しと、変わらないときの知らせ(どちらを出すかは idle.py が決める)。"""
+    if not stop:
+        return []
+    if stop["report_at"] is not None:
+        text = idle.report_text(project, issue, topic, stop["elapsed"])
+        return [_to_lead(_item(f"idle-hub:{stop['nudged']}", "idle_notice", "hub", text, stop["report_at"], auto=True),
+                         team)]
+    if stop["nudge_at"] is None:
+        return []
+    return [_item(f"idle:{int(stop['since'])}", "idle_nudge", "session", idle.NUDGE_TEXT, stop["nudge_at"], auto=True)]
+
+
 def test_request_message(project: str, topic: str, x: dict) -> str:
     w = where(project, topic, x.get("issue"))
     return (f"board: {project} {w} の仕様ができた。ルールと例を書いて凍結して(test-review スキル)。"
@@ -310,7 +330,7 @@ def _with_tries(item: dict, lines: list[dict]) -> dict:
 
 def items(lines: list[dict], found: list[dict], project: str | None, topic: str, issue: object,
           is_hub: bool = False, chat_logs: dict[str, list[dict]] | None = None, now: float | None = None,
-          team: str | None = None) -> list[dict]:
+          team: str | None = None, idle_stop: dict | None = None) -> list[dict]:
     """その題材の配達するもの(宛先はまだ決めない)。送った記録(sent)の結果を添える。"""
     if not project:
         return []
@@ -322,7 +342,7 @@ def items(lines: list[dict], found: list[dict], project: str | None, topic: str,
     lead_team = leads.team_of_key(topic)
     if lead_team:
         out += _lead_items(lines, project, lead_team)
-    out += _chat_notices(chat_logs, now, team)
+    out += _chat_notices(chat_logs, now, team) + _idle_items(idle_stop, project, topic, issue, team)
     tried = [_with_tries(it, lines) for it in out]
     return [it for it in tried if not it["delivered"] and not _superseded(it, _last_success(lines, _recipients(it)))]
 
@@ -371,6 +391,11 @@ def is_expired(it: dict, now: float) -> bool:
     return it["at"] is None or (it["kind"] != "tell" and now - it["at"] > HORIZON)
 
 
+def _overdue(it: dict, now: float) -> bool:
+    """作業中の相手へも送る、待ちすぎた知らせ。"""
+    return it["kind"] in OVERDUE_KINDS and now - it["at"] >= OVERDUE
+
+
 def resolve(pending: list[dict], session: dict | None, hub: dict | None, live: list[dict], now: float,
             lead_sessions: dict[str, dict] | None = None) -> list[dict]:
     """宛先と、いまの状態(due: 送る / no_target / retry / busy / expired)を決める。"""
@@ -390,7 +415,8 @@ def resolve(pending: list[dict], session: dict | None, hub: dict | None, live: l
             state = "no_target"
         elif it["tries"] and it["last_try"] is not None and now - it["last_try"] < wait:
             state = "retry"
-        elif (it["auto"] or it.get("tmux_only")) and target["state"] == "working":  # 縮めるのは手が空いてから
+        elif ((it["auto"] or it.get("tmux_only")) and target["state"] == "working"
+              and not _overdue(it, now)):  # 縮めるのは手が空いてから
             state = "busy"
         else:
             state = "due"
