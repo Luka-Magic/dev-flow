@@ -89,6 +89,9 @@ When 見張りが回ると、`redeliver.plan` は、付箋が読めていて、�
 | R5-17 | リーダーがいても PM へ | R5-1 で `pa-dev-lead` が動いて待っている | 宛先は `pa-hub` だけ | 例外 |
 | R5-18 | ラッパーが無くても hub があれば送る | R5-1 で設定に `wrapper` が無い、`hub` はある | 送る | 例外 |
 | R5-19 | 1 回の見張りで 1 通だけ | R5-1 で付箋 A・C・D(どれも結ばれていない) | Inbox の知らせはちょうど 1 通 | 境界値 |
+| R5-20 | 決着した付箋は数えない | `{"id": "S", "settled": {"at": "2026-12-22T12:06:47", "note": "やらない"}}` | 送らない | 異常系 |
+| R5-21 | issue と決着の両方がある付箋は数えない | `{"id": "S", "issue": 9, "settled": {"at": "2026-12-22T12:06:47"}}` | 送らない | 異常系 |
+| R5-22 | Inbox に戻した付箋(`was` が付き、`settled` が無い)は数える | `{"id": "R", "was": 9}` | 送る | 境界値 |
 
 ## R6 届かなかった知らせは知らせ済みに数えないが、間隔の起点にはなる  (リスク 中)
 Ubiquitous: 知らせ済みの付箋は、hub の記録の `redeliver` が `inbox:` で始まり `delivered` が true の `sent` に入っていた id だけで、前の知らせの時刻は届いたかにかかわらず最後のその `sent` の時刻である
@@ -101,11 +104,11 @@ Ubiquitous: 知らせ済みの付箋は、hub の記録の `redeliver` が `inbo
 | R6-4 | id は Inbox の順に , でつなぐ | cards の順が 付箋 C, 付箋 B#9, 付箋 A | 記録の `redeliver` が `inbox:C,A` | 正常系 |
 
 ## R7 文は決まった形で、枚数は今の結ばれていない付箋の全部、本文は入れない  (リスク 中)
-Ubiquitous: Inbox の知らせの文は `board: <プロジェクト> の Inbox に、issue に結ばれていない付箋が <n> 枚ある。上から見て、issue にする候補があれば 4 択で聞いて(読み方: GET <taskboard_url>/api/taskboard?project=<プロジェクト> の cards。issue の無いものが対象)` で、n は今の結ばれていない付箋の数(知らせ済みも含む)
+Ubiquitous: Inbox の知らせの文は `board: <プロジェクト> の Inbox に、まだ決まっていない付箋が <n> 枚ある。上から見て、issue にする候補があれば 4 択で聞いて(読み方: GET <taskboard_url>/api/taskboard?project=<プロジェクト> の cards。issue も settled も無いものが対象)` で、n は今の結ばれていない付箋の数(知らせ済みも含む)
 
 | ID | 振る舞い | 入力 | 期待結果 | 分類 |
 |---|---|---|---|---|
-| R7-1 | 全文 | 付箋 A・B#9、url `http://127.0.0.1:8796` | 文が `board: pa の Inbox に、issue に結ばれていない付箋が 1 枚ある。上から見て、issue にする候補があれば 4 択で聞いて(読み方: GET http://127.0.0.1:8796/api/taskboard?project=pa の cards。issue の無いものが対象)` と完全一致 | 正常系 |
+| R7-1 | 全文 | 付箋 A・B#9、url `http://127.0.0.1:8796` | 文が `board: pa の Inbox に、まだ決まっていない付箋が 1 枚ある。上から見て、issue にする候補があれば 4 択で聞いて(読み方: GET http://127.0.0.1:8796/api/taskboard?project=pa の cards。issue も settled も無いものが対象)` と完全一致 | 正常系 |
 | R7-2 | 枚数は知らせ済みも数える | R5-11(付箋 A は知らせ済み、F が新しい) | 文に `付箋が 2 枚ある` | 境界値 |
 | R7-3 | 付箋の本文を入れない | 付箋 A の body が `秘密のメモ` | 文に `秘密のメモ` が無い | 異常系 |
 | R7-4 | 配達係の dry-run の名前 | R5-1 を dry-run | 「Inbox の知らせ」として出る | 正常系 |
