@@ -87,7 +87,11 @@ flow speech --reply-to i-1a2b3c4d5e6f "3 件とも通りました"  # 会話(boa
 | 決めるもの | 順番 |
 |---|---|
 | プロジェクト | `BOARD_PROJECT` → git の共通ディレクトリ(worktree でも本体)の親フォルダ名 |
-| 題材 | `BOARD_TOPIC` → ブランチ名の `#N` → worktree のフォルダ名の先頭の番号 → ブランチ名 |
+| 題材 | `BOARD_TOPIC` → ブランチ名の `#N` → 作業ツリーのフォルダのキーの先頭の番号(`N-…` か `N`)→ フォルダのキー |
+
+フォルダのキーは、作業ツリーの根のフォルダ名を題材に使える文字に寄せたもの(下位のフォルダにいても根で決める)。作業ツリーが本体の隣にあって名前が `<本体の名前>-` で始まるなら、その部分を除く。`flow` は、キーが空になる(使える文字が無い)ときだけブランチ名を寄せたものを使う。
+
+board も、セッションとセッションがまだ無い子の窓の題材を同じ順で決める(`sessions.topic_of`)。ブランチは、作業ツリーの `.git` と、それが指す `HEAD` を読んで知る(`worktree.py`。git のコマンドは動かさない)。ブランチを使うのは、作業ツリーの本体がプロジェクトの `path` と同じときだけ。別のリポジトリ、読めない・壊れている、ブランチの上にいない(rebase の途中など)ときは、ブランチが無いものとしてフォルダで決める。前の決め方で書かれた記録は、書き換えも読み替えもせず、その題材の行に残る。
 
 本体のフォルダで `--topic` が無ければ hub の行 `_hub` に入る。班のリーダー(`PARALLEL_ROLE=lead` で `PARALLEL_TEAM` が 5 班のどれか)は、自分の行 `_lead-<班>` に入る(issue 番号は付けない)。`flow tell <班>` は、いつも `_lead-<班>` に入る。
 
@@ -401,6 +405,7 @@ uvx pytest -q board/tests
 | `compose.py` `rows.py` `detail.py` `sessions.py` `liveness.py` `usage.py` | 表の合成(純粋関数) |
 | `collect.py` `config.py` | 集め役(記録・質問票・`gh`・セッション・使用量)と設定 |
 | `gh_memory.py` `remember_gh.py` | GitHub の一覧の覚え書き(読み書き)と、先に作るコマンド |
+| `worktree.py` | 作業フォルダの作業ツリーの本体とブランチを、git のファイルから読む |
 | `records.py` `stages.py` `flow.py` `persona.py` | 記録と `flow` コマンド(`persona.py` は性格とひとことの検めと、行に載せる形) |
 | `deliver.py` `actions.py` | 配達の手段(配達係・tmux)と、画面の操作を記録に書くこと |
 | `hub.py` `start.py` `demo_launcher.py` | hub の 1 行と開始の判定、起動の部品(本物と見本の偽物) |

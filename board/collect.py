@@ -37,6 +37,7 @@ import sessions
 import slots
 import teams
 import transcripts
+import worktree
 
 GH_TTL = 60.0
 GH_TIMEOUT = 20
@@ -254,7 +255,8 @@ class Collector:
             sid = str(s.get("sessionId") or "")
             found = (self.permits.signal(target, sid, pane, time.time(), self.open_calls(str(s.get("cwd") or ""), sid))
                      if alive and pane else None)
-            out.append({**s, "alive": alive, "pane": pane, "permit": found})
+            git = worktree.read(str(s.get("cwd") or "")) if alive else None
+            out.append({**s, "alive": alive, "pane": pane, "permit": found, "git": git})
         return out
 
     def open_calls(self, cwd: str, sid: str) -> str | None:
@@ -405,7 +407,7 @@ class Collector:
             "transcripts": self.said(live),
             "hub_said": self.hub_said(projects, live),
             "activity": self.activity(live),
-            "child_panes": self.child_panes(projects, live),
+            "child_panes": [{**c, "git": worktree.read(c["cwd"])} for c in self.child_panes(projects, live)],
             "usage": read_json_files(self.root / "usage"),
             "worktrees": self.worktrees(projects),
             "briefs": self.briefs(),

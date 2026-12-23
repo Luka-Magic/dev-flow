@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 
 from records import LEADING_NUMBER_RE, sanitize_key
 
+ISSUE_IN_BRANCH_RE = re.compile(r"#(\d{1,6})(?!\d)")
 RUNNING_RE = re.compile(r"esc to interrupt", re.IGNORECASE)
 CHOICE_RE = re.compile(r"^\s*[❯>]\s*(Yes|No|[0-9]\.)", re.MULTILINE)
 ASK_RE = re.compile(r"Do you want|trust this folder|approve")
@@ -133,8 +134,10 @@ def _under(path: PurePosixPath, base: PurePosixPath) -> PurePosixPath | None:
         return None
 
 
-def locate(cwd: str, projects: dict[str, dict]) -> tuple[str, str | None, int | None] | None:
-    """作業フォルダから (プロジェクト, 題材のキー, issue 番号)。本体そのものなら題材は None(hub)。"""
+def locate(cwd: str, projects: dict[str, dict],
+           git: dict[str, str] | None = None) -> tuple[str, str | None, int | None] | None:
+    """作業フォルダから (プロジェクト, 題材のキー, issue 番号)。本体そのものなら題材は None(hub)。
+    git は worktree.read の結果。根とブランチは、本体が見分けたプロジェクトの本体と同じときだけ使う。"""
     if not cwd:
         return None
     path = PurePosixPath(cwd)
@@ -143,22 +146,41 @@ def locate(cwd: str, projects: dict[str, dict]) -> tuple[str, str | None, int | 
         if not root:
             continue
         base = PurePosixPath(root)
+        own = git if git and PurePosixPath(git["main"]) == base else None
         wt_dirs = [PurePosixPath(conf["worktree_dir"])] if conf.get("worktree_dir") else []
         wt_dirs.append(base / ".claude" / "worktrees")
         for wt in wt_dirs:
             rel = _under(path, wt)
             if rel is not None and rel.parts:
-                return (name, *_topic_of(rel.parts[0]))
+                return (name, *_topic_in(wt / rel.parts[0], base, own))
         sibling = _under(path, base.parent)
         if sibling is not None and sibling.parts and sibling.parts[0].startswith(base.name + "-"):
-            return (name, *_topic_of(sibling.parts[0][len(base.name) + 1:]))
+            return (name, *_topic_in(base.parent / sibling.parts[0], base, own))
         if _under(path, base) is not None:
             return name, None, None
     return None
 
 
-def _topic_of(folder: str) -> tuple[str, int | None]:
-    m = LEADING_NUMBER_RE.match(folder)
+def folder_key(folder: PurePosixPath, main: PurePosixPath) -> str:
+    """作業ツリーのフォルダのキー。本体(main)の隣の「<本体の名前>-」で始まるフォルダは、その部分を除く。"""
+    name = folder.name
+    if folder.parent == main.parent:
+        name = name.removeprefix(f"{main.name}-")
+    return sanitize_key(name)
+
+
+def topic_of(branch: str, key: str) -> tuple[str, int | None]:
+    """ブランチ名とフォルダのキーから、作業ツリーの (題材のキー, issue 番号)。flow と locate の両方がこれで決める。
+    ブランチ名の #N → フォルダのキーの先頭の番号 → フォルダのキー(使える文字が無ければ空)。"""
+    m = ISSUE_IN_BRANCH_RE.search(branch) or LEADING_NUMBER_RE.match(key)
     if m:
         return m.group(1), int(m.group(1))
-    return sanitize_key(folder), None
+    return key, None
+
+
+def _topic_in(top: PurePosixPath, main: PurePosixPath, git: dict[str, str] | None) -> tuple[str, int | None]:
+    """置き場所の直下のフォルダ top にいるときの題材。作業ツリーの根がその下にあれば、根のフォルダで決める。"""
+    if git is None:
+        return topic_of("", folder_key(top, main))
+    root = PurePosixPath(git["root"])
+    return topic_of(git["branch"], folder_key(root if _under(root, top) is not None else top, main))
