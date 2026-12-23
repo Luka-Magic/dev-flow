@@ -4,7 +4,7 @@
 - seam:
   - `python3 ui-check/scripts/check-mock.py <質問票の JSON のパス>`(環境変数 `DIAGRAMS_DIR`)。終了コードと出力の行。
   - `dev-flow/parallel/check-pr.sh <リポジトリ> <ブランチ> <issue番号>` の「5 UI 確認」の行と終了コード(`ANSWERS_DIR` / `GRILL_DATA_DIR` / `DIAGRAMS_DIR`、ラベルは `PATH` に置いた偽の `gh`)。組み方は `docs/test-cases/54-checkpr-ui-project.md` と同じ。
-- 作成: 2026-12-23(hub)
+- 作成: 2026-12-23(hub)/ 書き直し: 2026-12-23(hub。R6-11 の期待結果を、今の NG の文と両立する形に直した)
 
 > **このファイルは実装フェーズで編集しない。** 変更が必要になったら実装を止めて `flow stuck` で知らせ、
 > 書き手(hub)が直すのを待つ。skip・削除・アサーションの弱体化は「完了」ではなく「失敗」。
@@ -117,7 +117,7 @@ When UI の深さが `detail` か `full` で、この issue の UI 確認の回�
 | R6-8 | 深さが none なら確かめない | ラベル `ui:none`、回答 `ui-app-37-mock`、質問票の JSON なし | OK(UI 確認は不要) | 正常系 |
 | R6-9 | この issue の回答でないものは確かめない | 回答 `ui-ai-video-editor-37-chat`(質問票の JSON なし)と `ui-app-37-mock`(良い質問票) | OK | 異常系 |
 | R6-10 | 持ち主不明の回答は確かめない | 回答 `ui-37-foo`(データなし)と `ui-app-37-mock`(良い質問票) | OK | 境界値 |
-| R6-11 | 回答が無いときの NG は今のまま | UI 確認の回答なし | NG。文に「モックの有無を確かめられない」も「子へ差し戻す」も無い | 正常系 |
+| R6-11 | 回答が無いときの NG は今のまま | UI 確認の回答なし | NG。文に「モックの有無を確かめられない」も「モックのページを確かめられない」も無い | 正常系 |
 | R6-12 | `GRILL_DATA_DIR` から読む | `GRILL_DATA_DIR=<e>`、`<e>/ui-app-37-mock.json` が良い質問票、隣の `grill-data` には無い。回答 `ui-app-37-mock` | OK | 正常系 |
 | R6-13 | `DIAGRAMS_DIR` が check-mock.py に渡る | 回答 `ui-app-37-mock`、質問票のリンクが `assets/ui-37/index.html#a`、`DIAGRAMS_DIR=<d>` に単体 HTML がある | OK | 正常系 |
 | R6-14 | シンボリックリンク経由で呼んでも道具が見つかる | R6-1 を、別のフォルダに置いた `check-pr.sh` へのシンボリックリンクから実行 | OK | 境界値 |
