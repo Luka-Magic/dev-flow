@@ -35,17 +35,25 @@ python3 ui-check/scripts/check-mock.py <質問票の JSON のパス>
 
 ## check-pr.sh の「5 UI 確認」
 
-UI の深さが `detail` / `full`(従来の frontend ラベルの判定で要る場合も同じ)で、回答ファイル `answers/ui-*<番号>*` があるとき、続けて次を行う。
+UI の深さが `detail` / `full`(従来の frontend ラベルの判定で要る場合も同じ)で、この issue の UI 確認の回答があるとき、続けて次を行う。
+どの回答がこの issue のものかは、#54 の見分け方(`ui_answers.py` の `ui` の行)をそのまま使う。
 
-- 回答ファイルの名前から topic を出す(`<topic>-round-<N>.json` の `<topic>`。重複は 1 つにまとめる)。
-- topic ごとに `<GRILL_DATA_DIR>/<topic>.json`(環境変数 `GRILL_DATA_DIR`、既定 `~/.agent/diagrams/grill-data`)を `check-mock.py` にかける。`DIAGRAMS_DIR` はそのまま渡る。
-- 質問票の JSON が無い → NG(「モックの有無を確かめられない」)。
-- `check-mock.py` が 0 以外 → NG。理由に最初の NG の行を添え、「モックのページを作らずに質問票を出している。子へ差し戻す」と書く。
-- 全部 0 → OK(従来の「回答ファイルがある」に「モックのリンクあり」を添える)。
-- `check-mock.py` の場所は `check-pr.sh` の実体からの相対(`../../ui-check/scripts/check-mock.py`)。環境変数 `CHECK_MOCK` で差し替えられる。
-- ヘッダーのコメント(見るものの一覧)の 5 を、この検査を含む書き方に直す。
+- 回答ファイルの名前から題材名を出す(`<題材名>-round-<N>.json`。重複は 1 つにまとめる)。
+- 題材名ごとに `<GRILL_DATA_DIR>/<題材名>.json`(既定は #54 と同じく `ANSWERS_DIR` の隣の `grill-data`)を `check-mock.py` にかける。`DIAGRAMS_DIR` はそのまま渡る。
+- 質問票の JSON が無い → NG(「モックの有無を確かめられない」)。題材名だけで持ち主が分かる回答でも同じ。
+- `check-mock.py` が 0 以外 → NG。理由に最初の NG の行(読めないときは stderr の理由)を添え、「モックのページを確かめられない。子へ差し戻す」と書く。
+- 題材が複数あれば、全部が 0 のときだけ OK。OK の文は従来の「<回答ファイル> がある」に「モックのリンクあり」を添える。
+- どちらの NG の文にも回答ファイルの名前を出す(「回答が無い」NG と見分けられるように)。
+- `check-mock.py` の場所は `check-pr.sh` の実体からの相対(`../../ui-check/scripts/check-mock.py`)。
+- 冒頭の説明の 5 と環境変数の一覧を、この検査を含む書き方に直す。
 
-回答ファイルが無いときの NG、深さが `none` のときの OK など、ほかの判定は変えない。
+この issue の回答が無いときの NG、深さが `none` のときの OK、持ち主不明の回答の扱いなど、ほかの判定は変えない。
+
+### #54 の凍結済みの例への影響
+
+`docs/test-cases/54-checkpr-ui-project.md` には、質問票の JSON が無い・壊れている・問いを持たない状態で「OK」を期待する例がある(R1-1、R1-6、R1-9〜R1-12、R2、R3-2・R3-3、R4-7、R5-4、R6-1・R6-3・R6-4 など)。
+この変更のあとは、これらは NG になる。#54 が確かめているのは「持ち主を見分けて数えたか」なので、OK を期待する例の前提に、モックのリンクを持つ質問票の JSON を足す書き直しが要る。
+JSON が無い・壊れている例(R1-1、R1-12 など)は、「数えたうえで、JSON を読めないので NG。文に回答ファイルの名前が出る」になる。書き直すのは hub で、`board/tests/test_check_pr_ui.py` は書き直した例に合わせて実装側が直す。
 
 ## ui-check の SKILL.md
 
