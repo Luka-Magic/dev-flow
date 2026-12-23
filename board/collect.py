@@ -6,6 +6,7 @@
   セッション … ~/.claude/sessions/*.json(生きているかは /proc で確かめる)と、tmux の窓の表示
   使用量     … <BOARD_ROOT>/usage/*.json(statusline_tee.py が書き出す)
   実装前の説明 … 質問票の置き場所(BOARD_DIAGRAMS_DIR、既定 ~/.agent/diagrams)の <日付>-plan-*.html と answers/
+  Inbox の付箋 … 設定に taskboard_url のあるプロジェクトのタスクボードの API(inbox.py。覚えて裏で読み直す)
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ import chats
 import config
 import hub
 import hub_memory
+import inbox
 import records
 import sessions
 import slots
@@ -203,6 +205,7 @@ class Collector:
         self.diagrams_dir = diagrams_dir or Path(os.environ.get("BOARD_DIAGRAMS_DIR") or DEFAULT_DIAGRAMS_DIR)
         self.pane_reader = pane_reader
         self.gh = gh or GhCache()
+        self.inbox_cache = inbox.Cache()
         base = transcripts_dir or Path(os.environ.get("BOARD_TRANSCRIPTS_DIR") or transcripts.DEFAULT_DIR)
         self.talk = transcripts.Cache(base)
         self.acts = activity.Cache(base)
@@ -354,6 +357,11 @@ class Collector:
             out.append({"project": name, "cwd": path, "pane": text})
         return out
 
+    def inbox_entries(self, projects: dict[str, dict]) -> dict[str, dict]:
+        """Inbox の知らせを使うプロジェクトの、設定と付箋(読めていなければ cards は None)。"""
+        return {name: {**conf, "cards": self.inbox_cache.get(conf["url"], name)}
+                for name in projects if (conf := inbox.settings(self.root, name)) is not None}
+
     def inputs(self) -> dict:
         projects, conf = self.projects()
         live = self.sessions()
@@ -378,6 +386,7 @@ class Collector:
             "answer_files": briefs.answer_files(self.diagrams_dir),
             "chats": chats.read_all(self.diagrams_dir, time.time()),
             "slots": counts,
+            "inbox": self.inbox_entries(projects),
             # 概要とタブの表示は、設定ファイルのあるすべてのプロジェクトから読む(設定の無いプロジェクトのタブもあるため)
             "about": {name: doc for name in about.projects(self.root) if (doc := about.read(self.root, name)) is not None},
             "tab_visibility": {name: about.read_visibility(self.root, name) for name in about.projects(self.root)},

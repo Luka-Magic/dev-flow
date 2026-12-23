@@ -9,6 +9,7 @@
   3. 子へ送ったあとも動かないまま一定時間 → hub へ 1 回
   2. と 3. の hub は、行の班のリーダーがいればリーダー(leads.py)。
 空きの知らせ: リーダーがいる班はリーダーへ。いない開発班は PM へ「子を始めて」、ほかの班は PM へリーダーの起動を促す。
+Inbox の知らせ: issue に結ばれていない付箋があり、知らせていないものがあれば、決めた間隔で PM へ(inbox.py)。
 判定(plan)は純粋関数。送る(run_once)のは配達の部品(テストと見本では偽物)。
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
+import inbox
 import leads
 import teams
 from deliver import BUSY_ERROR_TEXT
@@ -166,12 +168,26 @@ def _slot_actions(tab: dict, now: float, wait: float) -> list[dict]:
     return out
 
 
+def _inbox_actions(tab: dict, now: float, wait: float) -> list[dict]:
+    """Inbox の知らせ(プロジェクトごとに多くて 1 通)。宛先はリーダーがいてもいつも hub。"""
+    h = tab.get("hub") or {}
+    state, session = h.get("inbox"), (h.get("row") or {}).get("session")
+    if not state or _waited(session, now, wait) is None or not set(state["open"] or ()) - set(state["told"]):
+        return []
+    if state["last_at"] is not None and now - state["last_at"] < state["minutes"] * 60:
+        return []
+    return [{"kind": "inbox", "project": tab["project"], "topic": "_hub", "key": inbox.PREFIX + ",".join(state["open"]),
+             "to": "hub", "target": {"name": session.get("name"), "tmux": session.get("tmux")},
+             "text": inbox.text(tab["project"], state)}]
+
+
 def plan(board: dict, now: float, wait: float = WAIT) -> list[dict]:
-    """今送るもの(1 回の見張りで、1 つの回答につき多くて 1 通。空きの知らせは班ごとに多くて 1 通)。"""
+    """今送るもの(1 回の見張りで、1 つの回答につき多くて 1 通。空きの知らせは班ごと、Inbox の知らせはプロジェクトごとに多くて 1 通)。"""
     out = []
     for tab in board.get("tabs", []):
         if tab.get("project"):
             out.extend(_slot_actions(tab, now, wait))
+            out.extend(_inbox_actions(tab, now, wait))
         pm = _hub_target(tab.get("hub"))
         for row in tab.get("rows", []):
             if row.get("status") == "done" or not row.get("project"):

@@ -1,10 +1,10 @@
 """配達係: サーバーの中の見張り。記録を見て、まだ届いていないものを宛先のセッションへ届ける。
 
 セッションに話しかけるのはここだけ(画面は記録に書くだけ、合成は読むだけ)。判断はしない: 記録にあるものを、
-記録の種類から決まる宛先へ届ける(outbox.py)。回答ページの届け直しと空きの知らせは redeliver.py が決める。
+記録の種類から決まる宛先へ届ける(outbox.py)。回答ページの届け直し・空きの知らせ・Inbox の知らせは redeliver.py が決める。
 書いた直後に起こされ(wake)、ふだんは一定間隔(既定 30 秒)で送り直しを見る。
 
-自動の送り(届け直し・空きの知らせ・子 → hub の知らせ)は BOARD_REDELIVER=0 か設定の redeliver: false で止まる。
+自動の送り(届け直し・空きの知らせ・Inbox の知らせ・子 → hub の知らせ)は BOARD_REDELIVER=0 か設定の redeliver: false で止まる。
 ユーザーの操作(指示・答え・承認・「直して」・子の数)は、止めていても届ける。
 """
 from __future__ import annotations
@@ -23,8 +23,9 @@ import redeliver
 from board_app import app_inputs
 from deliver import deliver
 
-KIND_LABELS = {**outbox.KIND_LABELS, "page": "回答の届け直し", "vacancy": "空きの知らせ"}
-AUTO_KINDS = ("draft_notice", "stuck_notice", "report_notice", "tell", "merge_request", "page", "vacancy")
+KIND_LABELS = {**outbox.KIND_LABELS, "page": "回答の届け直し", "vacancy": "空きの知らせ",
+               "inbox": "Inbox の知らせ"}
+AUTO_KINDS = ("draft_notice", "stuck_notice", "report_notice", "tell", "merge_request", "page", "vacancy", "inbox")
 
 
 def _loading(data: dict) -> bool:
