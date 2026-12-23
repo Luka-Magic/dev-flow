@@ -4,7 +4,8 @@
 画面は記録を読んで表にし、ユーザーの操作を記録に書くだけ。セッションに話しかけるのは配達係(courier.py)だけ。
 
 GET  /               … 画面(board.html。毎回読む)
-GET  /api/board      … 全プロジェクトの表(compose.compose の結果)
+GET  /api/board      … 全プロジェクトの表(compose.compose の結果。今日完了していない完了した行の history は短くする)
+GET  /api/history?project=&topic= … 1 行の短くする前の history
 POST /api/send       … {"project", "topic", "text"} その題材のセッションへの指示を記録に書く
 POST /api/approve    … {"project", "topic", "draft_id", "merge"?, "route"?(issue 案の進め方)} PR 案・issue 案の承認を記録に書く(hub へ届く)
 POST /api/revise     … {"project", "topic", "draft_id", "text"} 案の「直して」を記録に書く(その行のセッションへ届く)
@@ -36,7 +37,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import about
 import actions
@@ -178,7 +179,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self._dispatch({"/": self._page, "/index.html": self._page, "/api/board": self._board,
-                        "/bug.js": self._bug_script, "/api/bugs": self._bugs})
+                        "/bug.js": self._bug_script, "/api/bugs": self._bugs,
+                        "/api/history": self._history})
 
     def do_HEAD(self) -> None:
         self.do_GET()
@@ -252,6 +254,15 @@ class Handler(BaseHTTPRequestHandler):
     def _board(self) -> None:
         data = self._inputs()
         self._json(short_history.shorten(compose.compose(data), data))
+
+    def _history(self) -> None:
+        """1 行の短くする前の history(一覧で history_short の付いた行を開いたときに画面が読む)。"""
+        query = parse_qs(urlsplit(self.path).query)
+        project, topic = _keys({k: v[0] for k, v in query.items()})
+        row = _find_row(compose.compose(self._inputs()), project, topic)
+        if row is None:
+            raise HttpError(404, "その行は無い")
+        self._json({"history": row["history"]})
 
     # ---------------------------------------------------------------- 操作(記録に書いて、配達係を起こす)
 
