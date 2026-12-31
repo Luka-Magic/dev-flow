@@ -12,6 +12,9 @@ ROOT="${BOARD_ROOT:-$HOME/.agent/devflow}"
 LOG="$ROOT/.server.log"
 URL="http://127.0.0.1:$PORT/"
 mkdir -p "$ROOT"
+# ~/bin を PATH の先頭に足す(gh をフォルダごとのアカウントで動かすラッパーがここにある。
+# 対話シェル以外から起こすと PATH に無く、素の gh が未ログインの設定を読んで GitHub の一覧を取れなくなる)
+case ":$PATH:" in *":$HOME/bin:"*) ;; *) [ -d "$HOME/bin" ] && export PATH="$HOME/bin:$PATH" ;; esac
 
 is_board() { timeout 3 curl -fsS "$URL" 2>/dev/null | grep -q '<title>dev-flow board</title>'; }
 port_pid() { ss -ltnp "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2; }
