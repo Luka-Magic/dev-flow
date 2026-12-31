@@ -119,10 +119,16 @@ def run_gh_object(args: list[str], cwd: str | None) -> dict:
     return doc
 
 
+def gh_cwd(conf: dict) -> str | None:
+    """gh を動かすフォルダ。repo の指定があってもプロジェクトのフォルダにする(フォルダごとに gh のアカウントが違うため)。"""
+    path = conf.get("path")
+    return path if isinstance(path, str) and path and Path(path).is_dir() else None
+
+
 def gh_parents(conf: dict, runner: Callable[[list[str], str | None], dict] = run_gh_object) -> dict[int, int]:
     """issue 番号 → 親 issue の番号(GitHub の sub-issue)。取れなければ空(親子は飾りなので、表は止めない)。"""
     repo = ["-R", conf["repo"]] if conf.get("repo") else []
-    cwd = None if repo else conf.get("path")
+    cwd = gh_cwd(conf)
     try:
         name = conf.get("repo") or runner(["repo", "view", "--json", "nameWithOwner"], cwd).get("nameWithOwner", "")
         owner, _, repo_name = str(name).partition("/")
@@ -145,8 +151,8 @@ def with_parents(issues: list[dict], parents: dict[int, int]) -> list[dict]:
 def gh_lists(conf: dict, runner: Callable[[list[str], str | None], list[dict]] = run_gh,
              parents: Callable[[dict], dict[int, int]] | None = None) -> dict:
     repo = ["-R", conf["repo"]] if conf.get("repo") else []
-    cwd = None if repo else conf.get("path")
-    if not repo and not (cwd and Path(cwd).is_dir()):
+    cwd = gh_cwd(conf)
+    if not repo and not cwd:
         return {"error": "リポジトリの場所が分からない"}
     try:
         issues = runner(["issue", "list", *repo, "--state", "all", "--limit", "200", "--json", ISSUE_FIELDS], cwd)

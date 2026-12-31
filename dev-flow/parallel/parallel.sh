@@ -9,6 +9,8 @@
 #   parallel.sh --max [--team <班>]                 # 同時に動かす子の数と、その出所を出す（既定 dev。--team は --max の前でもよい）
 #   parallel.sh --force 5-empty-trip@fix            # 上限を超えて起動する（普段は使わない）
 #   parallel.sh --lead <班>                         # 班のリーダーを起動する（本体で、tmux の窓 <班>-lead。--new / --no-attach / --dry-run を付けられる）
+#   parallel.sh --cleanup 11                        # 済んだ子を片付ける（窓・作業ツリー・ブランチ。確かめに落ちたら何もしない）
+#   parallel.sh --dry-run --cleanup 11-create-trip  # 確かめだけして、消すものを出す
 #
 # 設定は環境変数（プロジェクト用の薄いラッパーから export する。例: ~/bin/birdlog-parallel.sh）:
 #   PARALLEL_ROOT       リポジトリ本体（既定: cwd の git toplevel）
@@ -28,6 +30,7 @@
 #   PARALLEL_BOARD      GitHub Projects の "owner/番号"（--status で Todo の候補を出すのに使う）
 #   PARALLEL_WORKTREE_DIR 作業ツリーの置き場所（既定 ROOT/.claude/worktrees。ROOT/scripts/worktree.sh があり未設定なら従来どおり隣）
 #   PARALLEL_STALL      入力待ちが何分続いたら停滞★にするか（既定 10。watch.sh と共通）
+#   PARALLEL_BASE       統合ブランチ（既定: origin/HEAD の指す先、無ければ main）。--cleanup が「入っているか」を見る先
 #   PARALLEL_LEAN       1（既定）なら子を軽く起動する: MCP を読まない・下の設定で要らないプラグインを切る・下のツールを外す。0 で素の起動
 #   PARALLEL_CHILD_SETTINGS 子に --settings で渡す設定（既定: この隣の child-settings.json。要らないプラグインの enabledPlugins: false）
 #   PARALLEL_PERSONA    子の性格 "<口調>:<性格の説明>"（口調は polite / cheerful / cool / careful / hot / kansai / logical / mellow / senior / sleepy。説明は省けて 120 字まで。" ` $ \ と制御文字は使えない）。
@@ -131,6 +134,7 @@ while [[ "${1:-}" == --* ]]; do
     --lead) [[ $# -ge 2 ]] || { echo "--lead には班が要る（dev / design / research / test / docs）" >&2; exit 1; }; LEAD=true; LEAD_TEAM="$2"; shift ;;
     --new|--no-attach) LEAD_ARGS+=("$1") ;;
     --team) [[ $# -ge 2 ]] || { echo "--team には班が要る（dev / design / research / test / docs）" >&2; exit 1; }; TEAM_OPT="$2"; shift ;;
+    --cleanup) CLEANUP=true ;;
     *) echo "知らないオプション: $1" >&2; exit 1 ;;
   esac
   shift
@@ -269,6 +273,80 @@ if [[ "${STATUS:-false}" == true ]]; then
       | sort -t$'\t' -k2,2 -k1.4n
   fi
   exit 0
+fi
+# ---- 片付け（--cleanup <番号> | <番号>-<slug> ...）----
+# 済んだ子の窓・作業ツリー・ブランチを消す。次のどれかに落ちたら、その子には何もしない:
+#   作業ツリーが 1 つに決まらない / 未コミットの変更がある / 統合ブランチに入っていないコミットがある
+#   （squash などで履歴が違うときは、同じ先頭コミットの PR がマージ済みなら入っているとみなす）
+# --force は効かない（確かめを飛ばす道は作らない。入れずに捨てる作業は手で消す）。
+cleanup_one() {
+  local arg="$1" dir="" name branch head base="origin/$BASE" merged="" squash=false
+  local -a found=()
+  if [[ -d "$WORKTREE_DIR/$arg" ]]; then found=("$WORKTREE_DIR/$arg")
+  elif [[ -d "$(dirname "$ROOT")/$NAME_BASE-$arg" ]]; then found=("$(dirname "$ROOT")/$NAME_BASE-$arg")
+  else
+    local d
+    for d in "$WORKTREE_DIR/$arg"-* "$(dirname "$ROOT")/$NAME_BASE-$arg"-*; do [[ -d "$d" ]] && found+=("$d"); done
+  fi
+  if (( ${#found[@]} != 1 )); then
+    echo "✗ $arg: 作業ツリーが 1 つに決まりません（見つかった数: ${#found[@]}）。<番号>-<slug> で指定してください" >&2; return 1
+  fi
+  dir="$(realpath "${found[0]}")"; name="$(basename "$dir")"
+  [[ "$dir" == "$(realpath "$ROOT")" ]] && { echo "✗ $arg: リポジトリ本体は片付けません" >&2; return 1; }
+  git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || { echo "✗ $name: git の作業ツリーではありません: $dir" >&2; return 1; }
+  branch="$(git -C "$dir" branch --show-current)"; head="$(git -C "$dir" rev-parse HEAD)"
+
+  if [[ -n "$(git -C "$dir" status --porcelain)" ]]; then
+    echo "✗ $name: 未コミットの変更があります。何もしません" >&2
+    git -C "$dir" status --short | head -5 >&2; return 1
+  fi
+  if ! git -C "$dir" merge-base --is-ancestor "$head" "$base" 2>/dev/null; then
+    [[ -n "$branch" ]] && merged="$(cd "$ROOT" && gh pr list --head "$branch" --state merged --json number,headRefOid \
+      --jq ".[]|select(.headRefOid==\"$head\")|.number" 2>/dev/null | head -1 || true)"
+    if [[ -z "$merged" ]]; then
+      echo "✗ $name: $base に入っていないコミットがあります（同じ先頭コミットのマージ済み PR も無い）。何もしません" >&2
+      git -C "$dir" log --oneline "$base..$head" | head -5 >&2; return 1
+    fi
+    squash=true
+  fi
+
+  # この作業ツリーにいる窓（名前ではなく、窓の中の場所で探す）
+  local -a wins=()
+  local wid path self=""
+  [[ -n "${TMUX_PANE:-}" ]] && self="$(tmux display-message -p -t "$TMUX_PANE" '#{window_id}' 2>/dev/null || true)"
+  while read -r wid path; do
+    [[ -n "$wid" && -n "$path" ]] || continue
+    path="$(realpath -m "$path")"
+    [[ "$path" == "$dir" || "$path" == "$dir"/* ]] || continue
+    [[ "$wid" == "$self" ]] && { echo "✗ $name: いまこのコマンドを打っている窓が、その作業ツリーの中です。外から打ってください" >&2; return 1; }
+    [[ " ${wins[*]:-} " == *" $wid "* ]] || wins+=("$wid")
+  done < <(tmux list-panes -s -t "$SESSION" -F '#{window_id} #{pane_current_path}' 2>/dev/null || true)
+
+  echo "片付けます: $name（ブランチ ${branch:-なし}、$( $squash && echo "PR #$merged がマージ済み" || echo "$base に入っている" )）"
+  local w
+  for w in "${wins[@]:-}"; do [[ -n "$w" ]] && crun tmux kill-window -t "$w"; done
+  if [[ -x "$ROOT/scripts/worktree.sh" ]]; then crun_in "$ROOT" ./scripts/worktree.sh --remove "$name"
+  else crun git -C "$ROOT" worktree remove "$dir"; fi
+  if [[ -n "$branch" ]] && { $DRY || git -C "$ROOT" show-ref --verify --quiet "refs/heads/$branch"; }; then
+    crun git -C "$ROOT" branch "$( $squash && echo -D || echo -d )" "$branch"
+  fi
+  # リモートに同じ先頭のまま残っていれば消す（先へ進んでいたら触らない）
+  if [[ -n "$branch" && "$(git -C "$ROOT" rev-parse -q --verify "refs/remotes/origin/$branch" 2>/dev/null || true)" == "$head" ]]; then
+    crun git -C "$ROOT" push origin --delete "$branch"
+  fi
+  echo "  済み: $name"
+}
+crun() { if $DRY; then printf '  +'; printf ' %q' "$@"; echo; else "$@"; fi; }
+crun_in() { local d="$1"; shift; if $DRY; then printf '  + (cd %q &&' "$d"; printf ' %q' "$@"; echo ')'; else (cd "$d" && "$@"); fi; }
+
+if [[ "${CLEANUP:-false}" == true ]]; then
+  [[ $# -gt 0 ]] || { echo "使い方: parallel.sh [--dry-run] --cleanup <番号>|<番号>-<slug> ..." >&2; exit 1; }
+  BASE="${PARALLEL_BASE:-$(git -C "$ROOT" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)}"
+  BASE="${BASE:-main}"
+  git -C "$ROOT" fetch -q --prune origin || { echo "origin を取り込めません。何もしません" >&2; exit 1; }
+  rc=0
+  for arg in "$@"; do cleanup_one "$arg" || rc=1; done
+  exit "$rc"
 fi
 [[ $# -gt 0 ]] || { sed -n '2,/^set -/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0; }
 
