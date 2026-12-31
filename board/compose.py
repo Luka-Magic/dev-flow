@@ -79,7 +79,7 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
     now = data["now"]
     lead_names = set().union(*(leads.names(c.get("hub")) for c in data.get("projects", {}).values()), set())
     for s in alive_sessions(data):
-        where = sessions.locate(s.get("cwd", ""), data.get("projects", {}))
+        where = sessions.locate(s.get("cwd", ""), data.get("projects", {}), s.get("git"))
         if where and where[1] and s.get("name") not in lead_names:
             project, key, n = where
             get(project, key, n).sessions.append(sessions.session_view(s, now))
@@ -87,7 +87,7 @@ def _gather(data: dict) -> dict[tuple[str, str], Topic]:
         for team, view in found_leads.items():
             get(project, leads.topic_of(team), None).sessions.append(view)
     for c in data.get("child_panes", []):  # 子の窓があるのにセッションがまだ無い = 起動の途中か、確認で止まっている
-        where = sessions.locate(str(c.get("cwd", "")), data.get("projects", {}))
+        where = sessions.locate(str(c.get("cwd", "")), data.get("projects", {}), c.get("git"))
         if where and where[1] and where[0] == c.get("project"):
             t = get(*where)
             if not t.sessions:

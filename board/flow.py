@@ -27,8 +27,10 @@
 
 プロジェクトと題材は --project / --topic で渡すか、作業フォルダから決める:
   プロジェクト … BOARD_PROJECT → git の共通ディレクトリ(worktree でも本体)の親フォルダ名
-  題材         … BOARD_TOPIC → ブランチ名の #N → worktree のフォルダ名の先頭の番号 → ブランチ名
-                 (本体のフォルダ(hub)で --topic が無ければ hub の行 _hub。ブランチ名の main を題材にしない。
+  題材         … BOARD_TOPIC → ブランチ名の #N → 作業ツリーのフォルダのキーの先頭の番号 → フォルダのキー
+                 (決め方は sessions.topic_of で、board と同じ。フォルダのキーは作業ツリーの根のフォルダ名を寄せたもので、
+                  本体の隣の「<本体の名前>-」は除く。キーが空になるときはブランチ名を寄せたもの。
+                  本体のフォルダ(hub)で --topic が無ければ hub の行 _hub。ブランチ名の main を題材にしない。
                   ただし班のリーダー(PARALLEL_ROLE=lead と PARALLEL_TEAM)は自分の行 _lead-<班>)
 置き場所は BOARD_ROOT(既定 ~/.agent/devflow)。
 """
@@ -41,7 +43,7 @@ import re
 import secrets
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import bug_cli
 import confirms
@@ -50,6 +52,7 @@ import leads
 import persona
 import records
 import rows
+import sessions
 import stages
 import teams
 from records import LEADING_NUMBER_RE, sanitize_key
@@ -57,7 +60,6 @@ from rows import DRAFT_KINDS
 
 MAX_TEXT = 500
 MAX_DRAFT_BYTES = 200_000
-ISSUE_IN_BRANCH_RE = re.compile(r"#(\d{1,6})(?!\d)")
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
 HUB_TOPIC = "_hub"  # hub.HUB_KEY と同じ(hub の記録)
 MAX_OPTIONS = 8
@@ -85,17 +87,6 @@ def detect_project(cwd: Path, env: dict[str, str]) -> str:
     return sanitize_key(Path(top).name) if top else ""
 
 
-def topic_from(branch: str, worktree_name: str) -> tuple[str, int | None]:
-    """ブランチ名・worktree のフォルダ名から (題材のキー, issue 番号)。"""
-    m = ISSUE_IN_BRANCH_RE.search(branch)
-    if m:
-        return m.group(1), int(m.group(1))
-    m = LEADING_NUMBER_RE.match(worktree_name)
-    if m:
-        return m.group(1), int(m.group(1))
-    return sanitize_key(branch.replace("/", "-")), None
-
-
 def detect_topic(cwd: Path, env: dict[str, str]) -> tuple[str, int | None]:
     if env.get("BOARD_TOPIC"):
         topic = env["BOARD_TOPIC"]
@@ -103,7 +94,10 @@ def detect_topic(cwd: Path, env: dict[str, str]) -> tuple[str, int | None]:
         return topic, (int(m.group(1)) if m and topic.isdigit() else None)
     branch = _git(cwd, "branch", "--show-current")
     top = _git(cwd, "rev-parse", "--show-toplevel")
-    return topic_from(branch, Path(top).name if top else "")
+    common = _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    folder = sessions.folder_key(PurePosixPath(top), PurePosixPath(common).parent) if top and common else ""
+    key, issue = sessions.topic_of(branch, folder)
+    return key or sanitize_key(branch.replace("/", "-")), issue
 
 
 def work_tree(cwd: Path) -> Path:
